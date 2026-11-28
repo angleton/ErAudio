@@ -42,7 +42,7 @@ test('carousel preview navigates mock players offline without changing the simul
   const selection = page.locator('#selection');
   assert.equal(await page.locator('.player').count(), 6);
   assert.match(await selection.textContent(), /ErAudio 01 \/ Night Drive.*NOT AUDIBLE IN MIX/);
-  const mixer = page.getByRole('img', { name: /Simulated mixer with six channels/ });
+  const mixer = page.getByRole('button', { name: 'Bring mixer forward' });
   const mixerPosition = () => mixer.evaluate((element) => {
     const mixerRect = element.getBoundingClientRect();
     const stageRect = element.parentElement.getBoundingClientRect();
@@ -64,6 +64,36 @@ test('carousel preview navigates mock players offline without changing the simul
   assert.ok(layers.playerLayer > layers.mixerLayer);
   assert.ok(layers.sideLayers.every((layer) => layer > layers.mixerLayer && layer < layers.playerLayer));
   assert.ok(layers.rearLayer < layers.mixerLayer);
+
+  const normalWidth = (await mixer.boundingBox()).width;
+  await mixer.click();
+  assert.equal(await mixer.getAttribute('aria-pressed'), 'true');
+  assert.ok((await mixer.boundingBox()).width > normalWidth * 1.5);
+  assert.ok(await mixer.evaluate((element) => Number(getComputedStyle(element).zIndex)) > layers.playerLayer);
+  await mixer.click();
+  assert.equal(await mixer.getAttribute('aria-pressed'), 'false');
+  await mixer.press('Space');
+  assert.equal(await mixer.getAttribute('aria-pressed'), 'true');
+  await mixer.press('Escape');
+  assert.equal(await mixer.getAttribute('aria-pressed'), 'false');
+  await mixer.press('Enter');
+  await page.locator('.player.selected').click();
+  assert.equal(await mixer.getAttribute('aria-pressed'), 'false');
+  assert.match(await selection.textContent(), /ErAudio 01 \/ Night Drive/);
+
+  await mixer.click();
+  await page.locator('#carousel-stage').hover({ position: { x: 10, y: 10 } });
+  await page.mouse.wheel(0, 120);
+  await page.waitForFunction(() => document.querySelector('#selection').textContent.includes('ErAudio 02'));
+  assert.equal(await mixer.getAttribute('aria-pressed'), 'false');
+  await page.mouse.wheel(0, -120);
+  await page.waitForFunction(() => document.querySelector('#selection').textContent.includes('ErAudio 01'));
+  const zoomPrevented = await page.locator('#carousel-stage').evaluate((element) => {
+    const event = new WheelEvent('wheel', { deltaY: 120, ctrlKey: true, bubbles: true, cancelable: true });
+    element.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+  assert.equal(zoomPrevented, false);
 
   await page.getByRole('button', { name: 'Previous player' }).click();
   assert.match(await selection.textContent(), /ErAudio 06 \/ Last Light/);
@@ -87,6 +117,75 @@ test('carousel preview navigates mock players offline without changing the simul
   assert.match(await selection.textContent(), /ErAudio 04 \/ Electric Current/);
   assert.deepEqual(errors, []);
   assert.deepEqual(remoteRequests, []);
+});
+
+test('carousel adds and removes mock players from zero through twelve', async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ offline: true, reducedMotion: 'reduce', viewport: { width: 360, height: 740 } });
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto(new URL('../visualizer/carousel-preview.html', import.meta.url).href);
+  const add = page.getByRole('button', { name: '+ ADD ERAUDIO' });
+  const remove = page.getByRole('button', { name: '- REMOVE SELECTED' });
+  const selection = page.locator('#selection');
+  const mixer = page.getByRole('button', { name: 'Bring mixer forward' });
+  await mixer.click();
+  for (let count = 7; count <= 12; count++) {
+    await add.click();
+    assert.equal(await page.locator('.player').count(), count);
+    assert.equal(await page.locator('#mixer-channels .channel').count(), count);
+    assert.match(await page.locator('#player-count').textContent(), new RegExp(`^${count} / 12`));
+    assert.equal(await mixer.getAttribute('aria-pressed'), 'false');
+    await mixer.click({ timeout: 3000 });
+    assert.equal(await mixer.getAttribute('aria-pressed'), 'true');
+  }
+  await mixer.click();
+  assert.equal(await add.isDisabled(), true);
+  assert.match(await selection.textContent(), /ErAudio 12 \/ First Light/);
+  assert.equal(await page.locator('.player[aria-pressed="true"]').count(), 1);
+  const frontLayers = await page.locator('.player').evaluateAll((cards) =>
+    [11, 0, 10].map((index) => Number(getComputedStyle(cards[index]).zIndex)));
+  assert.ok(frontLayers[0] > frontLayers[1] && frontLayers[0] > frontLayers[2]);
+  await page.getByRole('button', { name: 'Next player' }).click();
+  assert.match(await selection.textContent(), /ErAudio 01 \/ Night Drive/);
+  await page.getByRole('button', { name: 'Previous player' }).click();
+  assert.match(await selection.textContent(), /ErAudio 12 \/ First Light/);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+
+  await page.getByRole('button', { name: /Select ErAudio 4: Electric Current/ }).click();
+  await remove.click();
+  assert.match(await selection.textContent(), /ErAudio 05 \/ Distant Signals/);
+  assert.match(await page.locator('#mixer-output').textContent(), /SILENT/);
+  await add.click();
+  assert.match(await selection.textContent(), /ErAudio 04 \/ Electric Current.*AUDIBLE IN MIX/);
+  assert.match(await page.locator('#mixer-output').textContent(), /04 AUDIBLE/);
+
+  for (let count = 11; count >= 0; count--) {
+    await remove.click();
+    assert.equal(await page.locator('.player').count(), count);
+    assert.equal(await page.locator('#mixer-channels .channel').count(), count);
+  }
+  assert.match(await selection.textContent(), /NO PLAYERS/);
+  assert.equal(await remove.isDisabled(), true);
+  assert.equal(await page.getByRole('button', { name: 'Previous player' }).isDisabled(), true);
+  assert.equal(await page.getByRole('button', { name: 'Next player' }).isDisabled(), true);
+  assert.equal(await add.isEnabled(), true);
+  const wheelPrevented = await page.locator('#carousel-stage').evaluate((element) => {
+    const event = new WheelEvent('wheel', { deltaY: 120, bubbles: true, cancelable: true });
+    element.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+  assert.equal(wheelPrevented, false);
+  await mixer.click();
+  assert.equal(await mixer.getAttribute('aria-pressed'), 'true');
+  await add.click();
+  assert.equal(await mixer.getAttribute('aria-pressed'), 'false');
+  assert.match(await selection.textContent(), /ErAudio 01 \/ Night Drive/);
+  assert.equal(await page.locator('.player[aria-pressed="true"]').count(), 1);
+  await page.getByRole('button', { name: 'Next player' }).click();
+  assert.match(await selection.textContent(), /ErAudio 01 \/ Night Drive/);
+  assert.deepEqual(errors, []);
 });
 
 test('standalone preview works offline, pauses and resumes, and changes band count', { timeout: 15000 }, async (t) => {
