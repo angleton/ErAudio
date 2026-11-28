@@ -4101,21 +4101,28 @@ document.querySelector('[data-pf-reset]').addEventListener('click', resetPitch);
 // Steps are in percentage points of the pitch readout (0.01 = 0.01%).
 // Defaults are overridden at load by ErAudio.json (left = permanent, right = temporary).
 const stepConfig = {
-  permanent: { large: 0.10, small: 0.01 },
-  temporary: { large: 0.10, small: 0.01 },
+  permanent: { largeUp: 5.95, largeDown: 5.61, small: 0.01 },
+  temporary: { largeUp: 5.95, largeDown: 5.61, small: 0.01 },
   ramp: { percentPerSecond: 1 },
 };
 const stepGroups = ['permanent', 'temporary'];
-const stepSizes = ['large', 'small'];
+const stepKeys = ['largeUp', 'largeDown', 'small'];
 const stepStorageKey = 'eraudio:speed-steps';
 const stepMessage = document.querySelector('#step-message');
 const stepDefaults = {};
 const stepButtons = document.querySelectorAll('[data-step-size]');
 
+function speedStepKey(button) {
+  if (button.dataset.stepSize === 'large') {
+    return button.dataset.stepDir === 'down' ? 'largeDown' : 'largeUp';
+  }
+  return button.dataset.stepSize;
+}
+
 function renderSpeedSteps() {
   stepButtons.forEach((button) => {
     const group = button.closest('.pf-left') ? 'permanent' : 'temporary';
-    const value = stepConfig[group][button.dataset.stepSize];
+    const value = stepConfig[group][speedStepKey(button)];
     button.dataset.stepValue = String(value);
     const description = `${button.textContent} ${group} speed step: ${value} percentage points. Right-click or press Shift+F10 to edit.`;
     button.setAttribute('aria-label', description);
@@ -4137,13 +4144,18 @@ function readStepOverrides() {
       throw new Error('Invalid saved speed steps.');
     }
     overrides[group] = {};
-    stepSizes.forEach((size) => {
-      const value = stored[group][size];
+    ['large', ...stepKeys].forEach((key) => {
+      const value = stored[group][key];
       if (value === undefined) return;
       if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
         throw new Error('Invalid saved speed steps.');
       }
-      overrides[group][size] = value;
+      if (key === 'large') {
+        overrides[group].largeUp = value;
+        overrides[group].largeDown = value;
+      } else {
+        overrides[group][key] = value;
+      }
     });
   });
   return overrides;
@@ -4151,8 +4163,8 @@ function readStepOverrides() {
 
 function applyStepOverrides(overrides) {
   stepGroups.forEach((group) => {
-    stepSizes.forEach((size) => {
-      stepConfig[group][size] = overrides[group]?.[size] ?? stepDefaults[group][size];
+    stepKeys.forEach((key) => {
+      stepConfig[group][key] = overrides[group]?.[key] ?? stepDefaults[group][key];
     });
   });
   renderSpeedSteps();
@@ -4171,7 +4183,12 @@ async function loadStepConfig() {
       const config = await response.json();
       setupHistorySync(config.historySync);
       stepGroups.forEach((group) => {
-        stepSizes.forEach((key) => {
+        const legacyLarge = Number(config?.[group]?.large);
+        if (Number.isFinite(legacyLarge) && legacyLarge >= 0) {
+          stepConfig[group].largeUp = legacyLarge;
+          stepConfig[group].largeDown = legacyLarge;
+        }
+        stepKeys.forEach((key) => {
           const value = Number(config?.[group]?.[key]);
           if (Number.isFinite(value) && value >= 0) stepConfig[group][key] = value;
         });
@@ -4273,7 +4290,7 @@ async function startSpeedRamp(direction) {
 
 function steppedSpeed(button, base, group) {
   const sign = button.dataset.stepDir === 'down' ? -1 : 1;
-  const next = base + (sign * stepConfig[group][button.dataset.stepSize] / 100);
+  const next = base + (sign * stepConfig[group][speedStepKey(button)] / 100);
   return Math.min(speedLimits.max, Math.max(speedLimits.min, next)).toFixed(4);
 }
 
@@ -4362,32 +4379,43 @@ stepButtons.forEach((button) => {
     }
     const group = button.closest('.pf-left') ? 'permanent' : 'temporary';
     const size = button.dataset.stepSize;
+    const key = speedStepKey(button);
+    const label = size === 'large' ? `${size} ${button.dataset.stepDir}` : size;
+    const editorGroup = document.createElement('div');
+    editorGroup.className = `pf-step-editing${group === 'temporary' ? ` ${button.classList.contains('pf-r-plus2') ? 'pf-r-plus2' : 'pf-r-plus'}` : ''}`;
     const editor = document.createElement('input');
     editor.type = 'number';
     editor.min = '0';
     editor.step = 'any';
     editor.inputMode = 'decimal';
-    editor.className = `pf-step-editor${group === 'temporary' ? ` ${button.classList.contains('pf-r-plus2') ? 'pf-r-plus2' : 'pf-r-plus'}` : ''}`;
-    editor.setAttribute('aria-label', `Edit ${group} ${size} speed step in percentage points`);
+    editor.className = 'pf-step-editor';
+    editor.setAttribute('aria-label', `Edit ${group} ${label} speed step in percentage points`);
     editor.setAttribute('aria-describedby', 'step-message');
-    editor.value = String(stepConfig[group][size]);
+    editor.value = String(stepConfig[group][key]);
+    const reset = document.createElement('button');
+    reset.type = 'button';
+    reset.className = 'pf-btn pf-step-reset';
+    reset.textContent = '↺';
+    reset.title = `Reset ${group} ${label} speed step to ${stepDefaults[group][key]} percentage points`;
+    reset.setAttribute('aria-label', reset.title);
+    editorGroup.append(editor, reset);
     stepEditor = editor;
-    button.after(editor);
+    button.after(editorGroup);
     button.hidden = true;
-    stepMessage.textContent = 'Enter a nonnegative percentage-point step. Press Enter to save or Escape to cancel.';
+    stepMessage.textContent = 'Enter a nonnegative percentage-point step. Press Enter to save, Escape to cancel, or reset to the default.';
     editor.focus();
     editor.select();
 
     function closeEditor(restoreFocus) {
       stepEditor = null;
-      editor.remove();
+      editorGroup.remove();
       button.hidden = false;
       if (restoreFocus) button.focus();
     }
 
-    function saveEditor(restoreFocus) {
+    function saveEditor(restoreFocus, resetToDefault = false) {
       if (stepEditor !== editor) return;
-      const value = editor.valueAsNumber;
+      const value = resetToDefault ? stepDefaults[group][key] : editor.valueAsNumber;
       if (!Number.isFinite(value) || value < 0) {
         editor.setAttribute('aria-invalid', 'true');
         stepError('Enter a nonnegative speed step in percentage points.');
@@ -4395,7 +4423,9 @@ stepButtons.forEach((button) => {
       }
       try {
         const overrides = readStepOverrides();
-        overrides[group] = { ...overrides[group], [size]: value };
+        overrides[group] = { ...overrides[group] };
+        if (resetToDefault) delete overrides[group][key];
+        else overrides[group][key] = value;
         localStorage.setItem(stepStorageKey, JSON.stringify(overrides));
         applyStepOverrides(overrides);
       } catch (error) {
@@ -4403,8 +4433,9 @@ stepButtons.forEach((button) => {
         return;
       }
       closeEditor(restoreFocus);
-      stepMessage.textContent = `Saved ${group} ${size} speed step: ${value} percentage points.`;
-      announceEvent({ type: 'speed-step', name: `${group} ${size}`, value });
+      stepMessage.textContent = `${resetToDefault ? 'Reset' : 'Saved'} ${group} ${label} speed step: ${value} percentage points.`;
+      announceEvent({ type: 'speed-step', name: `${group} ${size}`, value,
+        ...(size === 'large' ? { direction: button.dataset.stepDir } : {}) });
     }
 
     editor.addEventListener('keydown', (keyEvent) => {
@@ -4417,7 +4448,17 @@ stepButtons.forEach((button) => {
         stepMessage.textContent = '';
       }
     });
-    editor.addEventListener('blur', () => saveEditor(false));
+    reset.addEventListener('click', () => saveEditor(true, true));
+    reset.addEventListener('keydown', (keyEvent) => {
+      if (keyEvent.key === 'Escape') {
+        keyEvent.preventDefault();
+        closeEditor(true);
+        stepMessage.textContent = '';
+      }
+    });
+    editorGroup.addEventListener('focusout', (focusEvent) => {
+      if (!editorGroup.contains(focusEvent.relatedTarget)) saveEditor(false);
+    });
   });
 });
 

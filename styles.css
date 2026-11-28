@@ -1453,14 +1453,25 @@ body {
   color: #725000;
 }
 
-.pf-step-editor {
+.pf-step-editing {
+  display: flex;
   min-width: 0;
-  width: 100%;
+}
+
+.pf-step-editor {
+  flex: 1 1 0;
+  min-width: 0;
+  width: 0;
   color: #1a1a28;
   background: #e6e7f0;
   border: 1px solid #4a4a5e;
   font: bold 13px var(--font-mono);
   user-select: text;
+}
+
+.pf-step-reset {
+  flex: 0 0 18px;
+  font-size: 13px;
 }
 
 .pf-message:not(:empty) {
