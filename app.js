@@ -11,19 +11,19 @@ const speedPositionLimit = 30000;
 function currentSpeedRate() {
   const position = Number(controls.speed.value);
   const span = position < 0 ? 1 - speedLimits.min : speedLimits.max - 1;
-  return Number((1 + (position / speedPositionLimit) * span).toFixed(4));
+  return Number((1 + (position / speedPositionLimit) * span).toFixed(7));
 }
 
 function setSpeedRate(value) {
   const rate = Math.max(speedLimits.min, Math.min(speedLimits.max, Number(value)));
   const span = rate < 1 ? 1 - speedLimits.min : speedLimits.max - 1;
-  controls.speed.value = String(Math.round(((rate - 1) / span) * speedPositionLimit));
+  controls.speed.value = String(Number((((rate - 1) / span) * speedPositionLimit).toFixed(6)));
   return currentSpeedRate();
 }
 
 function updateSpeedAccessibility(rate) {
   const temporary = controls.speed.classList.contains('is-temporary') ? ', temporary while held' : '';
-  controls.speed.setAttribute('aria-valuetext', `Requested ${formatValue('speed', rate)} (${rate.toFixed(4)}x)${temporary}`);
+  controls.speed.setAttribute('aria-valuetext', `Requested ${formatValue('speed', rate)} (${formatSpeedNumber(rate, 4, 7)}x)${temporary}`);
   speedMarkerValue.textContent = formatValue('speed', rate);
   const fraction = (Number(controls.speed.value) + 30000) / 60000;
   speedMarkerValue.parentElement.style.setProperty('--speed-position', `calc(${fraction * 100}% + ${5 - fraction * 10}px)`);
@@ -3148,8 +3148,13 @@ function showInputDialog(mode) {
   youtubeInput.focus();
 }
 
+function formatSpeedNumber(value, minDecimals, maxDecimals) {
+  const [whole, fraction] = Number(value).toFixed(maxDecimals).split('.');
+  return `${whole}.${fraction.replace(/0+$/, '').padEnd(minDecimals, '0')}`;
+}
+
 function formatValue(controlName, value) {
-  if (controlName === 'speed') return `${((Number(value) - 1) * 100).toFixed(2)}%`;
+  if (controlName === 'speed') return `${formatSpeedNumber((Number(value) - 1) * 100, 2, 5)}%`;
   return value;
 }
 
@@ -3713,7 +3718,7 @@ controls.speed.addEventListener('keydown', (event) => {
   if (!direction) return;
   event.preventDefault();
   const previous = currentSpeedRate();
-  const next = setSpeedRate((previous + direction * 0.0001).toFixed(4));
+  const next = setSpeedRate((previous + direction * 0.0001).toFixed(7));
   if (next === previous) return;
   speedKeyChanged = true;
   controls.speed.dispatchEvent(new Event('input', { bubbles: true }));
@@ -4101,22 +4106,20 @@ document.querySelector('[data-pf-reset]').addEventListener('click', resetPitch);
 // Steps are in percentage points of the pitch readout (0.01 = 0.01%).
 // Defaults are overridden at load by ErAudio.json (left = permanent, right = temporary).
 const stepConfig = {
-  permanent: { largeUp: 5.95, largeDown: 5.61, small: 0.01 },
-  temporary: { largeUp: 5.95, largeDown: 5.61, small: 0.01 },
+  permanent: { largeUp: 5.95, largeDown: 5.61, smallUp: 2.975, smallDown: 2.805 },
+  temporary: { largeUp: 1.4875, largeDown: 1.4025, smallUp: 0.74375, smallDown: 0.70125 },
   ramp: { percentPerSecond: 1 },
 };
 const stepGroups = ['permanent', 'temporary'];
-const stepKeys = ['largeUp', 'largeDown', 'small'];
+const stepSizes = ['large', 'small'];
+const stepKeys = stepSizes.flatMap((size) => [`${size}Up`, `${size}Down`]);
 const stepStorageKey = 'eraudio:speed-steps';
 const stepMessage = document.querySelector('#step-message');
 const stepDefaults = {};
 const stepButtons = document.querySelectorAll('[data-step-size]');
 
 function speedStepKey(button) {
-  if (button.dataset.stepSize === 'large') {
-    return button.dataset.stepDir === 'down' ? 'largeDown' : 'largeUp';
-  }
-  return button.dataset.stepSize;
+  return `${button.dataset.stepSize}${button.dataset.stepDir === 'down' ? 'Down' : 'Up'}`;
 }
 
 function renderSpeedSteps() {
@@ -4144,15 +4147,15 @@ function readStepOverrides() {
       throw new Error('Invalid saved speed steps.');
     }
     overrides[group] = {};
-    ['large', ...stepKeys].forEach((key) => {
+    [...stepSizes, ...stepKeys].forEach((key) => {
       const value = stored[group][key];
       if (value === undefined) return;
       if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
         throw new Error('Invalid saved speed steps.');
       }
-      if (key === 'large') {
-        overrides[group].largeUp = value;
-        overrides[group].largeDown = value;
+      if (stepSizes.includes(key)) {
+        overrides[group][`${key}Up`] = value;
+        overrides[group][`${key}Down`] = value;
       } else {
         overrides[group][key] = value;
       }
@@ -4183,11 +4186,13 @@ async function loadStepConfig() {
       const config = await response.json();
       setupHistorySync(config.historySync);
       stepGroups.forEach((group) => {
-        const legacyLarge = Number(config?.[group]?.large);
-        if (Number.isFinite(legacyLarge) && legacyLarge >= 0) {
-          stepConfig[group].largeUp = legacyLarge;
-          stepConfig[group].largeDown = legacyLarge;
-        }
+        stepSizes.forEach((size) => {
+          const legacyValue = Number(config?.[group]?.[size]);
+          if (Number.isFinite(legacyValue) && legacyValue >= 0) {
+            stepConfig[group][`${size}Up`] = legacyValue;
+            stepConfig[group][`${size}Down`] = legacyValue;
+          }
+        });
         stepKeys.forEach((key) => {
           const value = Number(config?.[group]?.[key]);
           if (Number.isFinite(value) && value >= 0) stepConfig[group][key] = value;
@@ -4291,7 +4296,7 @@ async function startSpeedRamp(direction) {
 function steppedSpeed(button, base, group) {
   const sign = button.dataset.stepDir === 'down' ? -1 : 1;
   const next = base + (sign * stepConfig[group][speedStepKey(button)] / 100);
-  return Math.min(speedLimits.max, Math.max(speedLimits.min, next)).toFixed(4);
+  return Math.min(speedLimits.max, Math.max(speedLimits.min, next)).toFixed(7);
 }
 
 // Left-side buttons change the speed permanently.
@@ -4380,7 +4385,7 @@ stepButtons.forEach((button) => {
     const group = button.closest('.pf-left') ? 'permanent' : 'temporary';
     const size = button.dataset.stepSize;
     const key = speedStepKey(button);
-    const label = size === 'large' ? `${size} ${button.dataset.stepDir}` : size;
+    const label = `${size} ${button.dataset.stepDir}`;
     const editorGroup = document.createElement('div');
     editorGroup.className = `pf-step-editing${group === 'temporary' ? ` ${button.classList.contains('pf-r-plus2') ? 'pf-r-plus2' : 'pf-r-plus'}` : ''}`;
     const editor = document.createElement('input');
@@ -4434,8 +4439,7 @@ stepButtons.forEach((button) => {
       }
       closeEditor(restoreFocus);
       stepMessage.textContent = `${resetToDefault ? 'Reset' : 'Saved'} ${group} ${label} speed step: ${value} percentage points.`;
-      announceEvent({ type: 'speed-step', name: `${group} ${size}`, value,
-        ...(size === 'large' ? { direction: button.dataset.stepDir } : {}) });
+      announceEvent({ type: 'speed-step', name: `${group} ${size}`, value, direction: button.dataset.stepDir });
     }
 
     editor.addEventListener('keydown', (keyEvent) => {

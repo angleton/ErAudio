@@ -593,18 +593,58 @@ test('Pitchfork distinguishes requested and actual speed in Chromium', { timeout
 test('Pitchfork distinguishes requested and actual speed in Firefox', { timeout: 20000 },
   (t) => checkPitchforkSpeed(t, firefox));
 
-test('large speed steps use separately editable semitone-inspired defaults', async (t) => {
+async function checkProportionalSpeedSteps(t, browserType) {
   const { permanent, temporary } = JSON.parse(await readFile(new URL('../ErAudio.json', import.meta.url), 'utf8'));
-  const { page } = await setup(t, undefined, { speedConfig: { permanent, temporary } });
+  const { page } = await setup(t, undefined, { browserType, speedConfig: { permanent, temporary } });
   await page.getByRole('button', { name: 'DJ', exact: true }).click();
   await page.evaluate(() => stepConfigReady);
-  const button = (side, direction) => page.locator(`.pf-${side} [data-step-size="large"][data-step-dir="${direction}"]`);
+  await page.evaluate(() => {
+    window.speedRequests = [];
+    const setPlaybackRate = ytPlayer.setPlaybackRate.bind(ytPlayer);
+    ytPlayer.setPlaybackRate = (rate) => {
+      window.speedRequests.push(rate);
+      setPlaybackRate(rate);
+    };
+  });
+  const button = (side, direction, size = 'large') => page.locator(`.pf-${side} [data-step-size="${size}"][data-step-dir="${direction}"]`);
   const leftUp = button('left', 'up');
   const leftDown = button('left', 'down');
   const rightUp = button('right', 'up');
   const rightDown = button('right', 'down');
-  for (const up of [leftUp, rightUp]) assert.equal(await up.getAttribute('data-step-value'), '5.95');
-  for (const down of [leftDown, rightDown]) assert.equal(await down.getAttribute('data-step-value'), '5.61');
+  const cases = [
+    ['left', 'large', 'up', '5.95', 1.0595],
+    ['left', 'large', 'down', '5.61', 0.9439],
+    ['left', 'small', 'up', '2.975', 1.02975],
+    ['left', 'small', 'down', '2.805', 0.97195],
+    ['right', 'large', 'up', '1.4875', 1.014875],
+    ['right', 'large', 'down', '1.4025', 0.985975],
+    ['right', 'small', 'up', '0.74375', 1.0074375],
+    ['right', 'small', 'down', '0.70125', 0.9929875],
+  ];
+  for (const [side, size, direction, expected, rate] of cases) {
+    const step = button(side, direction, size);
+    assert.equal(await step.getAttribute('data-step-value'), expected);
+    await page.locator('#speed-slider').fill('0');
+    if (side === 'left') {
+      await step.click();
+    } else {
+      await step.focus();
+      await page.keyboard.down('Space');
+    }
+    await page.waitForFunction((requested) => currentSpeedRate() === requested, rate);
+    assert.equal(await page.evaluate(() => window.speedRequests.at(-1)), rate);
+    assert.equal(await page.locator('#val-speed').textContent(), `${direction === 'down' ? '-' : ''}${expected}%`);
+    if (side === 'right') {
+      await page.keyboard.up('Space');
+      assert.equal(await page.evaluate(() => currentSpeedRate()), 1);
+    }
+  }
+  await page.locator('#speed-slider').fill('0');
+  await button('left', 'up', 'small').click();
+  await page.locator('#speed-slider').press('ArrowUp');
+  assert.equal(await page.evaluate(() => currentSpeedRate()), 1.02985);
+  assert.equal(await page.locator('#val-speed').textContent(), '2.985%');
+  await page.locator('#speed-slider').fill('0');
   await leftUp.click();
   assert.equal(await page.locator('#val-speed').textContent(), '5.95%');
   await page.locator('#speed-slider').fill('0');
@@ -613,12 +653,12 @@ test('large speed steps use separately editable semitone-inspired defaults', asy
   await page.locator('#speed-slider').fill('0');
   await rightUp.focus();
   await page.keyboard.down('Space');
-  await page.waitForFunction(() => document.querySelector('#val-speed').textContent === '5.95%');
+  await page.waitForFunction(() => document.querySelector('#val-speed').textContent === '1.4875%');
   await page.keyboard.up('Space');
   assert.equal(await page.locator('#val-speed').textContent(), '0.00%');
   await rightDown.focus();
   await page.keyboard.down('Space');
-  await page.waitForFunction(() => document.querySelector('#val-speed').textContent === '-5.61%');
+  await page.waitForFunction(() => document.querySelector('#val-speed').textContent === '-1.4025%');
   await page.keyboard.up('Space');
   assert.equal(await page.locator('#val-speed').textContent(), '0.00%');
 
@@ -634,23 +674,32 @@ test('large speed steps use separately editable semitone-inspired defaults', asy
   await editor.press('Enter');
   assert.equal(await leftDown.getAttribute('data-step-value'), '4.25');
   assert.equal(await leftUp.getAttribute('data-step-value'), '5.95');
-  assert.equal(await rightDown.getAttribute('data-step-value'), '5.61');
+  assert.equal(await rightDown.getAttribute('data-step-value'), '1.4025');
   assert.deepEqual(await page.evaluate(() => window.speedStepEvents), [
     { type: 'speed-step', name: 'permanent large', value: 4.25, direction: 'down' },
   ]);
   const leftSmallUp = page.locator('.pf-left [data-step-size="small"][data-step-dir="up"]');
   const leftSmallDown = page.locator('.pf-left [data-step-size="small"][data-step-dir="down"]');
   await leftSmallUp.click({ button: 'right' });
-  const smallEditor = page.getByRole('spinbutton', { name: 'Edit permanent small speed step in percentage points' });
+  const smallEditor = page.getByRole('spinbutton', { name: 'Edit permanent small up speed step in percentage points' });
   await smallEditor.fill('0.02');
   await smallEditor.press('Enter');
-  assert.equal(await leftSmallDown.getAttribute('data-step-value'), '0.02');
+  assert.equal(await leftSmallUp.getAttribute('data-step-value'), '0.02');
+  assert.equal(await leftSmallDown.getAttribute('data-step-value'), '2.805');
+  assert.deepEqual((await page.evaluate(() => window.speedStepEvents)).at(-1),
+    { type: 'speed-step', name: 'permanent small', value: 0.02, direction: 'up' });
   await page.reload();
   await page.evaluate(() => stepConfigReady);
   assert.equal(await leftDown.getAttribute('data-step-value'), '4.25');
   assert.equal(await leftUp.getAttribute('data-step-value'), '5.95');
-  assert.equal(await leftSmallDown.getAttribute('data-step-value'), '0.02');
-});
+  assert.equal(await leftSmallUp.getAttribute('data-step-value'), '0.02');
+  assert.equal(await leftSmallDown.getAttribute('data-step-value'), '2.805');
+}
+
+test('speed steps use independent proportional defaults in Chromium', { timeout: 20000 },
+  (t) => checkProportionalSpeedSteps(t, chromium));
+test('speed steps use independent proportional defaults in Firefox', { timeout: 20000 },
+  (t) => checkProportionalSpeedSteps(t, firefox));
 
 async function checkSpeedStepReset(t, browserType) {
   const { page } = await setup(t, () => {
@@ -668,6 +717,8 @@ async function checkSpeedStepReset(t, browserType) {
   const rightDown = page.locator('.pf-right [data-step-size="large"][data-step-dir="down"]');
   const leftSmallUp = page.locator('.pf-left [data-step-size="small"][data-step-dir="up"]');
   const leftSmallDown = page.locator('.pf-left [data-step-size="small"][data-step-dir="down"]');
+  const rightSmallUp = page.locator('.pf-right [data-step-size="small"][data-step-dir="up"]');
+  const rightSmallDown = page.locator('.pf-right [data-step-size="small"][data-step-dir="down"]');
   await leftUp.click();
   const speed = await page.locator('#val-speed').textContent();
   await leftDown.click({ button: 'right' });
@@ -684,10 +735,10 @@ async function checkSpeedStepReset(t, browserType) {
   await rightUp.click({ button: 'right' });
   const upEditor = page.getByRole('spinbutton', { name: 'Edit temporary large up speed step in percentage points' });
   await upEditor.press('Tab');
-  const upReset = page.getByRole('button', { name: 'Reset temporary large up speed step to 5.95 percentage points' });
+  const upReset = page.getByRole('button', { name: 'Reset temporary large up speed step to 1.4875 percentage points' });
   assert.equal(await upReset.evaluate((element) => element === document.activeElement), true);
   await upReset.press('Enter');
-  assert.equal(await rightUp.getAttribute('data-step-value'), '5.95');
+  assert.equal(await rightUp.getAttribute('data-step-value'), '1.4875');
   assert.equal(await rightDown.getAttribute('data-step-value'), '9');
   assert.equal(await page.locator('#val-speed').textContent(), speed);
 
@@ -698,7 +749,7 @@ async function checkSpeedStepReset(t, browserType) {
     window.originalStorageSetItem = Storage.prototype.setItem;
     Storage.prototype.setItem = () => { throw new Error('Storage unavailable'); };
   });
-  const rightDownReset = page.getByRole('button', { name: 'Reset temporary large down speed step to 5.61 percentage points' });
+  const rightDownReset = page.getByRole('button', { name: 'Reset temporary large down speed step to 1.4025 percentage points' });
   await rightDownReset.click();
   assert.equal(await page.locator('#step-message').textContent(), 'Could not save speed steps in browser storage. No step was changed.');
   assert.equal(await rightDownEditor.inputValue(), '3');
@@ -707,15 +758,23 @@ async function checkSpeedStepReset(t, browserType) {
   assert.equal(await rightDown.getAttribute('data-step-value'), '9');
 
   await leftSmallUp.click({ button: 'right' });
-  await page.getByRole('button', { name: 'Reset permanent small speed step to 0.01 percentage points' }).click();
-  assert.equal(await leftSmallDown.getAttribute('data-step-value'), '0.01');
+  await page.getByRole('button', { name: 'Reset permanent small up speed step to 2.975 percentage points' }).click();
+  assert.equal(await leftSmallUp.getAttribute('data-step-value'), '2.975');
+  assert.equal(await leftSmallDown.getAttribute('data-step-value'), '0.3');
+  await rightSmallDown.click({ button: 'right' });
+  await page.getByRole('button', { name: 'Reset temporary small down speed step to 0.70125 percentage points' }).click();
+  assert.equal(await rightSmallDown.getAttribute('data-step-value'), '0.70125');
+  assert.equal(await rightSmallUp.getAttribute('data-step-value'), '0.4');
   await page.reload();
   await page.evaluate(() => stepConfigReady);
   assert.equal(await leftDown.getAttribute('data-step-value'), '5.61');
   assert.equal(await leftUp.getAttribute('data-step-value'), '8');
-  assert.equal(await rightUp.getAttribute('data-step-value'), '5.95');
+  assert.equal(await rightUp.getAttribute('data-step-value'), '1.4875');
   assert.equal(await rightDown.getAttribute('data-step-value'), '9');
-  assert.equal(await leftSmallDown.getAttribute('data-step-value'), '0.01');
+  assert.equal(await leftSmallUp.getAttribute('data-step-value'), '2.975');
+  assert.equal(await leftSmallDown.getAttribute('data-step-value'), '0.3');
+  assert.equal(await rightSmallDown.getAttribute('data-step-value'), '0.70125');
+  assert.equal(await rightSmallUp.getAttribute('data-step-value'), '0.4');
 }
 
 test('speed step reset preserves other settings in Chromium', { timeout: 20000 },
@@ -723,20 +782,26 @@ test('speed step reset preserves other settings in Chromium', { timeout: 20000 }
 test('speed step reset preserves other settings in Firefox', { timeout: 20000 },
   (t) => checkSpeedStepReset(t, firefox));
 
-test('legacy large speed steps remain in effect independently after editing', async (t) => {
+test('legacy speed steps remain in effect independently after editing', async (t) => {
   const { page } = await setup(t, () => {
     if (localStorage.getItem('eraudio:speed-steps') === null) {
-      localStorage.setItem('eraudio:speed-steps', JSON.stringify({ permanent: { large: 3.5 }, temporary: { large: 7 } }));
+      localStorage.setItem('eraudio:speed-steps', JSON.stringify({
+        permanent: { large: 3.5, small: 0.4, smallUp: 0.6 }, temporary: { large: 7 },
+      }));
     }
-  }, { speedConfig: { permanent: { large: 2 }, temporary: { large: 6 } } });
+  }, { speedConfig: { permanent: { large: 2, small: 0.8, smallDown: 1.2 }, temporary: { large: 6 } } });
   await page.getByRole('button', { name: 'DJ', exact: true }).click();
   await page.evaluate(() => stepConfigReady);
   const leftUp = page.locator('.pf-left [data-step-size="large"][data-step-dir="up"]');
   const leftDown = page.locator('.pf-left [data-step-size="large"][data-step-dir="down"]');
   const rightDown = page.locator('.pf-right [data-step-size="large"][data-step-dir="down"]');
+  const leftSmallUp = page.locator('.pf-left [data-step-size="small"][data-step-dir="up"]');
+  const leftSmallDown = page.locator('.pf-left [data-step-size="small"][data-step-dir="down"]');
   assert.equal(await leftUp.getAttribute('data-step-value'), '3.5');
   assert.equal(await leftDown.getAttribute('data-step-value'), '3.5');
   assert.equal(await rightDown.getAttribute('data-step-value'), '7');
+  assert.equal(await leftSmallUp.getAttribute('data-step-value'), '0.6');
+  assert.equal(await leftSmallDown.getAttribute('data-step-value'), '0.4');
   await page.evaluate(() => {
     const overrides = JSON.parse(localStorage.getItem('eraudio:speed-steps'));
     delete overrides.temporary;
@@ -761,10 +826,16 @@ test('legacy large speed steps remain in effect independently after editing', as
   await page.getByRole('button', { name: 'Reset permanent large down speed step to 2 percentage points' }).click();
   assert.equal(await leftDown.getAttribute('data-step-value'), '2');
   assert.equal(await leftUp.getAttribute('data-step-value'), '4');
+  await leftSmallDown.click({ button: 'right' });
+  await page.getByRole('button', { name: 'Reset permanent small down speed step to 1.2 percentage points' }).click();
+  assert.equal(await leftSmallDown.getAttribute('data-step-value'), '1.2');
+  assert.equal(await leftSmallUp.getAttribute('data-step-value'), '0.6');
   await page.reload();
   await page.evaluate(() => stepConfigReady);
   assert.equal(await leftDown.getAttribute('data-step-value'), '2');
   assert.equal(await leftUp.getAttribute('data-step-value'), '4');
+  assert.equal(await leftSmallDown.getAttribute('data-step-value'), '1.2');
+  assert.equal(await leftSmallUp.getAttribute('data-step-value'), '0.6');
 });
 
 async function checkTemporarySpeedMarker(t, browserType) {
@@ -778,6 +849,8 @@ async function checkTemporarySpeedMarker(t, browserType) {
   const button = page.locator('.pf-right [data-step-size="large"][data-step-dir="up"]');
   await page.evaluate(() => stepConfigReady);
   assert.equal(await page.locator('.pf-left [data-step-size="large"][data-step-dir="down"]').getAttribute('data-step-value'), '5.61');
+  assert.equal(await page.locator('.pf-left [data-step-size="small"][data-step-dir="up"]').getAttribute('data-step-value'), '2.975');
+  assert.equal(await page.locator('.pf-right [data-step-size="small"][data-step-dir="up"]').getAttribute('data-step-value'), '0.74375');
   await openVideo(page, 'lkII03srb3U');
   await page.evaluate(() => {
     window.speedRequests = [];
