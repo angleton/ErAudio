@@ -152,9 +152,11 @@
           const level = levels[Math.min(levels.length - 1, Math.floor(band * levels.length / bands))];
           if (!(level > 0)) continue;
           drawing.strokeStyle = `hsl(${Math.round(190 + 90 * level)} 100% 65%)`;
+          const offsetX = segment.dy / segment.size * height * level;
+          const offsetY = -segment.dx / segment.size * height * level;
           drawing.beginPath();
-          drawing.moveTo(x, y);
-          drawing.lineTo(x + segment.dy / segment.size * height * level, y - segment.dx / segment.size * height * level);
+          drawing.moveTo(x - offsetX, y - offsetY);
+          drawing.lineTo(x + offsetX, y + offsetY);
           drawing.stroke();
         }
         drawing.restore();
