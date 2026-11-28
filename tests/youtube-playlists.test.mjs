@@ -928,6 +928,52 @@ test('temporary speed steps retain a solid baseline and show a translucent marke
 test('temporary speed steps retain a solid baseline and show a translucent marker in Firefox', { timeout: 20000 },
   (t) => checkTemporarySpeedMarker(t, firefox));
 
+test('nudging preserves selected saved locations and M+ saves a new position', async (t) => {
+  const { page } = await setup(t);
+  await openVideo(page, 'aaaaaaaaaaa');
+  await page.evaluate(() => {
+    ytPlayer.duration = 90;
+    ytPlayer.position = 30;
+    const changeState = (state) => {
+      if (ytPlayer.state === state) return;
+      ytPlayer.state = state;
+      queueMicrotask(() => playerOptions.events.onStateChange({ data: state }));
+    };
+    ytPlayer.playVideo = () => changeState(YT.PlayerState.PLAYING);
+    ytPlayer.pauseVideo = () => changeState(YT.PlayerState.PAUSED);
+  });
+  await page.getByRole('button', { name: 'DJ', exact: true }).click();
+  await page.locator('[data-pf="M+"]').click();
+  const marker = page.locator('#saved-locations [data-saved-location="0"]');
+  await marker.click();
+  const originalMarkerPosition = await marker.evaluate((element) => element.style.left);
+  await page.evaluate(() => { ytPlayer.position = 45; });
+
+  const step = 60 / 130 / 16;
+  for (const [direction, expected] of [['Next N', 45 + step], ['Next N', 45 + 2 * step], ['Previous N', 45 + step]]) {
+    await page.locator(`[data-pf="${direction}"]`).click();
+    await page.waitForFunction(() => !nudgePreview && nudgeMessage.textContent.startsWith('Requested '));
+    assert.ok(Math.abs((await page.evaluate(() => ytPlayer.getCurrentTime())) - expected) < 1e-9);
+    assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('eraudio:saved-locations'))),
+      { aaaaaaaaaaa: [30] });
+    assert.equal(await marker.evaluate((element) => element.style.left), originalMarkerPosition);
+    assert.deepEqual(await page.evaluate(() => selectedLocation), { videoId: 'aaaaaaaaaaa', index: 0, position: 30 });
+  }
+
+  await page.locator('[data-pf="M+"]').click();
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('eraudio:saved-locations')).aaaaaaaaaaa);
+  assert.equal(saved[0], 30);
+  assert.equal(saved.length, 2);
+  assert.ok(Math.abs(saved[1] - (45 + step)) < 1e-9);
+
+  await page.locator('[data-pf="Next N"]').click();
+  await page.evaluate(() => playerOptions.events.onAutoplayBlocked());
+  assert.match(await page.locator('#nudge-message').textContent(), /blocked the nudge preview/);
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('eraudio:saved-locations')).aaaaaaaaaaa), saved);
+  await page.reload();
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('eraudio:saved-locations')).aaaaaaaaaaa), saved);
+});
+
 test('Google sign-in connects TOP even when its first automatic YouTube attempt needs consent', async (t) => {
   const { page, historyRequests } = await setup(t, () => { window.youtubeError = true; }, { unifiedSignIn: true });
   const google = page.getByRole('button', { name: 'Sign in with Google', exact: true });

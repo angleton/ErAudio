@@ -4547,7 +4547,7 @@ function nudgePosition(direction) {
     nudgeError('Save or cancel the location edit before nudging.');
     return;
   }
-  const position = selection?.position ?? nudgePreview?.target ?? ytPlayer.getCurrentTime();
+  const position = nudgePreview?.target ?? ytPlayer.getCurrentTime();
   const step = 60 / bpm / 16;
   if (!Number.isFinite(position) || position < 0 || position > duration || !Number.isFinite(step) || step <= 0) {
     nudgeError('The playback position or left BPM cannot be used for nudging.');
@@ -4557,14 +4557,6 @@ function nudgePosition(direction) {
   if (target === position) {
     nudgeError('The playback position cannot be nudged farther in that direction.');
     return;
-  }
-  if (selection) {
-    if (!updateSavedLocation(selection, target)) {
-      nudgeMessage.textContent = 'The saved location was not changed. See the location message for details.';
-      return;
-    }
-    renderSavedLocations();
-    memoryMessage.textContent = `Updated saved location to ${formatLocationTime(target)}.`;
   }
   cancelNudgePreview(true);
   const preview = { target, phase: 'pausing', timer: null, watchdog: null };
