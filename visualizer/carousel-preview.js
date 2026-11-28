@@ -169,6 +169,9 @@
   });
   removePlayer.addEventListener('click', () => {
     if (!players.length) return;
+    const player = players[selected];
+    if (player.status === 'PLAYING' && player.audible
+      && !window.confirm(`${player.number} ${player.name} is playing and audible in the simulated mix. Remove it?`)) return;
     players.splice(selected, 1);
     selected = players.length ? selected % players.length : -1;
     setMixerFocused(false);

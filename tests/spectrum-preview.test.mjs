@@ -125,6 +125,7 @@ test('carousel adds and removes mock players from zero through twelve', async (t
   const page = await browser.newPage({ offline: true, reducedMotion: 'reduce', viewport: { width: 360, height: 740 } });
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
+  page.on('dialog', (dialog) => dialog.accept());
   await page.goto(new URL('../visualizer/carousel-preview.html', import.meta.url).href);
   const add = page.getByRole('button', { name: '+ ADD ERAUDIO' });
   const remove = page.getByRole('button', { name: '- REMOVE SELECTED' });
@@ -186,6 +187,45 @@ test('carousel adds and removes mock players from zero through twelve', async (t
   await page.getByRole('button', { name: 'Next player' }).click();
   assert.match(await selection.textContent(), /1 ErAudio \/ Night Drive/);
   assert.deepEqual(errors, []);
+});
+
+test('carousel confirms removal only for a playing, audible mock player', async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ offline: true, reducedMotion: 'reduce' });
+  const dialogs = [];
+  let accept = false;
+  page.on('dialog', async (dialog) => {
+    dialogs.push({ type: dialog.type(), message: dialog.message() });
+    if (accept) await dialog.accept();
+    else await dialog.dismiss();
+  });
+  await page.goto(new URL('../visualizer/carousel-preview.html', import.meta.url).href);
+  const remove = page.getByRole('button', { name: '- REMOVE SELECTED' });
+  await remove.click();
+  await page.getByRole('button', { name: /Select 3 ErAudio: After Hours/ }).click();
+  await remove.click();
+  assert.equal(await page.locator('.player').count(), 4);
+  assert.deepEqual(dialogs, []);
+
+  await page.getByRole('button', { name: /Select 4 ErAudio: Electric Current/ }).click();
+  const name = page.getByRole('textbox', { name: 'Name for player 4' });
+  await name.fill('Main Deck');
+  await name.press('Enter');
+  await remove.click();
+  assert.deepEqual(dialogs, [{
+    type: 'confirm',
+    message: '4 Main Deck is playing and audible in the simulated mix. Remove it?',
+  }]);
+  assert.equal(await page.locator('.player').count(), 4);
+  assert.match(await page.locator('#selection').textContent(), /4 Main Deck.*AUDIBLE IN MIX/);
+  assert.match(await page.locator('#mixer-output').textContent(), /04 AUDIBLE/);
+
+  accept = true;
+  await remove.click();
+  assert.equal(dialogs.length, 2);
+  assert.equal(await page.locator('.player').count(), 3);
+  assert.match(await page.locator('#mixer-output').textContent(), /SILENT/);
 });
 
 test('carousel titles keep their numbers while names are edited', async (t) => {
