@@ -13,12 +13,13 @@
     { track: 'Midnight Transit', time: '03:26', bpm: 129, status: 'PLAYING', audible: false },
     { track: 'First Light', time: '00:45', bpm: 124, status: 'PAUSED', audible: false },
   ].map((player, index) => ({ ...player, number: index + 1 }));
-  const players = availablePlayers.slice(0, 6);
+  const players = availablePlayers.slice(0, 6).map((player) => ({ ...player, name: 'ErAudio' }));
   const stage = document.querySelector('#carousel-stage');
   const carousel = document.querySelector('.carousel');
   const mixer = document.querySelector('.mixer');
   const selector = document.querySelector('#selector');
   const selection = document.querySelector('#selection');
+  const renameMessage = document.querySelector('#rename-message');
   const addPlayer = document.querySelector('#add-player');
   const removePlayer = document.querySelector('#remove-player');
   const previous = document.querySelector('#previous');
@@ -30,23 +31,53 @@
   let lastWheelAt = 0;
 
   function makeCard(player, index) {
-    const number = String(player.number).padStart(2, '0');
-    const card = document.createElement('button');
-    card.type = 'button';
+    const card = document.createElement('div');
     card.className = 'player';
-    card.setAttribute('aria-label', `Select ErAudio ${number}, ${player.track}, ${player.status.toLowerCase()}${player.audible ? ', audible in mix' : ''}`);
     const levels = [35, 62, 90, 54, 72, 39, 67, 45, 80, 57, 32, 63]
       .map((level, band) => `<span style="height:${20 + (level + index * 13 + band * index * 3) % 80}%"></span>`).join('');
     card.innerHTML = `
-      <div class="player-title"><span>ErAudio ${number}</span><span>${player.audible ? 'AUDIBLE IN MIX' : player.status}</span></div>
-      <div class="screen">
-        <div class="track">${player.track}</div>
-        <div class="screen-meta"><span>${player.time} &nbsp; ${player.status}</span><span>${player.bpm} BPM</span></div>
-        <div class="spectrum" aria-hidden="true">${levels}</div>
+      <div class="player-title">
+        <span class="player-name"><span>${player.number}</span><input type="text" aria-label="Name for player ${player.number}" title="Rename player ${player.number}"></span>
+        <span class="player-status">${player.audible ? 'AUDIBLE IN MIX' : player.status}</span>
       </div>
-      <div class="seek"></div>
-      <div class="player-controls" aria-hidden="true"><span>|&lt;</span><span>&#9654;</span><span>||</span><span>&gt;|</span><span class="volume"></span><span>DJ</span></div>`;
-    card.addEventListener('click', () => select(index));
+      <button class="player-select" type="button">
+        <div class="screen">
+          <div class="track">${player.track}</div>
+          <div class="screen-meta"><span>${player.time} &nbsp; ${player.status}</span><span>${player.bpm} BPM</span></div>
+          <div class="spectrum" aria-hidden="true">${levels}</div>
+        </div>
+        <div class="seek"></div>
+        <div class="player-controls" aria-hidden="true"><span>|&lt;</span><span>&#9654;</span><span>||</span><span>&gt;|</span><span class="volume"></span><span>DJ</span></div>
+      </button>`;
+    const name = card.querySelector('input');
+    name.value = player.name;
+    name.addEventListener('focus', () => {
+      renameMessage.hidden = true;
+      select(index);
+    });
+    name.addEventListener('blur', () => {
+      const value = name.value.trim();
+      if (!value) {
+        name.value = player.name;
+        renameMessage.textContent = `Player ${player.number} needs a name; the previous name was restored.`;
+        renameMessage.hidden = false;
+        return;
+      }
+      name.value = player.name = value;
+      render();
+    });
+    name.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.key === 'Escape') name.value = player.name;
+        name.blur();
+      }
+    });
+    card.querySelector('.player-title').addEventListener('click', (event) => {
+      if (event.target !== name) select(index);
+    });
+    card.querySelector('.player-select').addEventListener('click', () => select(index));
     stage.append(card);
     return card;
   }
@@ -55,7 +86,6 @@
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = String(player.number).padStart(2, '0');
-    button.setAttribute('aria-label', `Select ErAudio ${player.number}: ${player.track}${player.audible ? ', audible in mix' : ''}`);
     button.addEventListener('click', () => select(index));
     selector.append(button);
     return button;
@@ -100,15 +130,24 @@
       card.style.zIndex = String(Math.round(depth * 100) + (depth > 0.5 ? 100 : 1));
       card.style.opacity = String(0.65 + depth * 0.35);
       card.classList.toggle('selected', index === selected);
-      card.setAttribute('aria-pressed', String(index === selected));
+      const player = players[index];
+      card.querySelector('.player-select').setAttribute('aria-pressed', String(index === selected));
+      card.querySelector('.player-select').setAttribute('aria-label', `Select ${player.number} ${player.name}, ${player.track}, ${player.status.toLowerCase()}${player.audible ? ', audible in mix' : ''}`);
       buttons[index].setAttribute('aria-pressed', String(index === selected));
+      buttons[index].setAttribute('aria-label', `Select ${player.number} ${player.name}: ${player.track}${player.audible ? ', audible in mix' : ''}`);
     });
     const player = players[selected];
-    selection.innerHTML = `<strong>SELECTED: ErAudio ${String(player.number).padStart(2, '0')} / ${player.track}</strong><br>${player.status} &middot; ${player.bpm} BPM${player.audible ? ' &middot; AUDIBLE IN MIX' : ' &middot; NOT AUDIBLE IN MIX'}`;
+    const heading = document.createElement('strong');
+    heading.textContent = `SELECTED: ${player.number} ${player.name} / ${player.track}`;
+    selection.replaceChildren(heading, document.createElement('br'), document.createTextNode(
+      `${player.status} \u00b7 ${player.bpm} BPM${player.audible ? ' \u00b7 AUDIBLE IN MIX' : ' \u00b7 NOT AUDIBLE IN MIX'}`,
+    ));
   }
 
   function select(index) {
     if (!players.length) return;
+    if (index !== selected && document.activeElement instanceof HTMLInputElement
+      && cards[selected]?.contains(document.activeElement)) document.activeElement.blur();
     setMixerFocused(false);
     selected = (index + players.length) % players.length;
     render();
@@ -121,9 +160,9 @@
 
   mixer.addEventListener('click', () => setMixerFocused(!mixer.classList.contains('focused')));
   addPlayer.addEventListener('click', () => {
-    const player = availablePlayers.find((candidate) => !players.includes(candidate));
+    const player = availablePlayers.find((candidate) => !players.some((current) => current.number === candidate.number));
     if (!player) return;
-    players.push(player);
+    players.push({ ...player, name: 'ErAudio' });
     selected = players.length - 1;
     setMixerFocused(false);
     rebuildPlayers();
@@ -143,7 +182,8 @@
       setMixerFocused(false);
       return;
     }
-    if (!players.length || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
+    if (event.target instanceof HTMLInputElement
+      || !players.length || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
     event.preventDefault();
     select(selected + (event.key === 'ArrowRight' ? 1 : -1));
   });

@@ -21,9 +21,13 @@
     .stage::after { position: absolute; bottom: 18px; left: 15%; width: 70%; height: 40px; border-radius: 50%; background: #0008; filter: blur(20px); content: ""; pointer-events: none; }
     .player { position: absolute; top: 50%; left: 50%; width: min(270px, 66vw); padding: 3px; border: 2px solid #60606c; background: #2b2b34; color: #ddd; box-shadow: 4px 8px 18px #000a; cursor: pointer; text-align: left; transform-origin: center; transition: transform 450ms ease, opacity 450ms ease, border-color 200ms; }
     .player.selected { border-color: #e5bf45; box-shadow: 0 0 0 1px #705c1c, 4px 10px 24px #000c; }
-    .player:focus-visible, .mixer:focus-visible, .controls button:focus-visible { outline: 2px solid #ffcc00; outline-offset: 3px; }
+    .player-select:focus-visible, .player-name input:focus-visible, .mixer:focus-visible, .controls button:focus-visible { outline: 2px solid #ffcc00; outline-offset: 2px; }
+    .player-select { display: block; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; text-align: left; }
     .player-title { display: flex; justify-content: space-between; gap: 6px; padding: 4px 6px; background: linear-gradient(90deg, #000080, #1084d0); color: white; font: bold 11px monospace; }
-    .player-title span:last-child { white-space: nowrap; }
+    .player-name { display: flex; flex: 1; min-width: 0; gap: 4px; }
+    .player-name input { width: 100%; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: text; }
+    .player-name input:focus { background: #000a; }
+    .player-status { white-space: nowrap; }
     .screen { min-height: 116px; padding: 8px; border: 2px inset #34383a; background: #0b180c; color: #7dff74; font: 11px monospace; }
     .track { overflow: hidden; color: #e5ef9e; font-weight: bold; text-overflow: ellipsis; white-space: nowrap; }
     .screen-meta { display: flex; justify-content: space-between; gap: 5px; margin-top: 6px; color: #a4d49b; }
@@ -67,7 +71,7 @@
     @media (max-width: 620px) {
       .stage { height: 410px; }
       .player-title { font-size: 9px; }
-      .player-title span:last-child { font-size: 8px; }
+      .player-status { font-size: 8px; }
       .mixer { width: 135px; }
       .mixer-title { font-size: 9px; }
       .mixer-channels { gap: 0; min-height: 50px; }
@@ -110,8 +114,9 @@
         <button id="remove-player" type="button">- REMOVE SELECTED</button>
       </div>
       <div class="selection" id="selection" aria-live="polite"></div>
+      <div class="selection" id="rename-message" role="status" hidden></div>
     </section>
-    <p class="help">Add up to twelve mock players or remove the selected player. Click the mixer to bring it forward; click it again, select a player, or move the carousel to put it back. Its controls are only a placeholder. Click a player, use PREV / NEXT or the numbered buttons, use the left and right arrow keys while focused on the carousel, or scroll over it with the mouse wheel. Gold marks the selected player; <strong>AUDIBLE IN MIX</strong> marks the simulated song you are hearing.</p>
+    <p class="help">Add up to twelve mock players or remove the selected player. Click a player's name in its title to edit it; press Enter or move focus away to save, or Escape to cancel. Its number stays fixed. Click the mixer to bring it forward; click it again, select a player, or move the carousel to put it back. Its controls are only a placeholder. Click a player, use PREV / NEXT or the numbered buttons, use the left and right arrow keys while focused on the carousel, or scroll over it with the mouse wheel. Gold marks the selected player; <strong>AUDIBLE IN MIX</strong> marks the simulated song you are hearing.</p>
     <noscript><p>This preview needs JavaScript to display and navigate the mock players.</p></noscript>
   </main>
 </body>

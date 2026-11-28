@@ -41,7 +41,7 @@ test('carousel preview navigates mock players offline without changing the simul
   await page.goto(new URL('../visualizer/carousel-preview.html', import.meta.url).href);
   const selection = page.locator('#selection');
   assert.equal(await page.locator('.player').count(), 6);
-  assert.match(await selection.textContent(), /ErAudio 01 \/ Night Drive.*NOT AUDIBLE IN MIX/);
+  assert.match(await selection.textContent(), /1 ErAudio \/ Night Drive.*NOT AUDIBLE IN MIX/);
   const mixer = page.getByRole('button', { name: 'Bring mixer forward' });
   const mixerPosition = () => mixer.evaluate((element) => {
     const mixerRect = element.getBoundingClientRect();
@@ -77,17 +77,17 @@ test('carousel preview navigates mock players offline without changing the simul
   await mixer.press('Escape');
   assert.equal(await mixer.getAttribute('aria-pressed'), 'false');
   await mixer.press('Enter');
-  await page.locator('.player.selected').click();
+  await page.locator('.player.selected .player-select').click();
   assert.equal(await mixer.getAttribute('aria-pressed'), 'false');
-  assert.match(await selection.textContent(), /ErAudio 01 \/ Night Drive/);
+  assert.match(await selection.textContent(), /1 ErAudio \/ Night Drive/);
 
   await mixer.click();
   await page.locator('#carousel-stage').hover({ position: { x: 10, y: 10 } });
   await page.mouse.wheel(0, 120);
-  await page.waitForFunction(() => document.querySelector('#selection').textContent.includes('ErAudio 02'));
+  await page.waitForFunction(() => document.querySelector('#selection').textContent.includes('2 ErAudio'));
   assert.equal(await mixer.getAttribute('aria-pressed'), 'false');
   await page.mouse.wheel(0, -120);
-  await page.waitForFunction(() => document.querySelector('#selection').textContent.includes('ErAudio 01'));
+  await page.waitForFunction(() => document.querySelector('#selection').textContent.includes('1 ErAudio'));
   const zoomPrevented = await page.locator('#carousel-stage').evaluate((element) => {
     const event = new WheelEvent('wheel', { deltaY: 120, ctrlKey: true, bubbles: true, cancelable: true });
     element.dispatchEvent(event);
@@ -96,25 +96,25 @@ test('carousel preview navigates mock players offline without changing the simul
   assert.equal(zoomPrevented, false);
 
   await page.getByRole('button', { name: 'Previous player' }).click();
-  assert.match(await selection.textContent(), /ErAudio 06 \/ Last Light/);
+  assert.match(await selection.textContent(), /6 ErAudio \/ Last Light/);
   assert.deepEqual(await mixerPosition(), initialPosition);
   await page.getByRole('button', { name: 'Next player' }).click();
-  assert.match(await selection.textContent(), /ErAudio 01 \/ Night Drive/);
-  await page.getByRole('button', { name: /Select ErAudio 4: Electric Current/ }).click();
-  assert.match(await selection.textContent(), /ErAudio 04 \/ Electric Current.*AUDIBLE IN MIX/);
-  assert.equal(await page.locator('.player[aria-pressed="true"]').count(), 1);
+  assert.match(await selection.textContent(), /1 ErAudio \/ Night Drive/);
+  await page.getByRole('button', { name: /Select 4 ErAudio: Electric Current/ }).click();
+  assert.match(await selection.textContent(), /4 ErAudio \/ Electric Current.*AUDIBLE IN MIX/);
+  assert.equal(await page.locator('.player-select[aria-pressed="true"]').count(), 1);
   await page.keyboard.press('ArrowRight');
-  assert.match(await selection.textContent(), /ErAudio 05 \/ Distant Signals.*NOT AUDIBLE IN MIX/);
+  assert.match(await selection.textContent(), /5 ErAudio \/ Distant Signals.*NOT AUDIBLE IN MIX/);
   assert.match(await page.locator('.player').nth(3).textContent(), /AUDIBLE IN MIX/);
-  await page.locator('.player').nth(4).press('ArrowLeft');
-  assert.match(await selection.textContent(), /ErAudio 04 \/ Electric Current/);
+  await page.locator('.player-select').nth(4).press('ArrowLeft');
+  assert.match(await selection.textContent(), /4 ErAudio \/ Electric Current/);
   await page.locator('.player').nth(2).click({ position: { x: 10, y: 8 } });
-  assert.match(await selection.textContent(), /ErAudio 03 \/ After Hours/);
+  assert.match(await selection.textContent(), /3 ErAudio \/ After Hours/);
 
   await page.setViewportSize({ width: 360, height: 740 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-  await page.getByRole('button', { name: /Select ErAudio 4: Electric Current/ }).click();
-  assert.match(await selection.textContent(), /ErAudio 04 \/ Electric Current/);
+  await page.getByRole('button', { name: /Select 4 ErAudio: Electric Current/ }).click();
+  assert.match(await selection.textContent(), /4 ErAudio \/ Electric Current/);
   assert.deepEqual(errors, []);
   assert.deepEqual(remoteRequests, []);
 });
@@ -142,23 +142,23 @@ test('carousel adds and removes mock players from zero through twelve', async (t
   }
   await mixer.click();
   assert.equal(await add.isDisabled(), true);
-  assert.match(await selection.textContent(), /ErAudio 12 \/ First Light/);
-  assert.equal(await page.locator('.player[aria-pressed="true"]').count(), 1);
+  assert.match(await selection.textContent(), /12 ErAudio \/ First Light/);
+  assert.equal(await page.locator('.player-select[aria-pressed="true"]').count(), 1);
   const frontLayers = await page.locator('.player').evaluateAll((cards) =>
     [11, 0, 10].map((index) => Number(getComputedStyle(cards[index]).zIndex)));
   assert.ok(frontLayers[0] > frontLayers[1] && frontLayers[0] > frontLayers[2]);
   await page.getByRole('button', { name: 'Next player' }).click();
-  assert.match(await selection.textContent(), /ErAudio 01 \/ Night Drive/);
+  assert.match(await selection.textContent(), /1 ErAudio \/ Night Drive/);
   await page.getByRole('button', { name: 'Previous player' }).click();
-  assert.match(await selection.textContent(), /ErAudio 12 \/ First Light/);
+  assert.match(await selection.textContent(), /12 ErAudio \/ First Light/);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 
-  await page.getByRole('button', { name: /Select ErAudio 4: Electric Current/ }).click();
+  await page.getByRole('button', { name: /Select 4 ErAudio: Electric Current/ }).click();
   await remove.click();
-  assert.match(await selection.textContent(), /ErAudio 05 \/ Distant Signals/);
+  assert.match(await selection.textContent(), /5 ErAudio \/ Distant Signals/);
   assert.match(await page.locator('#mixer-output').textContent(), /SILENT/);
   await add.click();
-  assert.match(await selection.textContent(), /ErAudio 04 \/ Electric Current.*AUDIBLE IN MIX/);
+  assert.match(await selection.textContent(), /4 ErAudio \/ Electric Current.*AUDIBLE IN MIX/);
   assert.match(await page.locator('#mixer-output').textContent(), /04 AUDIBLE/);
 
   for (let count = 11; count >= 0; count--) {
@@ -181,11 +181,58 @@ test('carousel adds and removes mock players from zero through twelve', async (t
   assert.equal(await mixer.getAttribute('aria-pressed'), 'true');
   await add.click();
   assert.equal(await mixer.getAttribute('aria-pressed'), 'false');
-  assert.match(await selection.textContent(), /ErAudio 01 \/ Night Drive/);
-  assert.equal(await page.locator('.player[aria-pressed="true"]').count(), 1);
+  assert.match(await selection.textContent(), /1 ErAudio \/ Night Drive/);
+  assert.equal(await page.locator('.player-select[aria-pressed="true"]').count(), 1);
   await page.getByRole('button', { name: 'Next player' }).click();
-  assert.match(await selection.textContent(), /ErAudio 01 \/ Night Drive/);
+  assert.match(await selection.textContent(), /1 ErAudio \/ Night Drive/);
   assert.deepEqual(errors, []);
+});
+
+test('carousel titles keep their numbers while names are edited', async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ offline: true, reducedMotion: 'reduce' });
+  await page.goto(new URL('../visualizer/carousel-preview.html', import.meta.url).href);
+  await page.getByRole('button', { name: /Select 3 ErAudio: After Hours/ }).click();
+  const name = page.getByRole('textbox', { name: 'Name for player 3' });
+  const selection = page.locator('#selection');
+  assert.equal(await name.inputValue(), 'ErAudio');
+  assert.equal(await name.locator('..').locator('span').textContent(), '3');
+
+  await name.fill('Deck <b>Three</b>');
+  await name.press('ArrowLeft');
+  assert.match(await selection.textContent(), /3 ErAudio \/ After Hours/);
+  await name.press('Enter');
+  assert.match(await selection.textContent(), /3 Deck <b>Three<\/b> \/ After Hours/);
+  assert.equal(await selection.locator('b').count(), 0);
+  assert.equal(await page.getByRole('button', { name: 'Select 3 Deck <b>Three</b>: After Hours' }).count(), 1);
+  assert.equal(await name.locator('..').locator('span').textContent(), '3');
+
+  await name.fill('Unwanted');
+  await name.press('Escape');
+  assert.equal(await name.inputValue(), 'Deck <b>Three</b>');
+  await name.fill('   ');
+  await name.press('Enter');
+  assert.equal(await name.inputValue(), 'Deck <b>Three</b>');
+  assert.match(await page.getByRole('status').textContent(), /previous name was restored/);
+  await page.getByRole('button', { name: '+ ADD ERAUDIO' }).click();
+  assert.match(await selection.textContent(), /7 ErAudio \/ Northern Lights/);
+  await page.getByRole('button', { name: '- REMOVE SELECTED' }).click();
+  await page.getByRole('button', { name: 'Select 3 Deck <b>Three</b>: After Hours' }).click();
+  assert.equal(await page.getByRole('textbox', { name: 'Name for player 3' }).inputValue(), 'Deck <b>Three</b>');
+  assert.equal(await page.locator('.player.selected .player-name span').textContent(), '3');
+
+  const secondName = page.getByRole('textbox', { name: 'Name for player 2' });
+  await secondName.click({ timeout: 3000 });
+  assert.match(await selection.textContent(), /2 ErAudio \/ Neon Horizon/);
+  await secondName.fill('Deck Two');
+  await page.locator('#carousel-stage').hover({ position: { x: 10, y: 10 } });
+  await page.mouse.wheel(0, 120);
+  await page.waitForFunction(() => document.querySelector('#selection').textContent.includes('3 Deck <b>Three</b>'));
+  assert.equal(await page.getByRole('button', { name: 'Select 2 Deck Two: Neon Horizon' }).count(), 1);
+  await page.getByRole('button', { name: '- REMOVE SELECTED' }).click();
+  await page.getByRole('button', { name: '+ ADD ERAUDIO' }).click();
+  assert.match(await selection.textContent(), /3 ErAudio \/ After Hours/);
 });
 
 test('standalone preview works offline, pauses and resumes, and changes band count', { timeout: 15000 }, async (t) => {
