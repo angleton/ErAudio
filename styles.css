@@ -1472,6 +1472,18 @@ body {
 .pf-step-reset {
   flex: 0 0 18px;
   font-size: 13px;
+  background: linear-gradient(180deg, #f8e394 0%, #c59b30 100%);
+  border-color: #fff1bd #6d5115 #6d5115 #fff1bd;
+  transform: translateY(-2px);
+}
+
+.pf-step-reset:hover {
+  background: linear-gradient(180deg, #fff0b5 0%, #dfb94b 100%);
+}
+
+.pf-step-reset:active {
+  background: linear-gradient(180deg, #c59b30 0%, #f8e394 100%);
+  border-color: #6d5115 #fff1bd #fff1bd #6d5115;
 }
 
 .pf-message:not(:empty) {
