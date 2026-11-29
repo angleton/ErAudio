@@ -175,6 +175,15 @@ test('taps help select one of two audio-supported beat phases', () => {
   assert.equal(guided.beatAt(10120).lit, true);
 });
 
+test('keeps a confident beat phase through temporary phase ambiguity', () => {
+  const detector = new LiveTempo();
+  assert.equal(feed(detector, 0, 10000, beat(120)), 120);
+  const pulse = beat(120);
+  const alternating = (time) => pulse(time) + pulse(time + 250);
+  assert.equal(feed(detector, 10000, 14000, alternating), 120);
+  assert.deepEqual(detector.beatAt(14120), { lit: true, confidence: 'estimated' });
+});
+
 test('conflicting taps stay uncertain and cannot create an audio tempo', () => {
   const detector = new LiveTempo();
   assert.equal(feed(detector, 0, 10000, beat(120)), 120);

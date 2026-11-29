@@ -14,6 +14,7 @@
   const phaseCorrection = 0.15;
   const maxPhaseCorrectionMs = 15;
   const beatFlashMs = 100;
+  const beatBpmTolerance = 0.08;
 
   function phaseDifference(time, reference, period) {
     return ((time - reference + period / 2) % period + period) % period - period / 2;
@@ -138,7 +139,8 @@
     beatAt(now) {
       if (!Number.isFinite(now)) return null;
       const hint = this.beatHint && now < this.beatHint.expiresAt ? this.beatHint : null;
-      const audio = this.audioBeat && this.audioBeat.bpm === this.bpm
+      const audio = this.audioBeat && this.bpm !== null
+        && Math.abs(this.audioBeat.bpm - this.bpm) <= this.bpm * beatBpmTolerance
         && now - this.audioBeat.confirmedAt < confidenceHoldMs ? this.audioBeat : null;
       const beat = hint || audio;
       if (!beat) return null;
@@ -191,7 +193,12 @@
           this.lastConfidentAt = now;
           const lastSample = this.nextSample - sampleMs;
           const phase = estimateBeatPhase(this.onsets, lastSample, estimate, now, null, 0);
-          if (phase !== null) this.audioBeat = { bpm: estimate, phase, confirmedAt: now };
+          if (phase !== null) {
+            this.audioBeat = { bpm: estimate, phase, confirmedAt: now };
+          } else if (this.audioBeat
+            && Math.abs(this.audioBeat.bpm - estimate) <= estimate * beatBpmTolerance) {
+            this.audioBeat.confirmedAt = now;
+          }
           const beatHint = this.beatHint;
           if (beatHint && now < beatHint.expiresAt && Math.abs(estimate - beatHint.bpm) <= beatHint.bpm * 0.08) {
             const strength = Math.min(1, Math.max(0, (beatHint.expiresAt - now) / tempoHintFadeMs));
