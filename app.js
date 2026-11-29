@@ -1465,8 +1465,7 @@ let liveLevelsPaused = false;
 let playerIsPlaying = false;
 const beatLightStorageKey = 'eraudio:beat-light';
 const storedBeatLight = readStoredValue(beatLightStorageKey);
-let beatLightEnabled = storedBeatLight === 'true'
-  || (storedBeatLight !== 'false' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+let beatLightEnabled = storedBeatLight !== 'false';
 let beatLightFrame = null;
 let detectedBpm = null;
 let tappedBpm = null;
@@ -1812,7 +1811,9 @@ async function requestLiveLevels() {
         for (let band = 0; band < levels.length; band++) {
           levels[band] = ErAudioLiveTempo.bandLevel(tempoBins, tempoEdges[band], tempoEdges[band + 1]);
         }
-        showLiveTempo(liveTempo.update(now, levels));
+        if (isAutomaticBpmEnabled()) {
+          showLiveTempo(liveTempo.update(now, levels));
+        }
       }
       if (!liveLevelsPaused) analyzer.getFloatFrequencyData(bins);
       visualizer.draw(bins, spectrumBandCount, now, liveLevelsPaused, window.devicePixelRatio || 1);
@@ -4470,8 +4471,36 @@ const bpmValues = new Map();
 const bpmTaps = new Map();
 const bpmModes = new Map();
 const bpmMessage = document.querySelector('#bpm-message');
+const bpmAutoStorageKey = 'eraudio:bpm-auto';
 const defaultNudgeBpm = 130;
 const tappedBpmDisplayTimeoutMs = 3000;
+
+function isAutomaticBpmEnabled() {
+  return [...bpmModes.values()].some((mode) => mode === 'AUTO');
+}
+
+function persistBpmAutoMode(button, automatic) {
+  const modes = new Set(readStoredBpmAutoModes());
+  modes[automatic ? 'add' : 'delete'](button.id);
+  writeStoredValue(bpmAutoStorageKey, JSON.stringify([...modes]));
+}
+
+function readStoredBpmAutoModes() {
+  try {
+    const stored = JSON.parse(readStoredValue(bpmAutoStorageKey) || 'null');
+    if (Array.isArray(stored) && stored.every((id) => id === 'bpm-left' || id === 'bpm-right')) return stored;
+  } catch (error) {
+    console.warn('Could not read the saved BPM detection mode.', error);
+  }
+  return ['bpm-left', 'bpm-right'];
+}
+
+function stopAutomaticBpmIfDisabled() {
+  if (isAutomaticBpmEnabled()) return;
+  liveTempo.reset();
+  showLiveTempo(null);
+  updateBeatLight();
+}
 
 function nudgeError(message) {
   nudgeMessage.textContent = message;
@@ -4592,6 +4621,7 @@ function useAutoBpm(button, { preserveReading = false } = {}) {
   if (value === undefined) bpmValues.delete(button.id);
   else bpmValues.set(button.id, value);
   displayBpm(button, value, 'AUTO');
+  persistBpmAutoMode(button, true);
 }
 
 function refreshAutoBpmButtons() {
@@ -4606,6 +4636,8 @@ function useManualBpm(button, value) {
   if (value === undefined) bpmValues.delete(button.id);
   else bpmValues.set(button.id, value);
   displayBpm(button, value, 'MANUAL');
+  persistBpmAutoMode(button, false);
+  stopAutomaticBpmIfDisabled();
 }
 
 function setBpmMode(button, automatic) {
@@ -4799,6 +4831,9 @@ document.querySelectorAll('[data-bpm]').forEach((button) => {
   });
 
   button.addEventListener('click', () => tapBpm(button));
+  const automatic = readStoredBpmAutoModes().includes(button.id);
+  if (automatic) useAutoBpm(button, { preserveReading: true });
+  else useManualBpm(button);
 });
 
 refreshAutoBpmButtons();

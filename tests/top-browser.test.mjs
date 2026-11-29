@@ -417,6 +417,7 @@ test('starts idle and persists video additions and context-menu removals', { tim
   await leftAuto.uncheck();
   assert.equal(await page.locator('#bpm-left').innerText(), '128\nMANUAL');
   assert.equal(await page.evaluate(() => bpmTaps.get('bpm-left').length), 0);
+  assert.equal(await page.evaluate(() => localStorage.getItem('eraudio:bpm-auto')), '["bpm-right"]');
   await leftAuto.check();
   assert.equal(await page.locator('#bpm-left').innerText(), '128\nAUTO');
   assert.equal(await page.evaluate(() => bpmTaps.get('bpm-left').length), 0);
@@ -570,6 +571,9 @@ test('starts idle and persists video additions and context-menu removals', { tim
   }
   const [leftBox, rightBox] = await Promise.all([leftAuto.boundingBox(), rightAuto.boundingBox()]);
   assert.ok(rightBox.x - (leftBox.x + leftBox.width) <= 8);
+  await page.reload();
+  assert.equal(await page.locator('#bpm-left-auto').isChecked(), false);
+  assert.equal(await page.locator('#bpm-right-auto').isChecked(), false);
 });
 
 test('live spectrum uses the shared renderer and stops sampling while paused', { timeout: 15000 }, async (t) => {

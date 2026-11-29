@@ -934,6 +934,9 @@ body {
 }
 
 .live-bpm {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   margin-left: auto;
   margin-right: 0;
   border: 0;
