@@ -214,3 +214,53 @@ test('tap guidance expires after 30 seconds and capture gaps or reset discard it
   detector.reset();
   assert.equal(detector.beatAt(1600), null);
 });
+
+test('estimates bar and four-bar endings from repeating audio accents', () => {
+  for (const bpm of [55, 120, 128, 200]) {
+    const detector = new LiveTempo();
+    const boundaries = [];
+    const seen = new Set();
+    const period = 60000 / bpm;
+    for (let time = 0; time < 55000; time += 20) {
+      const number = Math.floor((time - 100) / period);
+      const phase = ((time - 100) % period + period) % period;
+      const pulse = Math.max(0, 1 - Math.abs(phase - 44) / 44);
+      const accent = number % 16 === 0 ? 1.8 : number % 4 === 0 ? 1.15 : 0.65;
+      detector.update(time, Float32Array.of(accent * pulse, accent * pulse * 0.6, accent * pulse * 0.3));
+      const currentBeat = Math.round((time - 120) / period);
+      if (time < 36000 || !detector.structure || seen.has(currentBeat)
+        || Math.abs(time - (120 + currentBeat * period)) > 20) continue;
+      const beat = detector.beatAt(time);
+      if (!beat?.lit) continue;
+      seen.add(currentBeat);
+      assert.equal(beat.boundary, currentBeat % 16 === 15 ? 'phrase' : currentBeat % 4 === 3 ? 'bar' : undefined,
+        `${bpm} BPM at beat ${currentBeat}`);
+      if (beat.boundary) boundaries.push(beat.boundary);
+    }
+    assert.ok(boundaries.includes('bar'), `${bpm} BPM: expected a bar ending`);
+    assert.ok(boundaries.includes('phrase'), `${bpm} BPM: expected a phrase ending`);
+    feed(detector, 55000, 58000, () => 0);
+    assert.equal(detector.structure, null);
+    detector.reset();
+    assert.equal(detector.beatAt(58000), null);
+  }
+});
+
+test('does not invent bar or phrase accents without distinguishing audio evidence', () => {
+  for (const barAccent of [false, true]) {
+    const detector = new LiveTempo();
+    for (let time = 0; time < 45000; time += 20) {
+      const number = Math.floor((time - 100) / 500);
+      const phase = ((time - 100) % 500 + 500) % 500;
+      const pulse = Math.max(0, 1 - Math.abs(phase - 44) / 44);
+      const accent = barAccent && number % 4 === 0 ? 1.15 : 0.65;
+      detector.update(time, Float32Array.of(accent * pulse, accent * pulse * 0.6, accent * pulse * 0.3));
+    }
+    if (barAccent) {
+      assert.notEqual(detector.structure, null);
+      assert.equal(detector.structure.phrasePhase, null);
+    } else {
+      assert.equal(detector.structure, null);
+    }
+  }
+});

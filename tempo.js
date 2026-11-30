@@ -15,6 +15,8 @@
   const maxPhaseCorrectionMs = 15;
   const beatFlashMs = 100;
   const beatBpmTolerance = 0.08;
+  const structureSamples = 2500;
+  const structureContrast = 1.15;
 
   function phaseDifference(time, reference, period) {
     return ((time - reference + period / 2) % period + period) % period - period / 2;
@@ -97,6 +99,52 @@
     return Math.max(55, Math.min(200, Math.round(bpm)));
   }
 
+  function estimateStructure(onsets, lastSample, beat) {
+    const period = 60000 / beat.bpm;
+    const firstSample = lastSample - (onsets.length - 1) * sampleMs;
+    const beats = new Map();
+    for (let index = 0; index < onsets.length; index++) {
+      const onset = onsets[index];
+      if (onset === null) continue;
+      const time = firstSample + index * sampleMs;
+      const number = Math.round((time - beat.phase) / period);
+      if (Math.abs(time - (beat.phase + number * period)) > period * phaseWindowFraction) continue;
+      if (!beats.has(number)) beats.set(number, { energy: 0, samples: 0 });
+      const observed = beats.get(number);
+      observed.energy += onset;
+      observed.samples++;
+    }
+    const slots = (size, eligible = () => true) => {
+      const sums = new Array(size).fill(0);
+      const counts = new Array(size).fill(0);
+      for (const [number, observed] of beats) {
+        const time = beat.phase + number * period;
+        if (time - period * phaseWindowFraction < firstSample
+          || time + period * phaseWindowFraction > lastSample
+          || observed.samples < period * phaseWindowFraction * 2 / sampleMs * 0.75
+          || !eligible(number)) continue;
+        const slot = ((number % size) + size) % size;
+        sums[slot] += observed.energy;
+        counts[slot]++;
+      }
+      return sums.map((sum, index) => counts[index] >= 2 ? sum / counts[index] : null);
+    };
+    const strongest = (values) => {
+      if (values.some((value) => value === null)) return null;
+      const ranked = values.map((value, index) => ({ value, index })).sort((a, b) => b.value - a.value);
+      return ranked[0].value > 0 && ranked[0].value > ranked[1].value * structureContrast ? ranked[0].index : null;
+    };
+    const bar = strongest(slots(4));
+    if (bar === null) return null;
+    const phraseScores = slots(16, (number) => ((number % 4) + 4) % 4 === bar);
+    const phrase = strongest([0, 4, 8, 12].map((offset) => phraseScores[(bar + offset) % 16]));
+    return {
+      phase: beat.phase + bar * period,
+      phrasePhase: phrase === null ? null : beat.phase + ((bar + phrase * 4) % 16) * period,
+      bpm: beat.bpm,
+    };
+  }
+
   class LiveTempo {
     constructor() {
       this.reset();
@@ -112,6 +160,7 @@
     reset() {
       this.previous = null;
       this.onsets = [];
+      this.structureOnsets = [];
       this.lastOnset = -Infinity;
       this.lastConfidentAt = -Infinity;
       this.nextEstimate = 0;
@@ -119,6 +168,7 @@
       this.clearTempoHint();
       this.beatHint = null;
       this.audioBeat = null;
+      this.structure = null;
     }
 
     clearTempoHint() {
@@ -146,10 +196,23 @@
       if (!beat) return null;
       const period = 60000 / beat.bpm;
       const offset = phaseDifference(now, beat.phase, period);
-      return {
+      const result = {
         lit: Math.abs(offset) < beatFlashMs / 2,
         confidence: hint && now - hint.confirmedAt >= confidenceHoldMs ? 'uncertain' : 'estimated',
       };
+      const structure = this.structure;
+      const structurePeriod = structure ? 60000 / structure.bpm : 0;
+      if (result.lit && result.confidence === 'estimated' && structure
+        && Math.abs(structure.bpm - beat.bpm) <= beat.bpm * beatBpmTolerance
+        && Math.abs(phaseDifference(now, structure.phase, structurePeriod)) <= structurePeriod * phaseWindowFraction) {
+        const beatNumber = Math.round((now - structure.phase) / structurePeriod);
+        if (((beatNumber % 4) + 4) % 4 === 3) {
+          result.boundary = structure.phrasePhase !== null
+            && ((Math.round((now - structure.phrasePhase) / structurePeriod) % 16) + 16) % 16 === 15
+            ? 'phrase' : 'bar';
+        }
+      }
+      return result;
     }
 
     update(now, bands) {
@@ -167,6 +230,7 @@
       while (this.nextSample <= now) {
         if (gap > maxInterpolationMs) {
           this.onsets.push(null);
+          this.structureOnsets.push(null);
         } else {
           const fraction = (this.nextSample - previousTime) / (now - previousTime);
           let flux = 0;
@@ -175,10 +239,13 @@
             flux += weights[i] * Math.max(0, value - this.grid[i]);
             this.grid[i] = value;
           }
-          this.onsets.push(Math.max(0, flux - onsetFloor));
+          const onset = Math.max(0, flux - onsetFloor);
+          this.onsets.push(onset);
+          this.structureOnsets.push(onset);
           if (flux > onsetFloor) this.lastOnset = this.nextSample;
         }
         if (this.onsets.length > 500) this.onsets.shift();
+        if (this.structureOnsets.length > structureSamples) this.structureOnsets.shift();
         this.nextSample += sampleMs;
       }
       this.previous.now = now;
@@ -199,6 +266,8 @@
             && Math.abs(this.audioBeat.bpm - estimate) <= estimate * beatBpmTolerance) {
             this.audioBeat.confirmedAt = now;
           }
+          this.structure = this.audioBeat && Math.abs(this.audioBeat.bpm - estimate) <= estimate * beatBpmTolerance
+            ? estimateStructure(this.structureOnsets, lastSample, this.audioBeat) : null;
           const beatHint = this.beatHint;
           if (beatHint && now < beatHint.expiresAt && Math.abs(estimate - beatHint.bpm) <= beatHint.bpm * 0.08) {
             const strength = Math.min(1, Math.max(0, (beatHint.expiresAt - now) / tempoHintFadeMs));
@@ -213,7 +282,11 @@
           }
         }
       }
-      if (now - this.lastOnset > 2000 || now - this.lastConfidentAt >= confidenceHoldMs) this.bpm = null;
+      if (now - this.lastOnset > 2000 || now - this.lastConfidentAt >= confidenceHoldMs) {
+        if (this.bpm !== null) this.structureOnsets = [];
+        this.bpm = null;
+        this.structure = null;
+      }
       return this.bpm;
     }
   }

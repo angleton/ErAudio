@@ -1636,12 +1636,13 @@ function renderMainBpm() {
 function renderBeatLight(now) {
   const beat = beatLightEnabled && playerIsPlaying ? liveTempo.beatAt(now) : null;
   beatLight.classList.toggle('lit', Boolean(beat?.lit));
+  beatLight.dataset.boundary = beat?.boundary || 'beat';
   const confidence = beat?.confidence || 'none';
   if (beatLight.dataset.confidence !== confidence) beatLight.dataset.confidence = confidence;
   const state = !beatLightEnabled ? 'off'
     : !beat ? 'on; waiting for beat timing'
       : beat.confidence === 'uncertain' ? 'on; tap-guided timing is not confirmed by audio'
-        : 'on; estimated beat timing';
+        : 'on; estimated beat timing, with experimental bar and four-bar phrase accents';
   const description = `Beat light ${state}. ${beatLightEnabled ? 'Turn off' : 'Turn on'}.`;
   if (beatLight.getAttribute('aria-pressed') !== String(beatLightEnabled)) {
     beatLight.setAttribute('aria-pressed', String(beatLightEnabled));

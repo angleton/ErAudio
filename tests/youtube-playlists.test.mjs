@@ -375,6 +375,36 @@ test('beat light respects reduced motion and saves an explicit preference', asyn
   assert.equal(await light.getAttribute('aria-pressed'), 'false');
 });
 
+test('beat light uses orange for bar endings and red for phrase endings', async (t) => {
+  const { page } = await setup(t);
+  await openVideo(page, 'aaaaaaaaaaa');
+  const light = page.locator('#beat-light');
+  const lamp = light.locator('.beat-lamp');
+  const colors = await page.evaluate(() => {
+    onPlayerStateChange({ data: YT.PlayerState.PLAYING });
+    const now = performance.now();
+    liveTempo.beatHint = null;
+    liveTempo.bpm = 120;
+    liveTempo.audioBeat = { bpm: 120, phase: now, confirmedAt: now };
+    const colors = [];
+    for (const [phase, phrasePhase] of [[now - 500, null], [now - 1500, null], [now - 1500, now - 7500]]) {
+      liveTempo.structure = { bpm: 120, phase, phrasePhase };
+      renderBeatLight(now);
+      colors.push([beatLight.dataset.boundary, getComputedStyle(beatLight.querySelector('.beat-lamp')).backgroundColor]);
+    }
+    return colors;
+  });
+  assert.deepEqual(colors, [
+    ['beat', 'rgb(255, 231, 122)'],
+    ['bar', 'rgb(255, 146, 43)'],
+    ['phrase', 'rgb(255, 59, 50)'],
+  ]);
+  assert.equal(await lamp.isVisible(), true);
+  await page.evaluate(() => onPlayerStateChange({ data: YT.PlayerState.PAUSED }));
+  assert.equal(await light.evaluate((element) => element.classList.contains('lit')), false);
+  assert.equal(await light.getAttribute('data-boundary'), 'beat');
+});
+
 function comment(id, text, likes, author = 'Listener') {
   return { snippet: { topLevelComment: { id, snippet: { textDisplay: text, likeCount: likes, authorDisplayName: author } } } };
 }

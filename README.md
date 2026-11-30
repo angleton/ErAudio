@@ -103,6 +103,8 @@ If the estimate is off or shows `-- BPM`, tap the main **BPM** readout or either
 
 The light beside the main **BPM** readout starts on and flashes at the estimated beat, not just at the detected tempo. Click it to turn it on or off; an explicit preference is saved if browser storage is available. Four steady taps while playing can guide its timing for 30 seconds, even without shared audio; a **?** marks tap-guided timing that the audio has not confirmed. With shared audio, detected onsets can gradually refine the timing. A last confident beat phase continues briefly through ambiguous accents while the tempo estimate remains active. Beat position is an estimate, so verify it by ear; tapping and beat data are not saved and reset on pause, seek, track or speed changes.
 
+Experimentally, the light flashes orange on the estimated last beat of a 4/4 bar and red on the estimated last beat of a four-bar phrase; red takes precedence when both coincide. Repeated audio accents guide these estimates, so they may take many bars to appear and can be wrong or unavailable, especially with uniform beats, transitions, or phrases of other lengths. Ordinary beats remain yellow when there is insufficient evidence. These colors require shared audio and do not indicate that a phrase transition was detected.
+
 ### Visualizer preview and customization
 
 Open [`visualizer/preview.html`](./visualizer/preview.html) directly in a browser to try simulated levels without audio, YouTube, sign-in, or tab sharing. The preview and player share the same renderer. See the [visualizer guide](./visualizer/README.md) for customization and tests.

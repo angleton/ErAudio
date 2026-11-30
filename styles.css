@@ -992,6 +992,18 @@ body {
   box-shadow: 0 0 5px #ffcf46;
 }
 
+.beat-light.lit[data-boundary="bar"] .beat-lamp {
+  background: #ff922b;
+  border-color: #ffbf78;
+  box-shadow: 0 0 5px #ff7b00;
+}
+
+.beat-light.lit[data-boundary="phrase"] .beat-lamp {
+  background: #ff3b32;
+  border-color: #ff9a94;
+  box-shadow: 0 0 5px #ff2424;
+}
+
 .beat-uncertain {
   visibility: hidden;
 }
