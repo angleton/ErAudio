@@ -785,6 +785,8 @@ body {
 }
 
 .playlist-item.history-item {
+  position: relative;
+  isolation: isolate;
   padding: 3px 6px;
   color: var(--lcd-green);
   font-family: var(--font-digital);
@@ -792,6 +794,16 @@ body {
   border-bottom: 1px solid #0f1f0f;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+.history-item::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--history-bar-width, 0%);
+  background: rgba(36, 132, 48, 0.25);
+  pointer-events: none;
+  z-index: -1;
 }
 
 .history-item .history-metric {

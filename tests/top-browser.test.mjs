@@ -789,6 +789,65 @@ test('TOP sorts every column in both directions without changing popularity rank
   assert.equal(await page.locator('#history-results').innerText(), '1 OF 1 MATCHES / 3 ENTRIES');
 });
 
+test('TOP listening bars follow entries across sorting, search, and views', async (t) => {
+  const data = fixture([['a', Date.now()], ['b', Date.now()], ['z', Date.now()]]);
+  for (const [index, title, seconds] of [[0, 'Beta', 10], [1, 'Alpha', 40], [2, 'Gamma', 20]]) {
+    Object.assign(data.videos[index], { title, duration: 60, chapters: [] });
+    data.spans[index].end = seconds;
+  }
+  const page = await openHistory(t, data);
+  const bars = () => page.locator('#history-list .history-item').evaluateAll((buttons) =>
+    buttons.map((button) => {
+      const bar = getComputedStyle(button, '::before');
+      return {
+        id: button.dataset.videoId,
+        percent: parseFloat(button.style.getPropertyValue('--history-bar-width')),
+        rendered: parseFloat(bar.width) / button.clientWidth * 100,
+        color: bar.backgroundColor,
+        left: parseFloat(bar.left),
+      };
+    }));
+  const assertBars = async (expectedIds) => {
+    const values = await bars();
+    assert.deepEqual(values.map((value) => value.id), expectedIds);
+    for (const value of values) {
+      const expected = { [ids.a]: 1, [ids.b]: 100, [ids.z]: 34 }[value.id];
+      assert.equal(value.percent, expected);
+      assert.ok(Math.abs(value.rendered - expected) < 0.1);
+      assert.equal(value.left, 0);
+      assert.equal(value.color, 'rgba(36, 132, 48, 0.25)');
+    }
+  };
+  await assertBars([ids.b, ids.z, ids.a]);
+  await page.getByRole('radio', { name: 'VIDEOS', exact: true }).click();
+  await waitForHistoryRows(page, [[`${ids.b}:0`, '1'], [`${ids.z}:0`, '2'], [`${ids.a}:0`, '3']]);
+  await page.locator('[data-history-sort="title"]').click();
+  await waitForHistoryRows(page, [[`${ids.b}:0`, '1'], [`${ids.a}:0`, '3'], [`${ids.z}:0`, '2']]);
+  await assertBars([ids.b, ids.a, ids.z]);
+  await page.locator('[data-history-sort="seconds"]').click();
+  await waitForHistoryRows(page, [[`${ids.b}:0`, '1'], [`${ids.z}:0`, '2'], [`${ids.a}:0`, '3']]);
+  await assertBars([ids.b, ids.z, ids.a]);
+  const playing = page.locator(`[data-history-location="${ids.b}:0"]`);
+  await playing.hover();
+  await page.evaluate((id) => setPlaybackHighlight({ videoId: id, position: 0 }), ids.b);
+  assert.equal(await playing.getAttribute('aria-current'), 'true');
+  await assertBars([ids.b, ids.z, ids.a]);
+  await page.getByRole('searchbox', { name: 'Search listening history' }).fill('Gamma');
+  await waitForHistoryRows(page, [[`${ids.z}:0`, '2']]);
+  await assertBars([ids.z]);
+});
+
+test('TOP gives equal listening times full bars and zero listening time no bar', async (t) => {
+  const data = fixture([['a', Date.now()], ['b', Date.now()]]);
+  data.videos.push({ videoId: ids.z, title: 'No time', plays: 1, lastPlayed: Date.now() });
+  const page = await openHistory(t, data);
+  await page.getByRole('radio', { name: 'VIDEOS', exact: true }).click();
+  await page.waitForFunction(() => document.querySelectorAll('#history-list .history-item').length === 3);
+  const widths = await page.locator('#history-list .history-item').evaluateAll((buttons) =>
+    buttons.map((button) => [button.dataset.videoId, button.style.getPropertyValue('--history-bar-width')]));
+  assert.deepEqual(widths, [[ids.a, '100%'], [ids.b, '100%'], [ids.z, '0%']]);
+});
+
 test('TOP groups listening metrics on hover and keyboard focus while keeping duration separate', async (t) => {
   const page = await openHistory(t, fixture([['a', Date.now()]]));
   const group = page.getByRole('group', { name: 'Your listening', exact: true });

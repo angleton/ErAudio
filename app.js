@@ -2782,6 +2782,8 @@ async function renderHistory() {
   }
   const focusedLocation = historyList.contains(document.activeElement)
     ? document.activeElement.dataset.historyLocation : undefined;
+  const minSeconds = entries.reduce((min, entry) => entry.seconds > 0 ? Math.min(min, entry.seconds) : min, Infinity);
+  const maxSeconds = entries.reduce((max, entry) => Math.max(max, entry.seconds), 0);
   let nextFocus;
   historyList.replaceChildren(...matches.slice(0, maxHistoryRows).map((entry) => {
     const item = document.createElement('div');
@@ -2789,6 +2791,9 @@ async function renderHistory() {
     const button = document.createElement('button');
     button.className = 'playlist-item history-item';
     button.type = 'button';
+    const barWidth = !(entry.seconds > 0) ? 0 : maxSeconds === minSeconds ? 100
+      : 1 + 99 * (entry.seconds - minSeconds) / (maxSeconds - minSeconds);
+    button.style.setProperty('--history-bar-width', `${barWidth}%`);
     button.dataset.historyLocation = `${entry.videoId}:${entry.start}`;
     button.dataset.videoId = entry.videoId;
     if (entry.end !== undefined) {
