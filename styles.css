@@ -1823,6 +1823,18 @@ body {
   line-height: 1.3;
 }
 
+.spectrum-settings .spectrum-peaks {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 0;
+  cursor: pointer;
+}
+
+.spectrum-peaks input {
+  accent-color: var(--lcd-green);
+}
+
 @media (max-width: 560px) {
   .control-panel,
   .playlist-footer {

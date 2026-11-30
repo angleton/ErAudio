@@ -1461,6 +1461,11 @@ test('right-clicking the visualizer toggles its interactive frequency settings',
   await page.mouse.click(left.x, left.y, { button: 'right' });
   assert.equal(await settings.isVisible(), true);
   assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
+  const peaks = page.getByRole('checkbox', { name: 'DECAYING PEAKS' });
+  await peaks.uncheck();
+  assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
+  await peaks.check();
+  assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
   const slider = await page.locator('#spectrum-bands').boundingBox();
   const sliderY = slider.y + slider.height / 2;
   await page.mouse.move(slider.x + slider.width * 0.35, sliderY);

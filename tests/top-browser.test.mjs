@@ -629,6 +629,13 @@ test('live spectrum uses the shared renderer and stops sampling while paused', {
     return route.abort();
   });
   await page.goto(origin);
+  await page.evaluate(() => {
+    const draw = ErAudioSpectrum.prototype.draw;
+    ErAudioSpectrum.prototype.draw = function (...args) {
+      window.lastShowPeaks = args[5];
+      return draw.apply(this, args);
+    };
+  });
   const share = page.getByRole('button', { name: 'SHARE TAB AUDIO FOR VISUALIZER' });
   assert.match(await page.locator('#live-level-status').textContent(), /Enable the visualizer and BPM/);
   await share.click();
@@ -642,6 +649,22 @@ test('live spectrum uses the shared renderer and stops sampling while paused', {
   assert.equal(await page.locator('#live-spectrum').evaluate((canvas) =>
     canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height)
       .data.some((value, index) => index % 4 === 3 && value > 0)), true);
+  const openSpectrumSettings = async () => {
+    const canvas = await page.locator('#live-spectrum').boundingBox();
+    await page.mouse.click(canvas.x + 5, canvas.y + canvas.height - 5, { button: 'right' });
+  };
+  await openSpectrumSettings();
+  const peaks = page.getByRole('checkbox', { name: 'DECAYING PEAKS' });
+  assert.equal(await peaks.isChecked(), true);
+  await peaks.uncheck();
+  await page.waitForFunction(() => window.lastShowPeaks === false);
+  assert.equal(await page.evaluate(() => localStorage.getItem('eraudio:spectrum-peaks')), 'false');
+  await peaks.press('Escape');
+  assert.equal(await page.evaluate(() => localStorage.getItem('eraudio:spectrum-peaks')), 'true');
+  await page.waitForFunction(() => window.lastShowPeaks === true);
+  await openSpectrumSettings();
+  await peaks.uncheck();
+  await page.locator('#spectrum-settings').click({ button: 'right', position: { x: 5, y: 5 } });
   const readsAtPause = await page.evaluate(() => { liveLevelsPaused = true; return window.spectrumReads; });
   await page.waitForTimeout(100);
   assert.equal(await page.evaluate(() => window.spectrumReads), readsAtPause);
@@ -651,6 +674,11 @@ test('live spectrum uses the shared renderer and stops sampling while paused', {
   assert.equal(await share.isVisible(), true);
   assert.match(await page.locator('#live-level-status').textContent(), /restore the visualizer and BPM/);
   assert.deepEqual(errors, []);
+  await page.reload();
+  await openSpectrumSettings();
+  assert.equal(await peaks.isChecked(), false);
+  await peaks.check();
+  assert.equal(await page.evaluate(() => localStorage.getItem('eraudio:spectrum-peaks')), 'true');
 });
 
 const ids = { a: 'aaaaaaaaaaa', b: 'bbbbbbbbbbb', z: 'zzzzzzzzzzz' };

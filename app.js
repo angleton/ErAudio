@@ -1447,7 +1447,9 @@ const liveTempo = new ErAudioLiveTempo();
 const spectrumSettings = document.querySelector('#spectrum-settings');
 const spectrumBandInput = document.querySelector('#spectrum-bands');
 const spectrumBandValue = document.querySelector('#spectrum-band-value');
+const spectrumPeaksInput = document.querySelector('#spectrum-peaks');
 const spectrumBandStorageKey = 'eraudio:spectrum-bands';
+const spectrumPeaksStorageKey = 'eraudio:spectrum-peaks';
 const minSpectrumBands = Number(spectrumBandInput.min);
 const maxSpectrumBands = Number(spectrumBandInput.max);
 const storedSpectrumBands = Number(readStoredValue(spectrumBandStorageKey));
@@ -1456,6 +1458,7 @@ let spectrumBandCount = Number.isInteger(storedSpectrumBands)
   && storedSpectrumBands <= maxSpectrumBands
   ? storedSpectrumBands
   : Number(spectrumBandInput.value);
+let spectrumPeaksEnabled = readStoredValue(spectrumPeaksStorageKey) !== 'false';
 const tabCaptureAvailable = window.isSecureContext && location.origin !== 'null'
   && typeof navigator.mediaDevices?.getDisplayMedia === 'function'
   && typeof navigator.mediaDevices?.setCaptureHandleConfig === 'function'
@@ -1471,6 +1474,7 @@ let detectedBpm = null;
 let tappedBpm = null;
 let tappedBpmTimer;
 let spectrumBandSettingBeforeEdit = spectrumBandCount;
+let spectrumPeaksBeforeEdit = spectrumPeaksEnabled;
 
 function updateSpectrumBandSetting(value) {
   const numericValue = Number(value);
@@ -1489,12 +1493,19 @@ function persistSpectrumBandSetting(value = spectrumBandCount) {
   writeStoredValue(spectrumBandStorageKey, String(spectrumBandCount));
 }
 
+function persistSpectrumPeaks(enabled) {
+  spectrumPeaksEnabled = enabled;
+  spectrumPeaksInput.checked = enabled;
+  writeStoredValue(spectrumPeaksStorageKey, String(enabled));
+}
+
 function closeSpectrumSettings() {
   spectrumSettings.hidden = true;
 }
 
 function openSpectrumSettings(x, y) {
   spectrumBandSettingBeforeEdit = spectrumBandCount;
+  spectrumPeaksBeforeEdit = spectrumPeaksEnabled;
   spectrumSettings.hidden = false;
   const menuRect = spectrumSettings.getBoundingClientRect();
   spectrumSettings.style.left = `${Math.max(0, Math.min(x, window.innerWidth - menuRect.width))}px`;
@@ -1503,6 +1514,7 @@ function openSpectrumSettings(x, y) {
 }
 
 updateSpectrumBandSetting(spectrumBandCount);
+spectrumPeaksInput.checked = spectrumPeaksEnabled;
 
 visualizerFullscreenButton.disabled = !document.fullscreenEnabled || typeof spectrumArea.requestFullscreen !== 'function';
 if (visualizerFullscreenButton.disabled) {
@@ -1550,6 +1562,10 @@ window.addEventListener('keydown', (event) => {
 
 spectrumBandInput.addEventListener('input', () => {
   persistSpectrumBandSetting(spectrumBandInput.valueAsNumber);
+});
+
+spectrumPeaksInput.addEventListener('change', () => {
+  persistSpectrumPeaks(spectrumPeaksInput.checked);
 });
 
 // Settings clicks must not reach the visualizer's delegated play/pause handler.
@@ -1603,6 +1619,7 @@ spectrumSettings.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
     event.preventDefault();
     persistSpectrumBandSetting(spectrumBandSettingBeforeEdit);
+    persistSpectrumPeaks(spectrumPeaksBeforeEdit);
     closeSpectrumSettings();
     visualizerPlayButton.focus();
   }
@@ -1817,7 +1834,7 @@ async function requestLiveLevels() {
         }
       }
       if (!liveLevelsPaused) analyzer.getFloatFrequencyData(bins);
-      visualizer.draw(bins, spectrumBandCount, now, liveLevelsPaused, window.devicePixelRatio || 1);
+      visualizer.draw(bins, spectrumBandCount, now, liveLevelsPaused, window.devicePixelRatio || 1, spectrumPeaksEnabled);
       drawnSpectrum.draw(drawing, visualizer.bandLevels, now, window.devicePixelRatio || 1);
       frame = requestAnimationFrame(drawSpectrum);
     }

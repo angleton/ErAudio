@@ -41,12 +41,13 @@ In [drawn-spectrum.js](./drawn-spectrum.js), `lifetimeMs` controls how long a co
 
 `new ErAudioSpectrum(canvas, drawing, sampleRate, fftSize, now)` creates a renderer for a canvas and its 2D context. `sampleRate` and `fftSize` describe the frequency data, and `now` is the starting time in milliseconds.
 
-On each animation frame, the caller invokes `draw(bins, bandCount, now, paused, ratio)`:
+On each animation frame, the caller invokes `draw(bins, bandCount, now, paused, ratio, showPeaks)`:
 
 - `bins` is a `Float32Array` of frequency magnitudes in decibels, as returned by `AnalyserNode.getFloatFrequencyData()`; silence can be `-Infinity`.
 - `bandCount` is the number of displayed bands. Changing it resets the held peaks.
 - `now` is the animation timestamp in milliseconds, and `ratio` is the device pixel ratio.
 - When `paused` is true, the caller must keep `bins` unchanged. The fill then stays fixed while existing peak dots fall instead of being refreshed.
+- `showPeaks` is optional and defaults to true. When false, peak markers are hidden while their timing continues; the player exposes this as **DECAYING PEAKS** in the right-click settings.
 - After `draw()`, `bandLevels` contains the normalized live levels used by the freehand spectra.
 
 The player handles capture and calls the renderer; the preview creates its own synthetic bins. Neither the renderer nor the preview needs a Google account.

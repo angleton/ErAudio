@@ -108,6 +108,24 @@ test('peak markers progressively grow from dots to full rectangular lights', () 
   assert.ok(drawing.peaks[0][1] > top, 'rectangular peaks continue falling while paused');
 });
 
+test('hiding decaying peaks preserves the fill and continues their decay', () => {
+  for (const bands of [512, 16]) {
+    const { drawing, visualizer } = fixture();
+    const bins = new Float32Array(32).fill(-25);
+    visualizer.draw(bins, bands, 0, false, 1);
+    const fill = drawing.lines.slice();
+    const initialY = bands === 512 ? drawing.dots[0][1] : drawing.peaks[0][1];
+    visualizer.draw(bins, bands, 100, true, 1, false);
+    assert.deepEqual(drawing.lines, fill);
+    assert.equal(drawing.dots.length, 0);
+    assert.equal(drawing.peaks.length, 0);
+    visualizer.draw(bins, bands, 900, true, 1, false);
+    visualizer.draw(bins, bands, 900, true, 1, true);
+    const restoredY = bands === 512 ? drawing.dots[0][1] : drawing.peaks[0][1];
+    assert.ok(restoredY > initialY, 'hidden peaks continue to fall while paused');
+  }
+});
+
 test('varying band heights become flat-topped by the middle of the range', () => {
   const { drawing, visualizer } = fixture();
   const bins = Float32Array.from({ length: 32 }, (_, i) => i % 2 ? -25 : -80);

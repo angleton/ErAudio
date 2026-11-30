@@ -23,7 +23,7 @@
       this.lastFrameTime = now;
     }
 
-    draw(bins, bandCount, now, paused, ratio) {
+    draw(bins, bandCount, now, paused, ratio, showPeaks = true) {
       const { canvas, drawing } = this;
       const width = Math.max(1, Math.round(canvas.clientWidth * ratio));
       const height = Math.max(1, Math.round(canvas.clientHeight * ratio));
@@ -116,9 +116,10 @@
         drawing.fill();
         drawing.restore();
       }
-      drawing.fillStyle = peakColor;
-      for (let band = 0; band < bandCount; band++) {
-        if (this.heldPeaks[band] > 0) {
+      if (showPeaks) {
+        drawing.fillStyle = peakColor;
+        for (let band = 0; band < bandCount; band++) {
+          if (!(this.heldPeaks[band] > 0)) continue;
           const dotY = Math.max(dotRadius, height * (1 - this.heldPeaks[band]) - dotRadius);
           const peakRow = Math.max(0, Math.min(rowCount - 1, Math.ceil(this.heldPeaks[band] * rowCount) - 1));
           const rowY = height - (peakRow + 0.5) * rowHeight;
