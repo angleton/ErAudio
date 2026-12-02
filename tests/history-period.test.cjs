@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { filterPeriod } = require('../history.js');
+const { filterPeriod, recentPlays } = require('../history.js');
 
 process.env.TZ = 'America/New_York';
 const at = (value) => new Date(value).getTime();
@@ -53,4 +53,39 @@ test('period time is split approximately and session plays are deduplicated with
   assert.equal(result.videos.find(({ videoId }) => videoId === 'legacy').plays, 0);
   assert.equal(result.videos.find(({ videoId }) => videoId === 'legacy').incompletePlays, true);
   assert.equal(history.videos[1].plays, 7);
+});
+
+test('recent plays group seeks by session and replay the earliest recorded position, not the lowest position', () => {
+  const first = { videoId: 'repeat', start: 60, end: 70, playedAt: 1000, sessionId: id(1), sessionStartedAt: 900 };
+  const history = {
+    videos: [{ videoId: 'repeat', title: 'Repeated track', lastPlayed: 9000 }],
+    spans: [
+      { ...first, start: 10, end: 20, playedAt: 1200 },
+      { ...first, start: 80, end: 90, playedAt: 2000, sessionId: id(2), sessionStartedAt: 2000 },
+      { ...first, videoId: 'other', playedAt: 1500, sessionStartedAt: 1500 },
+      first,
+    ],
+  };
+  const entries = recentPlays(history);
+  assert.deepEqual(entries.map(({ videoId, start, playedAt }) => [videoId, start, playedAt]),
+    [['repeat', 80, 2000], ['other', 60, 1500], ['repeat', 60, 900]]);
+  assert.equal(entries[0].title, 'Repeated track');
+  assert.equal(entries[1].title, 'YouTube video other');
+  assert.equal(entries[2].legacy, false);
+  assert.notEqual(entries[0].key, entries[2].key);
+  assert.equal(history.spans[0].start, 10);
+});
+
+test('recent plays retain legacy ranges separately without inventing sessions from video totals', () => {
+  const history = {
+    videos: [video('legacy', 8), video('metadata-only', 10)],
+    spans: [
+      { videoId: 'legacy', start: 20, end: 30, playedAt: 0 },
+      { videoId: 'legacy', start: 0, end: 10, playedAt: 100 },
+    ],
+  };
+  const entries = recentPlays(history);
+  assert.deepEqual(entries.map(({ start, playedAt, legacy }) => [start, playedAt, legacy]),
+    [[0, 100, true], [20, 0, true]]);
+  assert.deepEqual(recentPlays({ videos: [], spans: [] }), []);
 });

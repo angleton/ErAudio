@@ -826,6 +826,46 @@ body {
   font: 10px/1.4 var(--font-mono);
 }
 
+.recent-columns,
+.playlist-item.recent-item {
+  display: grid;
+  grid-template-columns: 170px minmax(180px, 1fr) 70px;
+  gap: 6px;
+  min-width: 460px;
+  align-items: start;
+}
+
+.recent-columns {
+  padding: 4px 13px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  color: var(--accent-gold);
+  font: 10px var(--font-mono);
+}
+
+.recent-list {
+  min-width: 460px;
+  scrollbar-gutter: stable;
+}
+
+.playlist-item.recent-item {
+  padding: 4px 6px;
+  border-bottom: 1px solid #0f1f0f;
+  font: 16px var(--font-digital);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.recent-date,
+.recent-start {
+  color: var(--accent-gold);
+  font: 10px/1.4 var(--font-mono);
+}
+
+#recent-window .playlist-footer {
+  flex-wrap: wrap;
+}
+
 .history-sync-actions:not([hidden]) {
   display: flex;
   align-items: center;

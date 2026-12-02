@@ -108,6 +108,26 @@
     };
   }
 
+  function recentPlays({ videos, spans }) {
+    const titles = new Map(videos.map((video) => [video.videoId, video.title]));
+    const sessions = new Map();
+    for (const span of spans) {
+      // Older history cannot distinguish sessions, so retain each recorded range.
+      const key = span.sessionId ? `${span.videoId}:${span.sessionId}`
+        : `${span.videoId}:${span.start}:${span.playedAt}`;
+      const previous = sessions.get(key);
+      if (!previous || span.playedAt < previous.firstPlayedAt
+        || (span.playedAt === previous.firstPlayedAt && span.start < previous.start)) {
+        sessions.set(key, {
+          key, videoId: span.videoId, title: titles.get(span.videoId) || `YouTube video ${span.videoId}`,
+          start: span.start, firstPlayedAt: span.playedAt,
+          playedAt: span.sessionStartedAt ?? span.playedAt, legacy: !span.sessionId,
+        });
+      }
+    }
+    return Array.from(sessions.values()).sort((a, b) => b.playedAt - a.playedAt || a.key.localeCompare(b.key));
+  }
+
   function heatBuckets(spans, duration, count) {
     const buckets = new Array(count).fill(0);
     if (!(duration > 0)) return buckets;
@@ -479,6 +499,7 @@
     heatGradient,
     filterPeriod,
     spanFields,
+    recentPlays,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else globalThis.ErAudioHistory = api;

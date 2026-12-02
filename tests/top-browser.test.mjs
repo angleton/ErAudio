@@ -135,7 +135,7 @@ test('the main player can grow and shrink with every panel open', { timeout: 200
   const page = await browser.newPage({ viewport: { width: 1000, height: 900 } });
   await page.route('**/*', (route) => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   await page.goto(origin);
-  for (const id of ['btn-hist', 'btn-vid', 'btn-pl', 'btn-pf']) await page.locator(`#${id}`).click();
+  for (const id of ['btn-hist', 'btn-recent', 'btn-vid', 'btn-pl', 'btn-pf']) await page.locator(`#${id}`).click();
 
   const panel = page.locator('.main-window');
   const handle = page.getByRole('button', { name: 'Resize main player vertically' });
@@ -915,7 +915,7 @@ test('TOP groups listening metrics on hover and keyboard focus while keeping dur
   assert.equal(await color(listens), initial);
   await page.setViewportSize({ width: 360, height: 800 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-  assert.equal(await page.locator('.history-table').evaluate((table) => table.scrollWidth > table.clientWidth), true);
+  assert.equal(await page.locator('#history-window .history-table').evaluate((table) => table.scrollWidth > table.clientWidth), true);
   const positions = await page.evaluate(() => ({
     header: document.querySelector('[data-history-sort="listens"]').getBoundingClientRect().left,
     cell: document.querySelector('.history-count').getBoundingClientRect().left,
@@ -949,7 +949,7 @@ test('TOP searches all entries before its display limit and keeps full-list rank
   await page.waitForFunction(() => document.querySelectorAll('#history-list [data-history-location]').length === 200);
   await page.setViewportSize({ width: 320, height: 600 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-  assert.equal(await page.locator('.history-table').evaluate((table) => table.scrollWidth > table.clientWidth), true);
+  assert.equal(await page.locator('#history-window .history-table').evaluate((table) => table.scrollWidth > table.clientWidth), true);
   await page.locator('[data-history-sort="length"]').scrollIntoViewIfNeeded();
   assert.ok((await page.locator('[data-history-sort="length"]').boundingBox()).width > 0);
 });
@@ -1055,6 +1055,128 @@ test('TOP filters calendar periods and preserves dated plays in backups', { time
   const [red, green, blue] = await clear.evaluate((button) =>
     getComputedStyle(button).backgroundColor.match(/\d+/g).map(Number));
   assert.ok(green > 128 && blue > 128 && red > Math.max(green, blue), 'DELETE HISTORY should have a light-red hover background');
+});
+
+test('HIST keeps chronological sessions across reloads, searches all plays and replays their starting positions', { timeout: 25000 }, async (t) => {
+  const origin = await serve(t, async (req, res) => {
+    if (req.url === '/ErAudio.json') return res.writeHead(200, { 'Content-Type': 'application/json' }).end('{}');
+    const asset = assets.get(req.url);
+    if (!asset) return res.writeHead(404).end();
+    const [file, type] = asset;
+    res.writeHead(200, { 'Content-Type': type }).end(await readFile(new URL(`../${file}`, import.meta.url)));
+  });
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  page.setDefaultTimeout(5000);
+  await page.route('**/*', (route) => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.goto(origin);
+  await page.evaluate(async () => {
+    await localHistoryReady;
+    const id = (number) => `00000000-0000-0000-0000-${String(number).padStart(12, '0')}`;
+    await localHistory.importData({
+      type: 'eraudio-listening-history', version: 1,
+      videos: [
+        { videoId: 'aaaaaaaaaaa', title: 'Repeat track' },
+        { videoId: 'bbbbbbbbbbb', title: 'Other track' },
+        { videoId: 'ccccccccccc', title: 'Old search result' },
+      ],
+      spans: [
+        { videoId: 'aaaaaaaaaaa', start: 80, end: 100, playedAt: 2000, sessionId: id(2), sessionStartedAt: 2000 },
+        { videoId: 'aaaaaaaaaaa', start: 10, end: 20, playedAt: 1100, sessionId: id(1), sessionStartedAt: 1000 },
+        { videoId: 'aaaaaaaaaaa', start: 60, end: 70, playedAt: 1000, sessionId: id(1), sessionStartedAt: 1000 },
+        { videoId: 'bbbbbbbbbbb', start: 0, end: 10, playedAt: 1500, sessionId: id(3), sessionStartedAt: 1500 },
+        ...Array.from({ length: 201 }, (_, index) => ({
+          videoId: 'ccccccccccc', start: 0, end: 10, playedAt: 100 + index,
+        })),
+      ],
+    });
+  });
+  const toggle = page.getByRole('button', { name: 'HIST', exact: true });
+  await toggle.click();
+  await page.waitForFunction(() => document.querySelectorAll('#recent-list .recent-item').length === 200);
+  const rows = page.locator('#recent-list .recent-item');
+  assert.deepEqual(await rows.evaluateAll((buttons) => buttons.slice(0, 3).map((button) =>
+    [button.dataset.videoId, button.dataset.recentStart])),
+  [['aaaaaaaaaaa', '80'], ['bbbbbbbbbbb', '0'], ['aaaaaaaaaaa', '60']]);
+  const alignment = await page.evaluate(() => ({
+    headings: [...document.querySelector('.recent-columns').children].map((cell) => cell.getBoundingClientRect().left),
+    cells: [...document.querySelector('.recent-item').children].map((cell) => cell.getBoundingClientRect().left),
+  }));
+  assert.ok(alignment.headings.every((left, index) => Math.abs(left - alignment.cells[index]) <= 1));
+  assert.match(await page.locator('#recent-results').innerText(), /200 OF 204 PLAYS/);
+  assert.match(await page.locator('#recent-sync-status').innerText(), /Sign in with Google/);
+  await page.locator('#recent-more').click();
+  await page.waitForFunction(() => document.querySelectorAll('#recent-list .recent-item').length === 204);
+  assert.equal(await page.locator('#recent-more').isHidden(), true);
+  await page.getByRole('searchbox', { name: 'Search recently played' }).fill('Repeat');
+  await page.waitForFunction(() => document.querySelectorAll('#recent-list .recent-item').length === 2);
+  await rows.first().click();
+  assert.match(await page.locator('#recent-message').innerText(), /not ready/);
+  await page.reload();
+  await toggle.click();
+  await page.waitForFunction(() => document.querySelectorAll('#recent-list .recent-item').length === 200);
+  await page.getByRole('searchbox', { name: 'Search recently played' }).fill('Old search');
+  await page.waitForFunction(() => document.querySelectorAll('#recent-list .recent-item').length === 200
+    && document.querySelector('#recent-results').textContent.includes('201 PLAYS MATCHING'));
+  await page.getByRole('searchbox', { name: 'Search recently played' }).fill('Repeat');
+  await page.waitForFunction(() => document.querySelectorAll('#recent-list .recent-item').length === 2);
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async (text) => { window.lastCopied = text; } }, configurable: true,
+    });
+    window.YT = { PlayerState: { PLAYING: 1, PAUSED: 2, BUFFERING: 3, CUED: 5, ENDED: 0 } };
+    ytReady = true;
+    ytPlayer = {
+      getVideoData() { return { video_id: this.videoId }; },
+      getCurrentTime() { return this.position; },
+      getDuration() { return 200; },
+      getPlayerState() { return 1; },
+      getPlaybackRate() { return 1; },
+      loadVideoById({ videoId, startSeconds }) { this.videoId = videoId; this.position = startSeconds; },
+    };
+  });
+  await rows.nth(1).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'COPY LINK', exact: true }).click();
+  assert.equal(await page.evaluate(() => window.lastCopied), 'https://www.youtube.com/watch?v=aaaaaaaaaaa&t=60s');
+  await rows.nth(1).click();
+  assert.deepEqual(await page.evaluate(() => [ytPlayer.videoId, ytPlayer.position]), ['aaaaaaaaaaa', 60]);
+  assert.equal(await page.locator('#recent-message').innerText(), '');
+  assert.equal(await page.evaluate(() => favoriteLists[0].tracks.length), 0, 'history playback does not add a local video');
+  const recordSession = () => page.evaluate(async () => {
+    const now = Date.now();
+    const originalNow = Date.now;
+    try {
+      Date.now = () => now;
+      recordListening();
+      ytPlayer.position += 6;
+      Date.now = () => now + 6000;
+      recordListening();
+    } finally {
+      Date.now = originalNow;
+    }
+    listeningHistory.flushCurrent();
+    await listeningHistory.queue;
+    return listeningHistory.session.id;
+  });
+  const firstSession = await recordSession();
+  await page.waitForFunction(() => document.querySelectorAll('#recent-list .recent-item').length === 3);
+  await rows.last().click();
+  assert.deepEqual(await page.evaluate(() => [ytPlayer.videoId, ytPlayer.position]), ['aaaaaaaaaaa', 60]);
+  assert.notEqual(await recordSession(), firstSession, 'replaying the same video starts a new session');
+  await page.waitForFunction(() => document.querySelectorAll('#recent-list .recent-item').length === 4);
+  await page.getByRole('button', { name: 'Minimize recently played', exact: true }).click();
+  assert.equal(await page.locator('#recent-window').isHidden(), true);
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
+  await toggle.click();
+  await page.setViewportSize({ width: 320, height: 600 });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+  const handle = page.getByRole('button', { name: 'Resize recently played vertically' });
+  await handle.press('ArrowDown');
+  const height = await page.locator('#recent-window').evaluate((element) => element.offsetHeight);
+  await page.reload();
+  await toggle.click();
+  assert.equal(await page.locator('#recent-window').evaluate((element) => element.offsetHeight), height);
 });
 
 test('playing video and segment highlights follow playback across the lists', { timeout: 20000 }, async (t) => {
@@ -1281,7 +1403,7 @@ test('combined authorization connects the browser to the real history Worker', {
   assert.match(await page.locator('#login-notice-message').innerText(), /TOP is connected/);
 });
 
-test('TOP converges in both directions across Chromium and Firefox', { timeout: 45000 }, async (t) => {
+test('TOP and HIST converge in both directions across Chromium and Firefox', { timeout: 45000 }, async (t) => {
   const db = testDatabase();
   t.after(() => db.close());
   const env = { GOOGLE_CLIENT_ID: audience, HISTORY_DB: db };
@@ -1362,7 +1484,7 @@ test('TOP converges in both directions across Chromium and Firefox', { timeout: 
     await assertToolbarOrder();
     await signIn.click();
     await help.click();
-    await page.getByText('Private history synced.', { exact: true }).waitFor().catch(async (error) => {
+    await page.locator('#history-help-panel').getByText('Private history synced.', { exact: true }).waitFor().catch(async (error) => {
       throw new Error(`Could not sign into local sync: ${await page.locator('#history-sync-status').innerText()}`, { cause: error });
     });
     await page.locator('#account-google-button button').waitFor({ state: 'hidden' });
@@ -1383,6 +1505,13 @@ test('TOP converges in both directions across Chromium and Firefox', { timeout: 
   await reopenTop(second);
   const initial = [['b', 1, 10], ['z', 1, 10]];
   await Promise.all([first, second].map(({ page }) => waitForTop(page, 'LISTENS', initial)));
+  const recentIds = (page) => page.locator('#recent-list .recent-item').evaluateAll((buttons) =>
+    buttons.map((button) => button.dataset.videoId));
+  await Promise.all([first, second].map(async ({ page }) => {
+    await page.locator('#btn-recent').click();
+    await page.waitForFunction(() => document.querySelectorAll('#recent-list .recent-item').length === 2);
+    assert.deepEqual(await recentIds(page), ['bbbbbbbbbbb', 'zzzzzzzzzzz']);
+  }));
 
   const sharedBrowser = await chromium.launch();
   t.after(() => sharedBrowser.close());
@@ -1413,7 +1542,7 @@ test('TOP converges in both directions across Chromium and Firefox', { timeout: 
   await first.page.getByRole('button', { name: 'APPROVE SHARED COMPUTER' }).click();
   await first.page.getByLabel('PAIRING CODE').fill(code);
   await first.page.getByRole('button', { name: 'APPROVE', exact: true }).click();
-  await shared.getByText('Shared-computer history synced.', { exact: false }).waitFor();
+  await shared.locator('#history-help-panel').getByText('Shared-computer history synced.', { exact: false }).waitFor();
   await waitForTop(shared, 'LISTENS', initial);
   assert.equal(await shared.locator('#history-manage').isDisabled(), true);
   assert.ok(sharedCredentials.length > 0);
@@ -1431,6 +1560,8 @@ test('TOP converges in both directions across Chromium and Firefox', { timeout: 
   await reopenTop(first);
   const segments = [['z', 2, 20], ['a', 1, 10], ['b', 1, 10], ['b', 1, 10, 10]];
   await Promise.all([first, second].map(async ({ page }) => {
+    await page.waitForFunction(() => document.querySelectorAll('#recent-list .recent-item').length === 5);
+    assert.deepEqual(await recentIds(page), ['bbbbbbbbbbb', 'zzzzzzzzzzz', 'aaaaaaaaaaa', 'bbbbbbbbbbb', 'zzzzzzzzzzz']);
     await waitForTop(page, 'LISTENS', segments);
     await page.getByRole('radio', { name: 'VIDEOS', exact: true }).click();
     await waitForTop(page, 'PLAYS', [['b', 2, 20], ['z', 2, 20], ['a', 1, 10]]);
@@ -1451,6 +1582,8 @@ test('TOP converges in both directions across Chromium and Firefox', { timeout: 
   await first.signOut.click();
   await first.signIn.waitFor({ state: 'visible' });
   await first.signOut.waitFor({ state: 'hidden' });
+  await first.page.waitForFunction(() => document.querySelectorAll('#recent-list .recent-item').length === 0);
+  assert.match(await first.page.locator('#recent-sync-status').innerText(), /Signed out/);
 
   await shared.getByRole('button', { name: 'USE SHARED COMPUTER' }).click();
   await shared.waitForFunction(() => document.querySelector('#shared-pair-code').textContent.length > 0);
@@ -1458,7 +1591,7 @@ test('TOP converges in both directions across Chromium and Firefox', { timeout: 
   await second.page.getByRole('button', { name: 'APPROVE SHARED COMPUTER' }).click();
   await second.page.getByLabel('PAIRING CODE').fill(await shared.locator('#shared-pair-code').textContent());
   await second.page.getByRole('button', { name: 'APPROVE', exact: true }).click();
-  await shared.getByText('Shared-computer history synced.', { exact: false }).waitFor();
+  await shared.locator('#history-help-panel').getByText('Shared-computer history synced.', { exact: false }).waitFor();
   await shared.locator('#account-sign-out:enabled').waitFor();
   sharedOffline = true;
   await shared.locator('#history-file').setInputFiles({
@@ -1479,7 +1612,7 @@ test('TOP converges in both directions across Chromium and Firefox', { timeout: 
   await second.page.getByRole('button', { name: 'APPROVE SHARED COMPUTER' }).click();
   await second.page.getByLabel('PAIRING CODE').fill(await shared.locator('#shared-pair-code').textContent());
   await second.page.getByRole('button', { name: 'APPROVE', exact: true }).click();
-  await shared.getByText('Shared-computer history synced.', { exact: false }).waitFor();
+  await shared.locator('#history-help-panel').getByText('Shared-computer history synced.', { exact: false }).waitFor();
   await reopenTop(second);
   await second.page.waitForFunction(async () => (await readHistory()).spans
     .some((span) => span.videoId === 'aaaaaaaaaaa' && span.playedAt === 999));

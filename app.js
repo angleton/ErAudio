@@ -1935,6 +1935,14 @@ const sharedApproveForm = document.querySelector('#shared-approve-form');
 const sharedApproveCode = document.querySelector('#shared-approve-code');
 const sharedApproveStatus = document.querySelector('#shared-approve-status');
 const historyResize = document.querySelector('#history-resize');
+const recentWindow = document.querySelector('#recent-window');
+const recentList = document.querySelector('#recent-list');
+const recentSearch = document.querySelector('#recent-search');
+const recentResults = document.querySelector('#recent-results');
+const recentMore = document.querySelector('#recent-more');
+const recentMessage = document.querySelector('#recent-message');
+const recentSyncStatus = document.querySelector('#recent-sync-status');
+let recentRenderId = 0;
 let historySync = null;
 let historySyncBusy = false;
 let historyManageContext = null;
@@ -1942,6 +1950,7 @@ let historyDeleteBusy = false;
 let historySyncHelpExpanded = false;
 const heatBucketCount = 100;
 const maxHistoryRows = 200;
+let recentRowLimit = maxHistoryRows;
 let heatRefreshId = 0;
 let historyRenderId = 0;
 let historySortMode = 'rank';
@@ -1959,7 +1968,13 @@ function changeHistoryStore(store, { erasePrevious = false } = {}) {
   listeningHistory = store;
   store.onChange = refreshHistoryViews;
   historyRenderId++;
+  recentRenderId++;
   historyList.replaceChildren();
+  recentList.replaceChildren();
+  recentMessage.textContent = '';
+  recentResults.textContent = 'LOADING HISTORY';
+  recentMore.hidden = true;
+  recentRowLimit = maxHistoryRows;
   historyInfo.textContent = 'LOADING HISTORY';
   refreshHistoryViews(null);
 }
@@ -2097,6 +2112,7 @@ playlistColumns.addEventListener('click', (event) => {
 
 function showHistorySync(message) {
   historySyncStatus.textContent = message;
+  recentSyncStatus.textContent = message;
   historySharedStart.hidden = Boolean(historySync?.token);
   historySharedApprove.hidden = !historySync?.token || historySync.paired;
   historySharedRevoke.hidden = !historySync?.token || historySync.paired;
@@ -2178,6 +2194,7 @@ function setupPanelResize(panel, handle, heightKey, { fitControls = false } = {}
 }
 
 setupPanelResize(historyWindow, historyResize, 'eraudio:history-window-height');
+setupPanelResize(recentWindow, document.querySelector('#recent-resize'), 'eraudio:recent-window-height');
 setupPanelResize(document.querySelector('.main-window'), document.querySelector('#player-resize'),
   'eraudio:player-window-height', { fitControls: true });
 
@@ -2447,10 +2464,10 @@ function setupHistorySync(config) {
     if (combinedGoogleSignIn) {
       if (!window.google?.accounts?.oauth2) {
         combinedSignInFallback = true;
-        showHistorySync('YouTube authorization did not load. Use Sign in with Google for TOP only.');
+        showHistorySync('YouTube authorization did not load. Use Sign in with Google for listening history only.');
         showLoginError('YouTube authorization did not load. TOP-only Google sign-in is still available.');
       } else {
-        showHistorySync('Sign in to sync TOP and connect YouTube. YouTube permission is optional.');
+        showHistorySync('Sign in to sync listening history and connect YouTube. YouTube permission is optional.');
       }
       accountCombinedSignIn.addEventListener('click', () => {
         if (historySync?.paired || sharedPairDialog.open) return;
@@ -2850,9 +2867,102 @@ function historyStatus(message) {
   announceEvent({ type: 'history', name: message });
 }
 
+function playRecentEntry(entry) {
+  if (!ytReady) {
+    recentMessage.textContent = 'The YouTube player is not ready yet. Try again once it loads.';
+    announceEvent({ type: 'history', name: recentMessage.textContent });
+    return;
+  }
+  recentMessage.textContent = '';
+  const list = favoriteLists[0].tracks.some((track) => track.videoId === entry.videoId) ? favoriteLists[0] : null;
+  const track = list?.tracks.find((candidate) => candidate.videoId === entry.videoId)
+    ?? { videoId: entry.videoId, title: entry.title, duration: '--:--' };
+  playTrack(list, track, entry.start);
+}
+
+async function renderRecentHistory() {
+  if (recentWindow.hidden) return;
+  const renderId = ++recentRenderId;
+  const placeholder = (text) => {
+    const empty = document.createElement('div');
+    empty.className = 'playlist-empty';
+    empty.textContent = text;
+    recentList.replaceChildren(empty);
+    recentMore.hidden = true;
+  };
+  try {
+    await localHistoryReady;
+    if (renderId !== recentRenderId) return;
+    if (!listeningHistory.available) throw new Error('Listening history storage is unavailable in this browser.');
+    const history = await readHistory();
+    if (renderId !== recentRenderId) return;
+    recentMessage.textContent = '';
+    const entries = ErAudioHistory.recentPlays(history);
+    const terms = recentSearch.value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+    const matches = entries.filter((entry) => {
+      const text = `${entry.title} ${entry.videoId}`.toLocaleLowerCase();
+      return terms.every((term) => text.includes(term));
+    });
+    recentResults.textContent = `${Math.min(matches.length, recentRowLimit)} OF ${matches.length} PLAYS`
+      + (terms.length ? ` MATCHING / ${entries.length} TOTAL` : '');
+    if (!matches.length) {
+      placeholder(entries.length ? 'No plays match your search.'
+        : 'Nothing listened to yet. Play a video for at least five seconds.');
+      return;
+    }
+    const focusedKey = recentList.contains(document.activeElement) ? document.activeElement.dataset.recentKey : undefined;
+    let nextFocus;
+    const scrollTop = recentList.scrollTop;
+    recentList.replaceChildren(...matches.slice(0, recentRowLimit).map((entry) => {
+      const item = document.createElement('div');
+      item.setAttribute('role', 'listitem');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'playlist-item recent-item';
+      button.dataset.recentKey = entry.key;
+      button.dataset.videoId = entry.videoId;
+      button.dataset.recentStart = String(entry.start);
+      const date = new Date(entry.playedAt).toLocaleString();
+      const start = formatClock(entry.start);
+      const text = `${date}. ${entry.title}. Start ${start}.${entry.legacy ? ' Older recorded range; session unknown.' : ''}`;
+      button.dataset.copyText = text;
+      button.setAttribute('aria-label', text);
+      if (entry.key === focusedKey) nextFocus = button;
+      for (const [className, value] of [['recent-date', date], ['recent-title', entry.title], ['recent-start', start]]) {
+        const cell = document.createElement('span');
+        cell.className = className;
+        cell.textContent = value;
+        button.append(cell);
+      }
+      button.addEventListener('click', () => playRecentEntry(entry));
+      item.append(button);
+      return item;
+    }));
+    recentList.scrollTop = scrollTop;
+    recentMore.hidden = matches.length <= recentRowLimit;
+    nextFocus?.focus({ preventScroll: true });
+  } catch (error) {
+    if (renderId !== recentRenderId) return;
+    console.error('Could not load recently played history.', error);
+    placeholder('Recently played history could not be loaded.');
+    recentResults.textContent = 'HISTORY UNAVAILABLE';
+    recentMessage.textContent = error.message;
+  }
+}
+
+recentSearch.addEventListener('input', () => {
+  recentRowLimit = maxHistoryRows;
+  renderRecentHistory();
+});
+recentMore.addEventListener('click', () => {
+  recentRowLimit += maxHistoryRows;
+  renderRecentHistory();
+});
+
 function refreshHistoryViews(videoId) {
   if (videoId === null || videoId === playingTrack?.videoId) refreshHeat();
   renderHistory();
+  renderRecentHistory();
   if (currentListId !== favoriteLists[0].id && playlistSelect.value === currentListId) updatePlaylistHistory();
 }
 localHistory.onChange = refreshHistoryViews;
@@ -3025,6 +3135,7 @@ const localHistoryReady = localHistory.init();
 localHistoryReady.then(() => {
   refreshHeat();
   renderHistory();
+  renderRecentHistory();
 });
 
 function onPlayerStateChange(event) {
@@ -3938,6 +4049,12 @@ document.addEventListener('click', (event) => {
       historyWindow.scrollIntoView({ block: 'start' });
       syncHistory();
     }
+    if (pane === recentWindow && isActive) {
+      listeningHistory.flushCurrent();
+      renderRecentHistory();
+      recentWindow.scrollIntoView({ block: 'start' });
+      syncHistory();
+    }
   }
 
   if (button.dataset.action === 'open') showInputDialog('open');
@@ -3988,13 +4105,14 @@ function closeCopyMenu(restoreFocus = false) {
   if (restoreFocus && item?.isConnected && !item.disabled) item.focus();
 }
 
-[playlistList, markerList, historyList].forEach((list) => {
+[playlistList, markerList, historyList, recentList].forEach((list) => {
   list.addEventListener('contextmenu', (event) => {
     const item = event.target.closest('.playlist-item');
     if (!item || !list.contains(item)) return;
     event.preventDefault();
     const isPlaylistItem = list === playlistList;
     const isHistoryItem = list === historyList;
+    const isRecentItem = list === recentList;
     const videoList = isPlaylistItem ? currentList() : null;
     const track = videoList?.tracks[Number(item.dataset.track) - 1];
     copySelection = {
@@ -4002,9 +4120,10 @@ function closeCopyMenu(restoreFocus = false) {
       videoList,
       track,
       text: item.dataset.copyText ?? item.textContent.trim(),
-      videoId: isPlaylistItem || isHistoryItem ? item.dataset.videoId : playingTrack?.videoId,
+      videoId: isPlaylistItem || isHistoryItem || isRecentItem ? item.dataset.videoId : playingTrack?.videoId,
       position: list === markerList ? currentMarkerEntries()[Number(item.dataset.marker)]?.start
-        : isHistoryItem && item.hasAttribute('data-history-end') ? Number(item.dataset.historyStart) : null,
+        : isRecentItem ? Number(item.dataset.recentStart)
+          : isHistoryItem && item.hasAttribute('data-history-end') ? Number(item.dataset.historyStart) : null,
     };
     removeVideoMenuItem.hidden = !track || videoList !== favoriteLists[0];
     copyMenu.hidden = false;

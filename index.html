@@ -86,6 +86,33 @@
       <button class="panel-resize" id="history-resize" type="button" aria-label="Resize listening history vertically"></button>
     </div>
 
+    <div class="winamp-window playlist-window history-window" id="recent-window" hidden>
+      <div class="title-bar pane-title">
+        <div class="title-bar-text">ErAudio Recently Played</div>
+        <button class="pane-minimize" type="button" data-action="minimize-pane" data-pane-toggle="btn-recent" aria-label="Minimize recently played" title="Minimize recently played">&minus;</button>
+      </div>
+      <div class="playlist-body">
+        <div class="history-search">
+          <label for="recent-search">SEARCH</label>
+          <input id="recent-search" type="search" placeholder="Track or video ID" aria-label="Search recently played" aria-describedby="recent-results">
+        </div>
+        <div class="history-table">
+          <div class="recent-columns" aria-hidden="true">
+            <span>PLAYED (NEWEST FIRST)</span><span>TRACK</span><span>START</span>
+          </div>
+          <div class="history-list recent-list" id="recent-list" role="list" aria-label="Recently played sessions"></div>
+        </div>
+        <p class="history-note">Select a play to restart at its first recorded position. Pauses and seeks stay in the same session. Older history without session details shows separate recorded ranges.</p>
+        <p class="history-note" id="recent-sync-status">History is saved in this browser. Sign in with Google to sync across computers.</p>
+        <p class="history-note" id="recent-message" role="status" aria-live="polite"></p>
+      </div>
+      <div class="playlist-footer">
+        <div class="pl-info" id="recent-results" role="status" aria-live="polite">NO HISTORY</div>
+        <button class="pl-btn" id="recent-more" type="button" hidden>SHOW MORE</button>
+      </div>
+      <button class="panel-resize" id="recent-resize" type="button" aria-label="Resize recently played vertically"></button>
+    </div>
+
     <!-- MAIN PLAYER WINDOW -->
     <div class="winamp-window main-window">
       <!-- Title Bar -->
@@ -206,6 +233,7 @@
           <button class="toggle-btn tooltip-target" id="btn-video" type="button" data-action="toggle-video" data-tooltip="Show or hide the video pane" aria-controls="video-window" aria-pressed="false">VID</button>
           <button class="toggle-btn tooltip-target" id="btn-pl" type="button" data-action="toggle-playlist" data-tooltip="Toggle video chapters or timestamps" aria-controls="playlist-window" aria-pressed="false">PL</button>
           <button class="toggle-btn tooltip-target" id="btn-hist" type="button" data-action="toggle-history" data-tooltip="Toggle most-listened videos and segments" aria-controls="history-window" aria-pressed="false">TOP</button>
+          <button class="toggle-btn tooltip-target" id="btn-recent" type="button" data-action="toggle-recent" data-tooltip="Toggle recently played tracks" aria-controls="recent-window" aria-pressed="false">HIST</button>
           <button class="toggle-btn tooltip-target" id="btn-pf" type="button" data-action="toggle-pitchfork" data-tooltip="Toggle Pitchfork controls" aria-controls="pitchfork-window" aria-pressed="false">DJ</button>
         </div>
       </div>

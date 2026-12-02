@@ -30,7 +30,10 @@ profile and site origin. Use history and location exports for backups.
    Listen in one browser and check **TOP** in the other after it syncs.
 
 Sync runs about once a minute while the page is in use, and when you open
-**TOP** or return online. If the service is unavailable while signed in,
+**TOP** or **HIST**, or return online. **HIST** shows the same synced history
+as chronological playback sessions rather than TOP's popularity rankings;
+no separate database or migration is needed. Signed-out history remains local
+to that browser. If the service is unavailable while signed in,
 new listens are saved locally and retried. After a reload or sign-in
 expiration, ErAudio attempts Google reconnection if you previously signed in.
 If Google requires interaction, use the main sign-in button. While signed out, history remains
