@@ -9,9 +9,8 @@ cannot provide on its own.
 The Worker verifies Google ID tokens and keeps accounts separate. It stores
 video IDs, titles, timeline labels, played ranges, timestamps, playback
 session identifiers, and counts in D1. History is not publicly browsable.
-History sync does not require YouTube permission. In the separate-sign-in
-flow, an automatic YouTube connection attempt follows successful Google
-sign-in without blocking TOP.
+History sync does not require YouTube permission. The hosted app uses separate
+Google history sign-in and optional YouTube authorization.
 See the [privacy policy](../privacy.html) for more information.
 
 Only listening history is synced. Settings, saved locations, and the Local
@@ -22,8 +21,9 @@ profile and site origin. Use history and location exports for backups.
 
 1. Open ErAudio over HTTPS, or run it locally at `http://localhost:8000`
    using the [local server instructions](../README.md#option-2-use-a-local-http-server).
-2. In the main window, select **AUTHORIZE GOOGLE AND YOUTUBE**.
-   Google identity connects **TOP**; YouTube permission remains optional.
+2. In the main window, select **Sign in with Google**.
+   Google identity connects **TOP** and **HIST** without YouTube permission.
+   Select **CONNECT YOUTUBE** separately if you want account playlists.
    If prompted, choose whether
    to copy that browser's existing local history into your account.
 3. Sign in with the same Google account in another browser or browser profile.
@@ -41,10 +41,9 @@ separate in that browser. Confirmed deletion under **MANAGE HISTORY** while sign
 from the service; other browsers receive the deletion on their next sync.
 Select **?** under **TOP** for sync status and help.
 
-In the separate-sign-in flow, after Google history sign-in succeeds, ErAudio automatically attempts
-read-only YouTube playlist access without consent screens, using the verified
-account email as a login hint. This attempt does not require a saved YouTube
-connection preference. **CONNECT YOUTUBE** remains available for first-time
+In the separate-sign-in flow, after Google history sign-in succeeds, ErAudio
+attempts silent YouTube reconnection only if this browser previously connected
+YouTube, using the verified account email as a login hint. **CONNECT YOUTUBE** remains available for first-time
 consent or when browser or Google restrictions prevent automatic connection.
 History sync does not depend on YouTube permission or a successful connection.
 Identity and YouTube access tokens stay separate and in page memory. In this
@@ -101,7 +100,8 @@ does not apply migrations.
 
 ## Testing combined Google and YouTube authorization
 
-The app's configuration enables combined authorization. Its Worker must support
+The hosted app uses separate sign-in. An isolated deployment can enable combined
+authorization; its Worker must support
 the combined endpoint and have the matching OAuth client secret configured.
 Do not deploy or alter the production Worker without approval. An isolated test
 uses a separate Worker, database and Google OAuth client. The Google web client

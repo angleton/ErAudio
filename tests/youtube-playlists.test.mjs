@@ -68,12 +68,17 @@ function item(id, videoId, title) {
   return { id, snippet: { title }, contentDetails: { videoId } };
 }
 
-async function setup(t, initScript, { unifiedSignIn = false, combinedSignIn = false, browserType = chromium, reducedMotion, speedConfig = {} } = {}) {
+async function setup(t, initScript, { unifiedSignIn = false, combinedSignIn = false, productionSignIn = false,
+  browserType = chromium, reducedMotion, speedConfig = {} } = {}) {
+  const productionHistory = productionSignIn
+    ? JSON.parse(await readFile(new URL('../ErAudio.json', import.meta.url), 'utf8')).historySync : null;
   const server = createServer(async (req, res) => {
     try {
       if (req.url === '/ErAudio.json') return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(
-        { ...speedConfig, ...(unifiedSignIn || combinedSignIn ? { historySync: { endpoint: 'https://history.example.test',
-          googleClientId: 'test.apps.googleusercontent.com', combinedGoogleSignIn: combinedSignIn } } : {}) },
+        { ...speedConfig, ...(unifiedSignIn || combinedSignIn || productionSignIn
+          ? { historySync: { ...productionHistory, endpoint: 'https://history.example.test',
+            googleClientId: 'test.apps.googleusercontent.com',
+            ...(!productionSignIn ? { combinedGoogleSignIn: combinedSignIn } : {}) } } : {}) },
       ));
       const asset = assets.get(req.url);
       if (!asset) return res.writeHead(404).end();
@@ -103,6 +108,7 @@ async function setup(t, initScript, { unifiedSignIn = false, combinedSignIn = fa
   t.after(releaseSlow);
   await page.addInitScript(() => {
     window.oauthRequests = [];
+    window.oauthScopes = [];
     window.oauthActivations = [];
     window.oauthCallbacks = [];
     window.codeRequests = [];
@@ -139,9 +145,10 @@ async function setup(t, initScript, { unifiedSignIn = false, combinedSignIn = fa
               });
             },
           }),
-          initTokenClient: ({ callback, client_id, error_callback }) => ({
+          initTokenClient: ({ callback, client_id, scope, error_callback }) => ({
             requestAccessToken: (options) => {
               window.oauthRequests.push({ client_id, ...options });
+              window.oauthScopes.push(scope);
               window.oauthActivations.push(navigator.userActivation.isActive);
               window.oauthCallbacks.push(callback);
               if (window.youtubeThrow) throw new Error('Authorization could not start');
@@ -1004,8 +1011,11 @@ test('nudging preserves selected saved locations and M+ saves a new position', a
   assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('eraudio:saved-locations')).aaaaaaaaaaa), saved);
 });
 
-test('Google sign-in connects TOP even when its first automatic YouTube attempt needs consent', async (t) => {
-  const { page, historyRequests } = await setup(t, () => { window.youtubeError = true; }, { unifiedSignIn: true });
+test('Google sign-in connects TOP when a previously connected YouTube account needs consent', async (t) => {
+  const { page, historyRequests } = await setup(t, () => {
+    localStorage.setItem('eraudio:youtube-reconnect:test.apps.googleusercontent.com', 'true');
+    window.youtubeError = true;
+  }, { unifiedSignIn: true });
   const google = page.getByRole('button', { name: 'Sign in with Google', exact: true });
   assert.equal(await google.count(), 1);
   assert.equal(await page.locator('.main-window').getByRole('button', { name: 'Sign in with Google', exact: true }).count(), 1);
@@ -1183,17 +1193,23 @@ test('failed combined-mode reconnection preserves TOP and cancels a late YouTube
   assert.equal(await page.evaluate(() => historySync), null);
 });
 
-test('Google sign-in attempts YouTube without a stored connection preference and reuses the verified account', async (t) => {
-  const { page, historyRequests, requests } = await setup(t, null, { unifiedSignIn: true });
+test('hosted Google history sign-in does not request YouTube until connected, then reconnects it silently', async (t) => {
+  const { page, historyRequests, requests } = await setup(t, null, { productionSignIn: true });
   await page.locator('#youtube-login').click();
   assert.deepEqual(await page.evaluate(() => window.oauthRequests), []);
   assert.match(await page.locator('#login-notice-message').innerText(), /Sign in with Google in the main window first/);
   assert.equal(await page.evaluate(() => localStorage.getItem('eraudio:youtube-reconnect:test.apps.googleusercontent.com')), null);
   await page.getByRole('button', { name: 'Sign in with Google', exact: true }).click();
   await page.waitForFunction(() => historySync?.token && !historySyncBusy);
+  assert.deepEqual(await page.evaluate(() => window.oauthRequests), []);
+  assert.deepEqual(await page.evaluate(() => window.codeRequests), []);
+  assert.equal(await page.evaluate(() => youtubeAccessToken), '');
+  assert.equal(await page.getByRole('button', { name: 'AUTHORIZE GOOGLE AND YOUTUBE' }).isHidden(), true);
+  await page.locator('#youtube-login').click();
   await page.waitForFunction(() => document.querySelectorAll('#playlist-select option').length === 6);
+  assert.deepEqual(await page.evaluate(() => window.oauthScopes), ['https://www.googleapis.com/auth/youtube.readonly']);
   assert.deepEqual(await page.evaluate(() => window.oauthRequests), [{
-    client_id: 'test.apps.googleusercontent.com', prompt: 'none', login_hint: 'listener@example.test',
+    client_id: 'test.apps.googleusercontent.com', prompt: '', login_hint: 'listener@example.test',
   }]);
   assert.ok(requests.every((request) => request.authorization === 'Bearer test-token'));
   assert.ok(historyRequests.every((request) => request.authorization === 'Bearer history-id-token'));
@@ -1213,7 +1229,10 @@ test('Google sign-in attempts YouTube without a stored connection preference and
 });
 
 test('sign-out clears both sessions and rejects late authorization and automatic sign-in', async (t) => {
-  const { page } = await setup(t, () => { window.deferYouTube = true; }, { unifiedSignIn: true });
+  const { page } = await setup(t, () => {
+    localStorage.setItem('eraudio:youtube-reconnect:test.apps.googleusercontent.com', 'true');
+    window.deferYouTube = true;
+  }, { unifiedSignIn: true });
   await page.getByRole('button', { name: 'Sign in with Google', exact: true }).click();
   await page.waitForFunction(() => historySync?.token && !historySyncBusy && window.oauthRequests.length === 1);
   await page.locator('#account-sign-out').click();
@@ -1236,6 +1255,7 @@ test('sign-out clears both sessions and rejects late authorization and automatic
 test('failed YouTube reconnection leaves history signed in and offers manual reconnection', async (t) => {
   const { page } = await setup(t, () => {
     localStorage.setItem('eraudio:account-reconnect', 'true');
+    localStorage.setItem('eraudio:youtube-reconnect:test.apps.googleusercontent.com', 'true');
     window.autoIdentity = true;
     window.youtubeError = true;
   }, { unifiedSignIn: true });
@@ -1250,7 +1270,10 @@ test('failed YouTube reconnection leaves history signed in and offers manual rec
 
 for (const failure of ['youtubePopupError', 'youtubeThrow']) {
   test(`automatic YouTube failure (${failure}) preserves TOP and permits manual connection`, async (t) => {
-    const { page } = await setup(t, () => { window.deferYouTube = true; }, { unifiedSignIn: true });
+    const { page } = await setup(t, () => {
+      localStorage.setItem('eraudio:youtube-reconnect:test.apps.googleusercontent.com', 'true');
+      window.deferYouTube = true;
+    }, { unifiedSignIn: true });
     await page.evaluate((failure) => { window[failure] = true; }, failure);
     await page.getByRole('button', { name: 'Sign in with Google', exact: true }).click();
     await page.waitForFunction(() => historySync?.token && !historySyncBusy && window.oauthRequests.length === 1);

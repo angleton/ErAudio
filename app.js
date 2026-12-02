@@ -2448,7 +2448,7 @@ function setupHistorySync(config) {
           resetAccountSession();
           accountPrompted = false;
           saveReconnectPreference(accountReconnectKey, true);
-          if (accountLoginHint && (!combinedGoogleSignIn || readReconnectPreference(youtubeReconnectKey()))) trySilentLogin();
+          if (accountLoginHint && readReconnectPreference(youtubeReconnectKey())) trySilentLogin();
         },
       });
       identity.renderButton(accountGoogleButton, {

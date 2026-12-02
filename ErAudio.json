@@ -2,5 +2,5 @@
   "permanent": { "largeUp": 5.95, "largeDown": 5.61, "smallUp": 2.975, "smallDown": 2.805 },
   "temporary": { "largeUp": 1.4875, "largeDown": 1.4025, "smallUp": 0.74375, "smallDown": 0.70125 },
   "ramp": { "percentPerSecond": 1 },
-  "historySync": { "endpoint": "https://eraudio-history.angleton.workers.dev", "googleClientId": "496741257133-nabe9n84t4vfh2fdp8foiqg399n0ueth.apps.googleusercontent.com", "combinedGoogleSignIn": true }
+  "historySync": { "endpoint": "https://eraudio-history.angleton.workers.dev", "googleClientId": "496741257133-nabe9n84t4vfh2fdp8foiqg399n0ueth.apps.googleusercontent.com", "combinedGoogleSignIn": false }
 }
