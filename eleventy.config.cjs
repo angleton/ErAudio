@@ -1,4 +1,5 @@
 module.exports = function (eleventyConfig) {
+  eleventyConfig.addPassthroughCopy('site/assets');
   eleventyConfig.addFilter('dateIso', (date) => new Date(date).toISOString().slice(0, 10));
   eleventyConfig.addFilter('dateDisplay', (date) => new Intl.DateTimeFormat('en-US', {
     dateStyle: 'long',

@@ -5,19 +5,17 @@ description: Updates, notes, and project writing.
 permalink: /blog/index.html
 ---
 <section>
-  <p class="eyebrow">WRITING</p>
-  <h1>Blog</h1>
+  <h1 class="page-title">Blog</h1>
   {% if collections.posts.length %}
-  <ul class="post-list">
-    {% for post in collections.posts | reverse %}
-    <li>
-      <time class="post-date" datetime="{{ post.date | dateIso }}">{{ post.date | dateDisplay }}</time>
-      <h2><a href="{{ post.url }}">{{ post.data.title }}</a></h2>
-      {% if post.data.description %}<p>{{ post.data.description }}</p>{% endif %}
-    </li>
-    {% endfor %}
-  </ul>
+  {% for post in collections.posts | reverse %}
+  <article class="post">
+    <h2><a href="{{ post.url }}">{{ post.data.title }}</a></h2>
+    <p class="post-date">Posted on <time datetime="{{ post.date | dateIso }}">{{ post.date | dateDisplay }}</time></p>
+    <div class="post-content">{{ post.templateContent | safe }}</div>
+    <p class="post-link"><a href="{{ post.url }}">View post</a></p>
+  </article>
+  {% endfor %}
   {% else %}
-  <p>Posts will appear here as they are published.</p>
+  <div class="post"><p>Posts will appear here as they are published.</p></div>
   {% endif %}
 </section>

@@ -60,6 +60,8 @@ description: A short summary for the blog index.
 ---
 ```
 
+The blog uses a classic Graphene-inspired layout. The [Lorem Ipsum post](./site/posts/lorem-ipsum.md) is placeholder content and can be removed when no longer needed.
+
 GitHub Pages is static hosting, so it does not provide built-in comments or sign-in. No comments are enabled yet; a service such as Giscus could add comments later, with GitHub Discussions and a GitHub account required for readers.
 
 The **Build and publish website** workflow builds on pushes and pull requests to `main`. When the repository Actions variable `PUBLISH_SITE` is `true`, pushes to `main` and manual workflow runs publish the site. This deploys to the repository's single live GitHub Pages site; it is not a separate staging environment. Set the variable to `false` or remove it to pause publishing.

@@ -1,8 +1,7 @@
 :root {
-  color-scheme: dark;
-  font: 16px/1.65 system-ui, sans-serif;
-  background: #121214;
-  color: #e4e4e8;
+  font: 16px/1.6 Arial, Helvetica, sans-serif;
+  color: #333;
+  background: #303030;
 }
 
 * {
@@ -10,122 +9,193 @@
 }
 
 body {
-  min-height: 100vh;
-  max-width: 1040px;
-  margin: 0 auto;
-  padding: 0 24px;
+  margin: 0;
+  padding: 24px 16px;
 }
 
 a {
-  color: #9fcaff;
+  color: #17689a;
 }
 
 a:hover,
 a:focus-visible {
-  color: #ffcc00;
+  color: #0a446c;
 }
 
-.site-header,
-.site-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  padding: 20px 0;
-  border-bottom: 1px solid #383845;
+.site-shell {
+  max-width: 1000px;
+  margin: 0 auto;
+  background: #e6e6e6;
+  box-shadow: 0 2px 12px #111;
 }
 
-.site-footer {
-  margin-top: 56px;
-  border-top: 1px solid #383845;
-  border-bottom: 0;
-  color: #aaaaaa;
-}
-
-.site-header nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 18px;
+.site-header {
+  min-height: 155px;
+  padding: 54px 40px 30px;
+  background: linear-gradient(165deg, transparent 48%, #b8d5e0 49%, #edf5f8 51%, transparent 52%),
+    linear-gradient(175deg, #fff 40%, #d2e7ee 70%, #f7fbfc);
 }
 
 .site-name {
-  color: #ffffff;
-  font-weight: 700;
+  color: #161616;
+  font-size: 2rem;
+  line-height: 1.15;
   text-decoration: none;
 }
 
-main {
-  padding: 52px 0;
-}
-
-.eyebrow,
-.post-date {
-  color: #aaaaaa;
+.site-description {
+  margin: 3px 0 0;
+  color: #333;
   font-size: 0.9rem;
 }
 
-.hero {
-  max-width: 720px;
-  padding: 24px 0 48px;
-}
-
-.hero h1 {
-  margin: 0;
-  font-size: clamp(2.4rem, 8vw, 4.5rem);
-  line-height: 1.1;
-}
-
-.hero p {
-  max-width: 620px;
-}
-
-.actions {
+.site-nav {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 24px;
+  background: linear-gradient(#393939, #111);
+  border-bottom: 4px solid #222;
 }
 
-.button {
-  display: inline-block;
-  padding: 9px 14px;
-  border: 1px solid #777788;
-  border-radius: 4px;
+.site-nav a {
+  padding: 10px 20px;
+  border-right: 1px solid #444;
+  color: #fff;
+  font-size: 0.9rem;
+  font-weight: bold;
   text-decoration: none;
 }
 
-.post-list {
+.site-nav a:hover,
+.site-nav a:focus-visible,
+.site-nav a[aria-current="page"] {
+  background: #17689a;
+  color: #fff;
+}
+
+.site-content {
   display: grid;
-  gap: 24px;
-  padding: 0;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  align-items: start;
+  gap: 20px;
+  padding: 20px;
+}
+
+.page-title {
+  margin: 0 0 12px;
+  color: #555;
+  font-size: 1.1rem;
+  font-weight: normal;
+}
+
+.post,
+.widget {
+  background: #fff;
+  border: 1px solid #ccc;
+  box-shadow: 0 1px 3px #ccc;
+}
+
+.post {
+  margin-bottom: 18px;
+  padding: 20px 24px;
+  overflow-wrap: anywhere;
+}
+
+.post h1,
+.post h2 {
+  margin: 0;
+  color: #17689a;
+  font-size: 1.55rem;
+  font-weight: normal;
+  line-height: 1.25;
+}
+
+.post h2 a {
+  text-decoration: none;
+}
+
+.post h2 a:hover,
+.post h2 a:focus-visible {
+  text-decoration: underline;
+}
+
+.post-date {
+  margin: 5px 0 18px;
+  color: #666;
+  font-size: 0.8rem;
+}
+
+.post-content p {
+  margin: 0 0 1em;
+}
+
+.post-link {
+  margin: 20px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid #e4e4e4;
+  font-size: 0.85rem;
+}
+
+.widget h2 {
+  margin: 0;
+  padding: 7px 12px;
+  background: linear-gradient(#378fca, #136497);
+  color: #fff;
+  font-size: 1rem;
+  font-weight: normal;
+}
+
+.widget ul {
+  margin: 0;
+  padding: 4px 12px;
   list-style: none;
 }
 
-.post-list li {
-  padding-bottom: 20px;
-  border-bottom: 1px solid #383845;
+.widget li {
+  padding: 8px 0;
+  border-bottom: 1px solid #e5e5e5;
+  font-size: 0.85rem;
 }
 
-.post-list h2 {
-  margin: 4px 0;
+.widget li:last-child {
+  border-bottom: 0;
 }
 
-.post-content {
-  max-width: 720px;
+.widget p {
+  margin: 12px;
 }
 
-@media (max-width: 560px) {
+.site-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 16px 20px;
+  background: #252525;
+  color: #ccc;
+  font-size: 0.8rem;
+}
+
+.site-footer a {
+  color: #b6d8ee;
+}
+
+@media (max-width: 700px) {
   body {
-    padding: 0 16px;
+    padding: 0;
   }
 
   .site-header {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 8px;
+    min-height: 120px;
+    padding: 32px 20px 24px;
   }
 
-  main {
-    padding: 32px 0;
+  .site-content {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    padding: 14px;
+  }
+
+  .post {
+    padding: 18px;
   }
 }
