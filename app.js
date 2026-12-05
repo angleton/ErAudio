@@ -1443,6 +1443,7 @@ const visualizerFullscreenButton = document.querySelector('#visualizer-fullscree
 const liveLevelButton = document.querySelector('#live-level-share');
 const liveBpm = document.querySelector('#live-bpm');
 const beatLight = document.querySelector('#beat-light');
+const pitchforkBpmButtons = document.querySelectorAll('[data-bpm]');
 const liveTempo = new ErAudioLiveTempo();
 const spectrumSettings = document.querySelector('#spectrum-settings');
 const spectrumBandInput = document.querySelector('#spectrum-bands');
@@ -1654,6 +1655,12 @@ function renderBeatLight(now) {
   const beat = beatLightEnabled && playerIsPlaying ? liveTempo.beatAt(now) : null;
   beatLight.classList.toggle('lit', Boolean(beat?.lit));
   beatLight.dataset.boundary = beat?.boundary || 'beat';
+  pitchforkBpmButtons.forEach((button) => {
+    button.classList.toggle('beat-lit', Boolean(beat?.lit));
+    if (button.dataset.boundary !== beatLight.dataset.boundary) {
+      button.dataset.boundary = beatLight.dataset.boundary;
+    }
+  });
   const confidence = beat?.confidence || 'none';
   if (beatLight.dataset.confidence !== confidence) beatLight.dataset.confidence = confidence;
   const state = !beatLightEnabled ? 'off'

@@ -319,12 +319,21 @@ test('main BPM readout measures pointer and keyboard taps without changing playb
 test('beat light follows steady taps, shows uncertainty, and resets without changing playback', async (t) => {
   const { page } = await setup(t);
   await openVideo(page, 'aaaaaaaaaaa');
+  await page.getByRole('button', { name: 'DJ', exact: true }).click();
   const clockStart = new Date();
   await page.clock.install({ time: clockStart });
   await page.clock.pauseAt(new Date(clockStart.getTime() + 1000));
-  await page.evaluate(() => onPlayerStateChange({ data: YT.PlayerState.PLAYING }));
+  await page.evaluate(() => {
+    onPlayerStateChange({ data: YT.PlayerState.PLAYING });
+    showLiveTempo(135);
+    useManualBpm(document.querySelector('#bpm-left'), 90);
+  });
   const light = page.locator('#beat-light');
   const bpm = page.locator('#live-bpm');
+  const djButtons = page.locator('[data-bpm]');
+  const djLit = () => djButtons.evaluateAll((buttons) => buttons.map((button) => button.classList.contains('beat-lit')));
+  const readings = await djButtons.allTextContents();
+  assert.deepEqual(readings, ['90MANUAL', '135AUTO']);
   assert.equal(await light.getAttribute('aria-pressed'), 'true');
   for (let tap = 0; tap < 4; tap++) {
     if (tap) await page.clock.runFor(500);
@@ -333,10 +342,14 @@ test('beat light follows steady taps, shows uncertainty, and resets without chan
   assert.equal(await light.getAttribute('data-confidence'), 'uncertain');
   assert.match(await light.getAttribute('aria-label'), /not confirmed by audio/);
   assert.equal(await light.evaluate((element) => element.classList.contains('lit')), true);
+  assert.deepEqual(await djLit(), [true, true]);
   await page.clock.runFor(200);
   assert.equal(await light.evaluate((element) => element.classList.contains('lit')), false);
+  assert.deepEqual(await djLit(), [false, false]);
   await page.clock.runFor(300);
   assert.equal(await light.evaluate((element) => element.classList.contains('lit')), true);
+  assert.deepEqual(await djLit(), [true, true]);
+  assert.deepEqual(await djButtons.allTextContents(), readings);
   assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
   assert.equal(await page.evaluate(() => ytPlayer.getPlaybackRate()), 1);
 
@@ -356,10 +369,12 @@ test('beat light follows steady taps, shows uncertainty, and resets without chan
   await light.click();
   assert.equal(await light.getAttribute('aria-pressed'), 'false');
   assert.equal(await light.evaluate((element) => element.classList.contains('lit')), false);
+  assert.deepEqual(await djLit(), [false, false]);
   await light.click();
   assert.equal(await light.getAttribute('aria-pressed'), 'true');
   await page.evaluate(() => seekPlayback(20));
   assert.equal(await light.getAttribute('data-confidence'), 'none');
+  assert.deepEqual(await djLit(), [false, false]);
   assert.equal(await page.evaluate(() => liveTempo.beatHint), null);
   await page.evaluate(() => {
     liveTempo.setBeatTapHint(120, performance.now());
@@ -397,14 +412,18 @@ test('beat light uses orange for bar endings and red for phrase endings', async 
     for (const [phase, phrasePhase] of [[now - 500, null], [now - 1500, null], [now - 1500, now - 7500]]) {
       liveTempo.structure = { bpm: 120, phase, phrasePhase };
       renderBeatLight(now);
-      colors.push([beatLight.dataset.boundary, getComputedStyle(beatLight.querySelector('.beat-lamp')).backgroundColor]);
+      colors.push([
+        beatLight.dataset.boundary,
+        getComputedStyle(beatLight.querySelector('.beat-lamp')).backgroundColor,
+        ...[...document.querySelectorAll('[data-bpm]')].map((button) => getComputedStyle(button).backgroundColor),
+      ]);
     }
     return colors;
   });
   assert.deepEqual(colors, [
-    ['beat', 'rgb(255, 231, 122)'],
-    ['bar', 'rgb(255, 146, 43)'],
-    ['phrase', 'rgb(255, 59, 50)'],
+    ['beat', 'rgb(255, 231, 122)', 'rgb(255, 231, 122)', 'rgb(255, 231, 122)'],
+    ['bar', 'rgb(255, 146, 43)', 'rgb(255, 146, 43)', 'rgb(255, 146, 43)'],
+    ['phrase', 'rgb(255, 59, 50)', 'rgb(255, 59, 50)', 'rgb(255, 59, 50)'],
   ]);
   assert.equal(await lamp.isVisible(), true);
   await page.evaluate(() => onPlayerStateChange({ data: YT.PlayerState.PAUSED }));
