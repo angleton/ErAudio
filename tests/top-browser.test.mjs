@@ -1171,13 +1171,75 @@ test('HIST keeps chronological sessions across reloads, searches all plays and r
   await toggle.click();
   await page.setViewportSize({ width: 320, height: 600 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
-  const handle = page.getByRole('button', { name: 'Resize recently played vertically' });
-  await handle.press('ArrowDown');
-  const height = await page.locator('#recent-window').evaluate((element) => element.offsetHeight);
-  await page.reload();
-  await toggle.click();
-  assert.equal(await page.locator('#recent-window').evaluate((element) => element.offsetHeight), height);
+  assert.ok(await page.locator('.player-layout').evaluate((element) => element.scrollWidth > element.clientWidth));
 });
+
+for (const [browserName, browserType] of [['Chromium', chromium], ['Firefox', firefox]]) {
+test(`HIST moves between sides without changing the player height in ${browserName}`, { timeout: 20000 }, async (t) => {
+  const origin = await serve(t, async (req, res) => {
+    if (req.url === '/ErAudio.json') return res.writeHead(200, { 'Content-Type': 'application/json' }).end('{}');
+    const asset = assets.get(req.url);
+    if (!asset) return res.writeHead(404).end();
+    const [file, type] = asset;
+    res.writeHead(200, { 'Content-Type': type }).end(await readFile(new URL(`../${file}`, import.meta.url)));
+  });
+  const browser = await browserType.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+  await page.route('**/*', (route) => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.goto(origin);
+
+  const player = page.locator('.main-window');
+  const stack = page.locator('.winamp-container');
+  const history = page.locator('#recent-window');
+  const before = await player.boundingBox();
+  await page.getByRole('button', { name: 'HIST', exact: true }).click();
+  const checkLayout = async (side = 'right') => {
+    const [mainBox, stackBox, historyBox] = await Promise.all([
+      player.boundingBox(), stack.boundingBox(), history.boundingBox(),
+    ]);
+    if (side === 'left') assert.ok(historyBox.x + historyBox.width <= mainBox.x);
+    else assert.ok(historyBox.x >= mainBox.x + mainBox.width);
+    assert.equal(historyBox.y, stackBox.y);
+    assert.equal(historyBox.height, stackBox.height);
+    return mainBox;
+  };
+  const left = page.getByRole('button', { name: 'Move recently played to the left' });
+  const right = page.getByRole('button', { name: 'Move recently played to the right' });
+  assert.equal(await right.getAttribute('aria-pressed'), 'true');
+  assert.equal((await checkLayout()).height, before.height);
+  const rightBox = await player.boundingBox();
+  await left.click();
+  const leftBox = await checkLayout('left');
+  assert.equal(leftBox.height, rightBox.height);
+  assert.equal(leftBox.width, rightBox.width);
+  assert.equal(await left.getAttribute('aria-pressed'), 'true');
+  assert.equal(await right.getAttribute('aria-pressed'), 'false');
+  await right.click();
+  assert.equal((await checkLayout()).height, rightBox.height);
+  await left.click();
+  await page.getByRole('button', { name: 'Resize main player vertically' }).press('ArrowUp');
+  assert.equal((await checkLayout('left')).height, before.height - 10);
+  await page.getByRole('button', { name: 'YT', exact: true }).click();
+  await checkLayout('left');
+  await page.getByRole('button', { name: 'Minimize recently played' }).click();
+  assert.equal(await history.isHidden(), true);
+  assert.equal(await page.getByRole('button', { name: 'HIST', exact: true }).getAttribute('aria-pressed'), 'false');
+  await page.reload();
+  await page.getByRole('button', { name: 'HIST', exact: true }).click();
+  await checkLayout('left');
+  assert.equal(await left.getAttribute('aria-pressed'), 'true');
+  await page.getByRole('button', { name: 'Minimize recently played' }).click();
+  await page.setViewportSize({ width: 320, height: 600 });
+  const narrowHeight = (await player.boundingBox()).height;
+  await page.getByRole('button', { name: 'HIST', exact: true }).click();
+  assert.equal((await checkLayout('left')).height, narrowHeight);
+  await right.click();
+  assert.equal((await checkLayout()).height, narrowHeight);
+  await left.click();
+  assert.equal((await checkLayout('left')).height, narrowHeight);
+});
+}
 
 test('playing video and segment highlights follow playback across the lists', { timeout: 20000 }, async (t) => {
   const origin = await serve(t, async (req, res) => {

@@ -208,12 +208,58 @@ body {
   ErAudio CONTAINER & WINDOW SHELL
    ========================================================================== */
 
+.player-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1 0 auto;
+}
+
+.player-layout:has(#recent-window:not([hidden])) {
+  grid-template-columns: minmax(320px, 1fr) minmax(300px, 40%);
+  gap: 12px;
+  overflow-x: auto;
+}
+
+.player-layout[data-recent-side="left"]:has(#recent-window:not([hidden])) {
+  grid-template-columns: minmax(300px, 40%) minmax(320px, 1fr);
+}
+
+.player-layout[data-recent-side="left"]:has(#recent-window:not([hidden])) .recent-column {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.player-layout[data-recent-side="left"]:has(#recent-window:not([hidden])) .winamp-container {
+  grid-column: 2;
+  grid-row: 1;
+}
+
 .winamp-container {
   display: flex;
   flex-direction: column;
   flex: 1 0 auto;
   gap: 12px;
+  min-width: 0;
   width: 100%;
+}
+
+.recent-column {
+  display: none;
+  position: relative;
+  min-width: 0;
+}
+
+.player-layout:has(#recent-window:not([hidden])) .recent-column {
+  display: block;
+}
+
+#recent-window {
+  position: absolute;
+  inset: 0;
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
 }
 
 .login-notice {
@@ -302,7 +348,8 @@ body {
   padding-inline-end: 26px;
 }
 
-.pane-minimize {
+.pane-minimize,
+.pane-position {
   position: absolute;
   inset-inline-end: 4px;
   top: 50%;
@@ -317,8 +364,37 @@ body {
   cursor: pointer;
 }
 
-.pane-minimize:hover {
+.pane-minimize:hover,
+.pane-position:hover {
   background: var(--panel-bg-light);
+}
+
+.recent-title {
+  padding-inline-end: 70px;
+}
+
+.recent-title-controls {
+  position: absolute;
+  inset-inline-end: 4px;
+  top: 50%;
+  display: flex;
+  gap: 2px;
+  transform: translateY(-50%);
+}
+
+.recent-title-controls .pane-minimize,
+.recent-title-controls .pane-position {
+  position: static;
+  transform: none;
+}
+
+.pane-position {
+  font-size: 10px;
+}
+
+.pane-position[aria-pressed="true"] {
+  background: var(--panel-bg-light);
+  border-color: var(--accent-gold);
 }
 
 .title-bar-brand {
@@ -743,6 +819,10 @@ body {
 
 .history-window .playlist-body {
   flex: 1 1 0;
+}
+
+#recent-window .playlist-body {
+  min-height: 0;
 }
 
 .history-help-panel {

@@ -1936,6 +1936,24 @@ const sharedApproveCode = document.querySelector('#shared-approve-code');
 const sharedApproveStatus = document.querySelector('#shared-approve-status');
 const historyResize = document.querySelector('#history-resize');
 const recentWindow = document.querySelector('#recent-window');
+const playerLayout = document.querySelector('.player-layout');
+const recentSideButtons = recentWindow.querySelectorAll('[data-recent-side]');
+const recentSideStorageKey = 'eraudio:recent-window-side';
+function setRecentSide(side) {
+  playerLayout.dataset.recentSide = side;
+  recentSideButtons.forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.dataset.recentSide === side));
+  });
+}
+setRecentSide(readStoredValue(recentSideStorageKey) === 'left' ? 'left' : 'right');
+recentSideButtons.forEach((button) => {
+  button.addEventListener('click', () => {
+    const side = button.dataset.recentSide;
+    setRecentSide(side);
+    writeStoredValue(recentSideStorageKey, side);
+    playerLayout.scrollLeft = side === 'left' ? 0 : playerLayout.scrollWidth - playerLayout.clientWidth;
+  });
+});
 const recentList = document.querySelector('#recent-list');
 const recentSearch = document.querySelector('#recent-search');
 const recentResults = document.querySelector('#recent-results');
@@ -2194,7 +2212,6 @@ function setupPanelResize(panel, handle, heightKey, { fitControls = false } = {}
 }
 
 setupPanelResize(historyWindow, historyResize, 'eraudio:history-window-height');
-setupPanelResize(recentWindow, document.querySelector('#recent-resize'), 'eraudio:recent-window-height');
 setupPanelResize(document.querySelector('.main-window'), document.querySelector('#player-resize'),
   'eraudio:player-window-height', { fitControls: true });
 
@@ -4050,9 +4067,10 @@ document.addEventListener('click', (event) => {
       syncHistory();
     }
     if (pane === recentWindow && isActive) {
+      playerLayout.scrollLeft = playerLayout.dataset.recentSide === 'left'
+        ? 0 : playerLayout.scrollWidth - playerLayout.clientWidth;
       listeningHistory.flushCurrent();
       renderRecentHistory();
-      recentWindow.scrollIntoView({ block: 'start' });
       syncHistory();
     }
   }
