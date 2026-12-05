@@ -50,6 +50,15 @@ py -m http.server 8000 --directory dist
 
 Open <http://localhost:8000> to preview the site. Check the homepage, `/blog/`, `/privacy.html`, and `/eraudio/`. The privacy policy is also copied under `/eraudio/` so the app's relative policy link continues to work.
 
+To preview blog changes in VS Code's integrated browser with automatic rebuilds, run:
+
+```powershell
+npm run site:build
+npx eleventy --serve
+```
+
+The build clears and recreates `dist/`. Keep the server running, then open <http://localhost:8080/blog/> in the integrated browser; use **Browser: Open Integrated Browser** in the Command Palette if needed. Changes to blog templates and styles rebuild and refresh the preview. The ErAudio app is copied during the initial build, so rerun the build to pick up app changes.
+
 Write posts as Markdown files in [`site/posts/`](./site/posts/), with front matter such as:
 
 ```yaml
