@@ -765,12 +765,12 @@ async function checkProportionalSpeedSteps(t, browserType) {
   const cases = [
     ['left', 'large', 'up', '5.95', 1.0595],
     ['left', 'large', 'down', '5.61', 0.9439],
-    ['left', 'small', 'up', '2.975', 1.02975],
-    ['left', 'small', 'down', '2.805', 0.97195],
+    ['left', 'small', 'up', '1.98333', 1.0198333],
+    ['left', 'small', 'down', '1.87', 0.9813],
     ['right', 'large', 'up', '1.4875', 1.014875],
     ['right', 'large', 'down', '1.4025', 0.985975],
-    ['right', 'small', 'up', '0.74375', 1.0074375],
-    ['right', 'small', 'down', '0.70125', 0.9929875],
+    ['right', 'small', 'up', '0.49583', 1.0049583],
+    ['right', 'small', 'down', '0.4675', 0.995325],
   ];
   for (const [side, size, direction, expected, rate] of cases) {
     const step = button(side, direction, size);
@@ -790,11 +790,23 @@ async function checkProportionalSpeedSteps(t, browserType) {
       assert.equal(await page.evaluate(() => currentSpeedRate()), 1);
     }
   }
+  for (const side of ['left', 'right']) {
+    for (const direction of ['up', 'down']) {
+      const large = Number(await button(side, direction).getAttribute('data-step-value'));
+      const small = Number(await button(side, direction, 'small').getAttribute('data-step-value'));
+      assert.ok(Math.abs(small - large / 3) < 0.0000051, `${side} ${direction} single step is one-third`);
+    }
+  }
+  for (const [direction, expected] of [['up', 1.0595], ['down', 0.9439]]) {
+    await page.locator('#speed-slider').fill('0');
+    for (let count = 0; count < 3; count++) await button('left', direction, 'small').click();
+    assert.ok(Math.abs(await page.evaluate(() => currentSpeedRate()) - expected) <= 0.00000011);
+  }
   await page.locator('#speed-slider').fill('0');
   await button('left', 'up', 'small').click();
   await page.locator('#speed-slider').press('ArrowUp');
-  assert.equal(await page.evaluate(() => currentSpeedRate()), 1.02985);
-  assert.equal(await page.locator('#val-speed').textContent(), '2.985%');
+  assert.equal(await page.evaluate(() => currentSpeedRate()), 1.0199333);
+  assert.equal(await page.locator('#val-speed').textContent(), '1.99333%');
   await page.locator('#speed-slider').fill('0');
   await leftUp.click();
   assert.equal(await page.locator('#val-speed').textContent(), '5.95%');
@@ -836,7 +848,7 @@ async function checkProportionalSpeedSteps(t, browserType) {
   await smallEditor.fill('0.02');
   await smallEditor.press('Enter');
   assert.equal(await leftSmallUp.getAttribute('data-step-value'), '0.02');
-  assert.equal(await leftSmallDown.getAttribute('data-step-value'), '2.805');
+  assert.equal(await leftSmallDown.getAttribute('data-step-value'), '1.87');
   assert.deepEqual((await page.evaluate(() => window.speedStepEvents)).at(-1),
     { type: 'speed-step', name: 'permanent small', value: 0.02, direction: 'up' });
   await page.reload();
@@ -844,7 +856,7 @@ async function checkProportionalSpeedSteps(t, browserType) {
   assert.equal(await leftDown.getAttribute('data-step-value'), '4.25');
   assert.equal(await leftUp.getAttribute('data-step-value'), '5.95');
   assert.equal(await leftSmallUp.getAttribute('data-step-value'), '0.02');
-  assert.equal(await leftSmallDown.getAttribute('data-step-value'), '2.805');
+  assert.equal(await leftSmallDown.getAttribute('data-step-value'), '1.87');
 }
 
 test('speed steps use independent proportional defaults in Chromium', { timeout: 20000 },
@@ -909,12 +921,12 @@ async function checkSpeedStepReset(t, browserType) {
   assert.equal(await rightDown.getAttribute('data-step-value'), '9');
 
   await leftSmallUp.click({ button: 'right' });
-  await page.getByRole('button', { name: 'Reset permanent small up speed step to 2.975 percentage points' }).click();
-  assert.equal(await leftSmallUp.getAttribute('data-step-value'), '2.975');
+  await page.getByRole('button', { name: 'Reset permanent small up speed step to 1.98333 percentage points' }).click();
+  assert.equal(await leftSmallUp.getAttribute('data-step-value'), '1.98333');
   assert.equal(await leftSmallDown.getAttribute('data-step-value'), '0.3');
   await rightSmallDown.click({ button: 'right' });
-  await page.getByRole('button', { name: 'Reset temporary small down speed step to 0.70125 percentage points' }).click();
-  assert.equal(await rightSmallDown.getAttribute('data-step-value'), '0.70125');
+  await page.getByRole('button', { name: 'Reset temporary small down speed step to 0.4675 percentage points' }).click();
+  assert.equal(await rightSmallDown.getAttribute('data-step-value'), '0.4675');
   assert.equal(await rightSmallUp.getAttribute('data-step-value'), '0.4');
   await page.reload();
   await page.evaluate(() => stepConfigReady);
@@ -922,9 +934,9 @@ async function checkSpeedStepReset(t, browserType) {
   assert.equal(await leftUp.getAttribute('data-step-value'), '8');
   assert.equal(await rightUp.getAttribute('data-step-value'), '1.4875');
   assert.equal(await rightDown.getAttribute('data-step-value'), '9');
-  assert.equal(await leftSmallUp.getAttribute('data-step-value'), '2.975');
+  assert.equal(await leftSmallUp.getAttribute('data-step-value'), '1.98333');
   assert.equal(await leftSmallDown.getAttribute('data-step-value'), '0.3');
-  assert.equal(await rightSmallDown.getAttribute('data-step-value'), '0.70125');
+  assert.equal(await rightSmallDown.getAttribute('data-step-value'), '0.4675');
   assert.equal(await rightSmallUp.getAttribute('data-step-value'), '0.4');
 }
 
@@ -1000,8 +1012,10 @@ async function checkTemporarySpeedMarker(t, browserType) {
   const button = page.locator('.pf-right [data-step-size="large"][data-step-dir="up"]');
   await page.evaluate(() => stepConfigReady);
   assert.equal(await page.locator('.pf-left [data-step-size="large"][data-step-dir="down"]').getAttribute('data-step-value'), '5.61');
-  assert.equal(await page.locator('.pf-left [data-step-size="small"][data-step-dir="up"]').getAttribute('data-step-value'), '2.975');
-  assert.equal(await page.locator('.pf-right [data-step-size="small"][data-step-dir="up"]').getAttribute('data-step-value'), '0.74375');
+  assert.equal(await page.locator('.pf-left [data-step-size="small"][data-step-dir="up"]').getAttribute('data-step-value'), '1.98333');
+  assert.equal(await page.locator('.pf-right [data-step-size="small"][data-step-dir="up"]').getAttribute('data-step-value'), '0.49583');
+  assert.equal(await page.locator('.pf-left [data-step-size="small"][data-step-dir="down"]').getAttribute('data-step-value'), '1.87');
+  assert.equal(await page.locator('.pf-right [data-step-size="small"][data-step-dir="down"]').getAttribute('data-step-value'), '0.4675');
   await openVideo(page, 'lkII03srb3U');
   await page.evaluate(() => {
     window.speedRequests = [];

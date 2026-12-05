@@ -4287,8 +4287,8 @@ document.querySelector('[data-pf-reset]').addEventListener('click', resetPitch);
 // Steps are in percentage points of the pitch readout (0.01 = 0.01%).
 // Defaults are overridden at load by ErAudio.json (left = permanent, right = temporary).
 const stepConfig = {
-  permanent: { largeUp: 5.95, largeDown: 5.61, smallUp: 2.975, smallDown: 2.805 },
-  temporary: { largeUp: 1.4875, largeDown: 1.4025, smallUp: 0.74375, smallDown: 0.70125 },
+  permanent: { largeUp: 5.95, largeDown: 5.61, smallUp: 1.98333, smallDown: 1.87 },
+  temporary: { largeUp: 1.4875, largeDown: 1.4025, smallUp: 0.49583, smallDown: 0.4675 },
   ramp: { percentPerSecond: 1 },
 };
 const stepGroups = ['permanent', 'temporary'];
