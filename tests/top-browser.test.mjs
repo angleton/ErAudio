@@ -231,6 +231,61 @@ test('main-pane tooltips do not cause persistent scrollbars or prevent resizing'
   assert.equal((await size()).scroll, (await size()).client);
 });
 
+test('pane direction cues fit inside unchanged, accessible buttons', { timeout: 20000 }, async (t) => {
+  const origin = await serve(t, async (req, res) => {
+    if (req.url === '/ErAudio.json') return res.writeHead(200, { 'Content-Type': 'application/json' }).end('{}');
+    const asset = assets.get(req.url);
+    if (!asset) return res.writeHead(404).end();
+    const [file, type] = asset;
+    res.writeHead(200, { 'Content-Type': type }).end(await readFile(new URL(`../${file}`, import.meta.url)));
+  });
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+  await page.route('**/*', (route) => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.goto(origin);
+
+  for (const [name, direction, position] of [['YT', 'down', 'below'], ['VID', 'down', 'below'],
+    ['PL', 'down', 'below'], ['TOP', 'up', 'above'], ['HIST', 'side', 'left or right'],
+    ['DJ', 'down', 'below']]) {
+    const button = page.getByRole('button', { name, exact: true });
+    assert.ok((await button.getAttribute('data-tooltip')).endsWith(`(${position})`));
+    const result = await button.evaluate((element, details) => {
+      const label = element.querySelector('.pane-label');
+      const actual = element.getBoundingClientRect();
+      const clone = element.cloneNode(true);
+      clone.removeAttribute('id');
+      clone.textContent = details.name;
+      element.parentElement.append(clone);
+      const original = clone.getBoundingClientRect();
+      clone.remove();
+      const before = getComputedStyle(label, '::before');
+      const after = getComputedStyle(label, '::after');
+      const arrows = [...label.querySelectorAll('.pane-side-arrow')].map((arrow) => {
+        const rect = arrow.getBoundingClientRect();
+        return { left: rect.left, right: rect.right, hidden: arrow.getAttribute('aria-hidden'), text: arrow.textContent };
+      });
+      return {
+        width: actual.width, height: actual.height, originalWidth: original.width, originalHeight: original.height,
+        left: actual.left, right: actual.right, direction: label.className,
+        line: before.borderTopWidth, headTop: after.borderTopWidth, headBottom: after.borderBottomWidth, arrows,
+      };
+    }, { name });
+    assert.equal(result.width, result.originalWidth, `${name} width`);
+    assert.equal(result.height, result.originalHeight, `${name} height`);
+    if (direction === 'side') {
+      assert.equal(result.arrows.length, 2);
+      assert.deepEqual(result.arrows.map((arrow) => arrow.text), ['\u25c0', '\u25b6']);
+      assert.ok(result.arrows.every((arrow) => arrow.hidden === 'true'
+        && arrow.left >= result.left && arrow.right <= result.right));
+    } else {
+      assert.match(result.direction, new RegExp(`pane-label-${direction}`));
+      assert.equal(result.line, '1px');
+      assert.equal(direction === 'up' ? result.headTop : result.headBottom, '1px');
+    }
+  }
+});
+
 test('a populated TOP list can shrink to one or two visible entries', { timeout: 20000 }, async (t) => {
   const origin = await serve(t, async (req, res) => {
     if (req.url === '/ErAudio.json') return res.writeHead(200, { 'Content-Type': 'application/json' }).end('{}');
