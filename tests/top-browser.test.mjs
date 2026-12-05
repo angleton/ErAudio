@@ -246,7 +246,7 @@ test('pane direction cues fit inside unchanged, accessible buttons', { timeout: 
   await page.goto(origin);
 
   for (const [name, direction, position] of [['YT', 'down', 'below'], ['VID', 'down', 'below'],
-    ['PL', 'down', 'below'], ['TOP', 'up', 'above'], ['HIST', 'side', 'left or right'],
+    ['PL', 'down', 'below'], ['TOP', 'up', 'above'], ['HIST', 'side', 'sides'],
     ['DJ', 'down', 'below']]) {
     const button = page.getByRole('button', { name, exact: true });
     assert.ok((await button.getAttribute('data-tooltip')).endsWith(`(${position})`));
@@ -259,16 +259,18 @@ test('pane direction cues fit inside unchanged, accessible buttons', { timeout: 
       element.parentElement.append(clone);
       const original = clone.getBoundingClientRect();
       clone.remove();
-      const before = getComputedStyle(label, '::before');
-      const after = getComputedStyle(label, '::after');
+      const direction = label.querySelector('.pane-direction');
+      const before = direction && getComputedStyle(direction, '::before');
+      const after = direction && getComputedStyle(direction, '::after');
       const arrows = [...label.querySelectorAll('.pane-side-arrow')].map((arrow) => {
         const rect = arrow.getBoundingClientRect();
         return { left: rect.left, right: rect.right, hidden: arrow.getAttribute('aria-hidden'), text: arrow.textContent };
       });
       return {
         width: actual.width, height: actual.height, originalWidth: original.width, originalHeight: original.height,
-        left: actual.left, right: actual.right, direction: label.className,
-        line: before.borderTopWidth, headTop: after.borderTopWidth, headBottom: after.borderBottomWidth, arrows,
+        left: actual.left, right: actual.right, direction: direction?.className,
+        directionHidden: direction?.getAttribute('aria-hidden'), line: before?.borderTopWidth,
+        head: after?.content, arrows,
       };
     }, { name });
     assert.equal(result.width, result.originalWidth, `${name} width`);
@@ -279,9 +281,10 @@ test('pane direction cues fit inside unchanged, accessible buttons', { timeout: 
       assert.ok(result.arrows.every((arrow) => arrow.hidden === 'true'
         && arrow.left >= result.left && arrow.right <= result.right));
     } else {
-      assert.match(result.direction, new RegExp(`pane-label-${direction}`));
+      assert.match(result.direction, new RegExp(`pane-direction-${direction}`));
+      assert.equal(result.directionHidden, 'true');
       assert.equal(result.line, '1px');
-      assert.equal(direction === 'up' ? result.headTop : result.headBottom, '1px');
+      assert.equal(result.head, direction === 'up' ? '"\u25b2"' : '"\u25bc"');
     }
   }
 });

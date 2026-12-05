@@ -1343,8 +1343,13 @@ body {
   display: inline-block;
 }
 
-.pane-label-up::before,
-.pane-label-down::before {
+.pane-direction {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.pane-direction::before {
   content: '';
   position: absolute;
   left: 0;
@@ -1352,33 +1357,29 @@ body {
   border-top: 1px solid currentColor;
 }
 
-.pane-label-up::before {
+.pane-direction-up::before {
   top: -2px;
 }
 
-.pane-label-down::before {
+.pane-direction-down::before {
   bottom: -2px;
 }
 
-.pane-label-up::after,
-.pane-label-down::after {
-  content: '';
+.pane-direction::after {
   position: absolute;
   left: 50%;
-  width: 3px;
-  height: 3px;
-  border: solid currentColor;
-  transform: translateX(-50%) rotate(45deg);
+  transform: translateX(-50%);
+  font: 5px/1 Arial, sans-serif;
 }
 
-.pane-label-up::after {
-  top: -3px;
-  border-width: 1px 0 0 1px;
+.pane-direction-up::after {
+  content: '\25b2';
+  top: -5px;
 }
 
-.pane-label-down::after {
-  bottom: -3px;
-  border-width: 0 1px 1px 0;
+.pane-direction-down::after {
+  content: '\25bc';
+  bottom: -5px;
 }
 
 .pane-side-arrow {
