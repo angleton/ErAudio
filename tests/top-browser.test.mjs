@@ -528,7 +528,7 @@ test('starts idle and persists video additions and context-menu removals', { tim
   assert.equal(await rightAuto.isChecked(), false);
   assert.equal(await page.locator('#bpm-left').innerText(), '120\nMANUAL');
   await rightAuto.focus();
-  await page.keyboard.press('Space');
+  await page.keyboard.press('Enter');
   assert.equal(await rightAuto.isChecked(), true);
   assert.equal(await page.locator('#bpm-right').innerText(), '80\nAUTO');
   assert.equal(await page.locator('#bpm-left').innerText(), '120\nMANUAL');

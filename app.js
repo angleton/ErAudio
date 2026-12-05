@@ -1556,6 +1556,7 @@ document.addEventListener('fullscreenchange', () => {
 
 window.addEventListener('keydown', (event) => {
   if (document.fullscreenElement !== spectrumArea) return;
+  if (event.key === 'Shift' || (event.key === ' ' && !event.altKey && !event.ctrlKey && !event.metaKey)) return;
   event.preventDefault();
   event.stopPropagation();
   if (!event.repeat) setVisualizerFullscreen(false);
@@ -1880,21 +1881,33 @@ function togglePlayback() {
   if (track) {
     if (ytReady && !liveLevelAutoPrompted) requestLiveLevels();
     playTrack(list, track);
-  } else {
+  } else if (!document.querySelector('dialog[open]')) {
     showInputDialog('open');
   }
 }
 
 document.addEventListener('keydown', (event) => {
-  if (event.key !== ' ' || event.defaultPrevented || event.isComposing
-    || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
   const target = event.target;
+  if (event.key === 'Enter' && !event.shiftKey && target instanceof HTMLInputElement
+    && (target.type === 'checkbox' || target.type === 'radio') && !target.disabled) {
+    event.preventDefault();
+    if (!event.repeat) target.click();
+    return;
+  }
+  if (event.key !== ' ') return;
   if (target instanceof HTMLElement && (target.isContentEditable
-    || target.closest('input, textarea, select, button, a[href], [role="button"], [role="menuitem"], [role="slider"], [role="textbox"], [role="combobox"]'))) return;
-  if (document.querySelector('dialog[open], #copy-menu:not([hidden])')) return;
+    || target.closest('textarea, [role="textbox"], [role="combobox"], input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="file"])'))) return;
   event.preventDefault();
-  if (!event.repeat) togglePlayback();
-});
+  event.stopPropagation();
+  if (event.repeat) return;
+  if (event.shiftKey) {
+    const bpmButton = target instanceof Element ? target.closest('[data-bpm]') : null;
+    tapBpm(bpmButton || liveBpm);
+  } else {
+    togglePlayback();
+  }
+}, { capture: true });
 
 // Single place that applies a resolved video title to the playlist and now-playing display.
 function setTrackTitle(track, title) {

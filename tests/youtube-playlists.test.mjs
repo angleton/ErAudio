@@ -234,6 +234,101 @@ async function openVideo(page, videoId) {
   await page.getByRole('button', { name: 'OPEN', exact: true }).click();
 }
 
+for (const [browserName, browserType] of [['Chromium', chromium], ['Firefox', firefox]]) {
+  test(`Space controls playback and Shift+Space taps BPM in ${browserName}`, { timeout: 20000 }, async (t) => {
+    const { page } = await setup(t, undefined, { browserType });
+    await page.getByRole('button', { name: 'Open a YouTube URL or video ID' }).click();
+    const draft = page.getByLabel('VIDEO URL OR ID');
+    await draft.fill('unfinished url');
+    await page.getByRole('button', { name: 'CANCEL', exact: true }).focus();
+    await page.keyboard.press('Space');
+    assert.equal(await draft.inputValue(), 'unfinished url');
+    assert.equal(await page.locator('#open-dialog').isVisible(), true);
+    await page.getByRole('button', { name: 'CANCEL', exact: true }).click();
+    await openVideo(page, 'aaaaaaaaaaa');
+    await page.getByRole('button', { name: 'DJ', exact: true }).click();
+    const start = new Date();
+    await page.clock.install({ time: start });
+    await page.clock.pauseAt(new Date(start.getTime() + 1000));
+
+    const toggle = page.locator('#btn-vid');
+    await toggle.focus();
+    await page.keyboard.press('Space');
+    assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 2);
+    assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
+    await page.keyboard.press('Space');
+    assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
+    await page.keyboard.down('Space');
+    await page.keyboard.down('Space');
+    await page.keyboard.up('Space');
+    assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 2);
+    assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
+
+    const left = page.locator('#bpm-left');
+    await left.focus();
+    await page.keyboard.press('Space');
+    assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
+    assert.equal(await page.evaluate(() => bpmTaps.get('bpm-left').length), 0);
+    await page.keyboard.press('Space');
+    assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 2);
+    await page.keyboard.down('Shift');
+    await page.keyboard.down('Space');
+    await page.keyboard.down('Space');
+    await page.keyboard.up('Space');
+    await page.keyboard.up('Shift');
+    assert.equal(await page.evaluate(() => bpmTaps.get('bpm-left').length), 1);
+    await page.clock.runFor(500);
+    await page.keyboard.press('Shift+Space');
+    assert.equal(await left.locator('.pf-bpm-reading').textContent(), '120');
+    assert.equal(await page.locator('#bpm-left-auto').isChecked(), false);
+    assert.equal(await page.locator('#bpm-right-auto').isChecked(), true);
+    assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 2);
+
+    const right = page.locator('#bpm-right');
+    await right.focus();
+    await page.keyboard.press('Shift+Space');
+    await page.clock.runFor(750);
+    await page.keyboard.press('Shift+Space');
+    assert.equal(await right.locator('.pf-bpm-reading').textContent(), '80');
+    assert.equal(await left.locator('.pf-bpm-reading').textContent(), '120');
+    await toggle.focus();
+    await page.keyboard.press('Shift+Space');
+    await page.clock.runFor(600);
+    await page.keyboard.press('Shift+Space');
+    assert.equal(await page.locator('#live-bpm').textContent(), '100 BPM');
+    assert.equal(await left.locator('.pf-bpm-reading').textContent(), '120');
+    assert.equal(await right.locator('.pf-bpm-reading').textContent(), '80');
+    assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
+
+    const checkbox = page.locator('#bpm-left-auto');
+    await checkbox.focus();
+    await page.keyboard.press('Space');
+    assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
+    assert.equal(await checkbox.isChecked(), false);
+    await page.keyboard.press('Enter');
+    assert.equal(await checkbox.isChecked(), true);
+    assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
+
+    const speed = await page.evaluate(() => currentSpeedRate());
+    await page.locator('.pf-right [data-step-size="large"][data-step-dir="up"]').focus();
+    await page.keyboard.down('Space');
+    assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 2);
+    assert.equal(await page.evaluate(() => currentSpeedRate()), speed);
+    await page.keyboard.up('Space');
+    await page.keyboard.press('Space');
+
+    await page.getByRole('button', { name: 'Open a YouTube URL or video ID' }).click();
+    const input = page.getByLabel('VIDEO URL OR ID');
+    await input.fill('first');
+    await input.press('Space');
+    await input.press('Shift+Space');
+    await input.type('second');
+    assert.equal(await input.inputValue(), 'first  second');
+    assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
+    assert.equal(await page.locator('#live-bpm').textContent(), '100 BPM');
+  });
+}
+
 test('main BPM readout measures pointer and keyboard taps without changing playback or DJ counters', async (t) => {
   const { page } = await setup(t);
   await openVideo(page, 'aaaaaaaaaaa');
@@ -256,7 +351,7 @@ test('main BPM readout measures pointer and keyboard taps without changing playb
   await mainBpm.click();
   assert.equal(await mainBpm.textContent(), '-- BPM');
   await page.clock.runFor(600);
-  await mainBpm.press('Space');
+  await mainBpm.press('Shift+Space');
   assert.equal(await mainBpm.textContent(), '100 BPM');
   await page.clock.runFor(900);
   await mainBpm.press('Enter');
@@ -685,13 +780,13 @@ async function checkProportionalSpeedSteps(t, browserType) {
       await step.click();
     } else {
       await step.focus();
-      await page.keyboard.down('Space');
+      await page.keyboard.down('Enter');
     }
     await page.waitForFunction((requested) => currentSpeedRate() === requested, rate);
     assert.equal(await page.evaluate(() => window.speedRequests.at(-1)), rate);
     assert.equal(await page.locator('#val-speed').textContent(), `${direction === 'down' ? '-' : ''}${expected}%`);
     if (side === 'right') {
-      await page.keyboard.up('Space');
+      await page.keyboard.up('Enter');
       assert.equal(await page.evaluate(() => currentSpeedRate()), 1);
     }
   }
@@ -708,14 +803,14 @@ async function checkProportionalSpeedSteps(t, browserType) {
   assert.equal(await page.locator('#val-speed').textContent(), '-5.61%');
   await page.locator('#speed-slider').fill('0');
   await rightUp.focus();
-  await page.keyboard.down('Space');
+  await page.keyboard.down('Enter');
   await page.waitForFunction(() => document.querySelector('#val-speed').textContent === '1.4875%');
-  await page.keyboard.up('Space');
+  await page.keyboard.up('Enter');
   assert.equal(await page.locator('#val-speed').textContent(), '0.00%');
   await rightDown.focus();
-  await page.keyboard.down('Space');
+  await page.keyboard.down('Enter');
   await page.waitForFunction(() => document.querySelector('#val-speed').textContent === '-1.4025%');
-  await page.keyboard.up('Space');
+  await page.keyboard.up('Enter');
   assert.equal(await page.locator('#val-speed').textContent(), '0.00%');
 
   await page.evaluate(() => {
@@ -944,10 +1039,10 @@ async function checkTemporarySpeedMarker(t, browserType) {
   assert.equal(await slider.getAttribute('aria-valuetext'), 'Requested 20.00% (1.2000x)');
 
   await button.focus();
-  await page.keyboard.down('Space');
+  await page.keyboard.down('Enter');
   await page.waitForFunction(() => document.querySelector('#val-speed').textContent === '40.00%');
   assert.equal(await baseThumb.isVisible(), true);
-  await page.keyboard.up('Space');
+  await page.keyboard.up('Enter');
   assert.equal(await slider.inputValue(), '12000');
   assert.equal(await baseThumb.isHidden(), true);
 
@@ -960,22 +1055,22 @@ async function checkTemporarySpeedMarker(t, browserType) {
   await page.keyboard.up('Enter');
 
   await page.locator('[data-pf="="]').focus();
-  await page.keyboard.down('Space');
+  await page.keyboard.down('Enter');
   assert.equal(await slider.inputValue(), '0');
   assert.equal(await baseThumb.isHidden(), true);
-  await page.keyboard.up('Space');
+  await page.keyboard.up('Enter');
   assert.equal(await slider.inputValue(), '12000');
 
   await slider.fill('30000');
   await button.focus();
-  await page.keyboard.down('Space');
+  await page.keyboard.down('Enter');
   await page.waitForFunction(() => document.querySelector('#speed-slider').classList.contains('is-temporary'));
   assert.equal(await slider.inputValue(), '30000');
   assert.equal(await temporaryThumb.isVisible(), true);
   const labelBounds = await page.locator('#speed-marker-value').boundingBox();
   const rowBounds = await page.locator('.pf-slider-row').boundingBox();
   assert.ok(labelBounds.x >= rowBounds.x && labelBounds.x + labelBounds.width <= rowBounds.x + rowBounds.width);
-  await page.keyboard.up('Space');
+  await page.keyboard.up('Enter');
   assert.equal(await temporaryThumb.isHidden(), true);
 }
 
@@ -1596,13 +1691,28 @@ test('visualizer fullscreen keeps the timer and title at the top without interru
   assert.deepEqual(await canvas.boundingBox(), original);
   assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
 
-  for (const key of ['Escape', 'a', 'Space']) {
+  for (const key of ['Escape', 'a']) {
     await fullscreen.click();
     await page.getByRole('button', { name: 'Exit visualizer fullscreen' }).waitFor();
     await page.keyboard.press(key);
     await page.getByRole('button', { name: 'Enter visualizer fullscreen' }).waitFor();
     assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
   }
+
+  await fullscreen.click();
+  await page.getByRole('button', { name: 'Exit visualizer fullscreen' }).waitFor();
+  await page.keyboard.press('Space');
+  assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 2);
+  assert.notEqual(await page.evaluate(() => document.fullscreenElement), null);
+  await page.keyboard.press('Space');
+  assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
+  const tapCount = await page.evaluate(() => bpmTaps.get('live-bpm').length);
+  await page.keyboard.press('Shift+Space');
+  assert.equal(await page.evaluate(() => bpmTaps.get('live-bpm').length), tapCount + 1);
+  assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
+  assert.notEqual(await page.evaluate(() => document.fullscreenElement), null);
+  await fullscreen.click();
+  await page.getByRole('button', { name: 'Enter visualizer fullscreen' }).waitFor();
 
   await fullscreen.click();
   await page.getByRole('button', { name: 'Exit visualizer fullscreen' }).waitFor();
@@ -1878,7 +1988,7 @@ test('native video playback changes update the main player and visualizer contro
 
 test('optional panes minimize independently and reopen from the main player', { timeout: 20000 }, async (t) => {
   const { page } = await setup(t);
-  assert.equal(await page.getByRole('button', { name: 'YT', exact: true }).getAttribute('data-tooltip'), 'YouTube');
+  assert.equal(await page.getByRole('button', { name: 'YT', exact: true }).getAttribute('data-tooltip'), 'YouTube (below)');
   const panes = [
     ['btn-hist', 'history-window', 'Minimize listening history'],
     ['btn-vid', 'videos-window', 'Minimize videos'],
@@ -1902,7 +2012,7 @@ test('optional panes minimize independently and reopen from the main player', { 
     for (const [, otherId] of panes) {
       if (otherId !== paneId) assert.equal(await page.locator(`#${otherId}`).isVisible(), true);
     }
-    await toggle.press('Space');
+    await toggle.press('Enter');
     assert.equal(await pane.isVisible(), true);
     assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
   }
@@ -2028,7 +2138,7 @@ test('playlist help toggles guidance while important statuses remain visible', {
   await page.keyboard.press('Enter');
   assert.equal(await status.isVisible(), true);
   assert.equal(await help.getAttribute('aria-expanded'), 'true');
-  await page.keyboard.press('Space');
+  await page.keyboard.press('Enter');
   assert.equal(await status.isHidden(), true);
 
   await signIn(page);
