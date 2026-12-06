@@ -2213,11 +2213,15 @@ for (const element of [connectionTitleBar, accountControls, accountGoogleButton,
 }
 
 for (const [name, hint] of [['google', googleConnectionHint], ['youtube', youtubeConnectionHint]]) {
-  hint.querySelector('button').addEventListener('click', () => {
+  hint.querySelector('.connection-hint-dismiss').addEventListener('click', () => {
     dismissedConnectionHints.add(name);
     updateConnectionHints();
   });
 }
+
+youtubeConnectionHint.addEventListener('click', (event) => {
+  if (!event.target.closest('.connection-hint-dismiss')) youtubeLoginButton.click();
+});
 
 historySyncHelp.addEventListener('click', () => {
   historySyncHelpExpanded = !historySyncHelpExpanded;
@@ -2536,6 +2540,12 @@ function setupHistorySync(config) {
         theme: 'outline', size: 'small',
         click_listener: () => { accountSignInAllowed = true; },
       });
+      if (!combinedGoogleSignIn) {
+        identity.renderButton(document.querySelector('#google-hint-sign-in'), {
+          theme: 'outline', size: 'small', type: 'icon',
+          click_listener: () => { accountSignInAllowed = true; },
+        });
+      }
       updateConnectionHints();
     } catch (error) {
       console.error('Could not initialize Google sign-in.', error);

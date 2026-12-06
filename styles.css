@@ -451,7 +451,6 @@ body {
   box-shadow: 2px 3px 8px #0009;
   color: #fff;
   font: 12px/1.35 var(--font-sans);
-  pointer-events: none;
 }
 
 .connection-hint::before {
@@ -471,7 +470,36 @@ body {
   display: none;
 }
 
-.connection-hint button {
+.connection-hint-content,
+.connection-hint-action {
+  flex: 1;
+  min-width: 0;
+}
+
+.connection-hint-content {
+  display: grid;
+  gap: 6px;
+}
+
+.connection-hint-action {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.connection-hint-youtube {
+  cursor: pointer;
+}
+
+.connection-hint-action:hover {
+  text-decoration: underline;
+}
+
+.connection-hint-dismiss {
   flex: none;
   border: 0;
   background: transparent;
@@ -479,7 +507,6 @@ body {
   cursor: pointer;
   font-size: 18px;
   line-height: 1;
-  pointer-events: auto;
 }
 
 @media (max-width: 560px) {

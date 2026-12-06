@@ -1587,7 +1587,7 @@ test('TOP and HIST converge in both directions across Chromium and Firefox', { t
     await page.goto(origin);
     const top = page.locator('#btn-hist');
     await top.click();
-    const signIn = page.getByRole('button', { name: 'Sign in with Google', exact: true });
+    const signIn = page.locator('#account-google-button').getByRole('button', { name: 'Sign in with Google', exact: true });
     const signOut = page.locator('#account-sign-out');
     const help = page.locator('#history-sync-help');
     const view = page.locator('#history-view');

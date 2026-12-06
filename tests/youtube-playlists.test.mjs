@@ -1144,9 +1144,8 @@ test('Google sign-in connects TOP when a previously connected YouTube account ne
     localStorage.setItem('eraudio:youtube-reconnect:test.apps.googleusercontent.com', 'true');
     window.youtubeError = true;
   }, { unifiedSignIn: true });
-  const google = page.getByRole('button', { name: 'Sign in with Google', exact: true });
+  const google = page.locator('#account-google-button').getByRole('button', { name: 'Sign in with Google', exact: true });
   assert.equal(await google.count(), 1);
-  assert.equal(await page.locator('.main-window').getByRole('button', { name: 'Sign in with Google', exact: true }).count(), 1);
   assert.equal(await page.locator('#history-account-sign-in, #history-sign-out').count(), 0);
   assert.equal(await page.evaluate(() => window.identityPrompts), 0);
   await google.click();
@@ -1337,12 +1336,16 @@ for (const [browserName, browserType] of [['Chromium', chromium], ['Firefox', fi
     assert.equal(await youtubeHint.isVisible(), false);
     await page.setViewportSize({ width: 1280, height: 720 });
 
-    await page.getByRole('button', { name: 'Sign in with Google', exact: true }).click();
+    await youtubeHint.click({ position: { x: 2, y: 2 } });
+    assert.match(await page.locator('#login-notice-message').innerText(), /Sign in with Google in the main window first/);
+    assert.deepEqual(await page.evaluate(() => window.oauthRequests), []);
+    await googleHint.getByRole('button', { name: 'Sign in with Google', exact: true }).click();
     await page.waitForFunction(() => historySync?.token && !historySyncBusy);
     assert.equal(await googleHint.isHidden(), true);
     assert.equal(await youtubeHint.isVisible(), true);
-    await page.locator('#youtube-login').click();
+    await youtubeHint.locator('.connection-hint-action').press('Enter');
     await page.waitForFunction(() => Boolean(youtubeAccessToken));
+    assert.deepEqual(await page.evaluate(() => window.oauthActivations), [true]);
     assert.equal(await youtubeHint.isHidden(), true);
 
     await page.locator('#account-sign-out:enabled').click();
@@ -1351,6 +1354,8 @@ for (const [browserName, browserType] of [['Chromium', chromium], ['Firefox', fi
     await page.getByRole('button', { name: 'Dismiss Google sign-in hint' }).click();
     assert.equal(await googleHint.isHidden(), true);
     assert.equal(await youtubeHint.isVisible(), true);
+    assert.equal(await page.evaluate(() => Boolean(historySync?.token)), false);
+    assert.equal(await page.evaluate(() => window.oauthRequests.length), 1);
     await page.setViewportSize({ width: 375, height: 720 });
     await page.waitForFunction(() => {
       const bounds = document.querySelector('#youtube-connection-hint').getBoundingClientRect();
@@ -1358,8 +1363,12 @@ for (const [browserName, browserType] of [['Chromium', chromium], ['Firefox', fi
     });
     const youtubeBounds = await youtubeHint.boundingBox();
     assert.ok(youtubeBounds.x >= 0 && youtubeBounds.x + youtubeBounds.width <= 375);
+    await page.evaluate(() => { document.querySelector('#login-notice').hidden = true; });
+    await youtubeHint.click({ position: { x: youtubeBounds.width - 3, y: youtubeBounds.height - 3 } });
+    assert.match(await page.locator('#login-notice-message').innerText(), /Sign in with Google in the main window first/);
     await page.getByRole('button', { name: 'Dismiss YouTube connection hint' }).press('Enter');
     assert.equal(await youtubeHint.isHidden(), true);
+    assert.equal(await page.evaluate(() => window.oauthRequests.length), 1);
     await page.reload();
     await page.waitForFunction(() => !document.querySelector('#google-connection-hint').hidden);
     await page.setViewportSize({ width: 1280, height: 720 });
@@ -1380,7 +1389,7 @@ test('hosted Google history sign-in does not request YouTube until connected, th
   assert.deepEqual(await page.evaluate(() => window.oauthRequests), []);
   assert.match(await page.locator('#login-notice-message').innerText(), /Sign in with Google in the main window first/);
   assert.equal(await page.evaluate(() => localStorage.getItem('eraudio:youtube-reconnect:test.apps.googleusercontent.com')), null);
-  await page.getByRole('button', { name: 'Sign in with Google', exact: true }).click();
+  await page.locator('#account-google-button').getByRole('button', { name: 'Sign in with Google', exact: true }).click();
   await page.waitForFunction(() => historySync?.token && !historySyncBusy);
   assert.deepEqual(await page.evaluate(() => window.oauthRequests), []);
   assert.deepEqual(await page.evaluate(() => window.codeRequests), []);
@@ -1414,7 +1423,7 @@ test('sign-out clears both sessions and rejects late authorization and automatic
     localStorage.setItem('eraudio:youtube-reconnect:test.apps.googleusercontent.com', 'true');
     window.deferYouTube = true;
   }, { unifiedSignIn: true });
-  await page.getByRole('button', { name: 'Sign in with Google', exact: true }).click();
+  await page.locator('#account-google-button').getByRole('button', { name: 'Sign in with Google', exact: true }).click();
   await page.waitForFunction(() => historySync?.token && !historySyncBusy && window.oauthRequests.length === 1);
   await page.locator('#account-sign-out').click();
   await page.evaluate(() => {
@@ -1429,7 +1438,7 @@ test('sign-out clears both sessions and rejects late authorization and automatic
   await page.waitForFunction(() => accountClientId !== '');
   assert.equal(await page.evaluate(() => window.identityPrompts), 0);
   assert.deepEqual(await page.evaluate(() => window.oauthRequests), []);
-  await page.getByRole('button', { name: 'Sign in with Google', exact: true }).click();
+  await page.locator('#account-google-button').getByRole('button', { name: 'Sign in with Google', exact: true }).click();
   await page.waitForFunction(() => historySync?.token && !historySyncBusy);
 });
 
@@ -1456,7 +1465,7 @@ for (const failure of ['youtubePopupError', 'youtubeThrow']) {
       window.deferYouTube = true;
     }, { unifiedSignIn: true });
     await page.evaluate((failure) => { window[failure] = true; }, failure);
-    await page.getByRole('button', { name: 'Sign in with Google', exact: true }).click();
+    await page.locator('#account-google-button').getByRole('button', { name: 'Sign in with Google', exact: true }).click();
     await page.waitForFunction(() => historySync?.token && !historySyncBusy && window.oauthRequests.length === 1);
     assert.equal(await page.evaluate(() => youtubeAccessToken), '');
     assert.match(await page.locator('#playlist-status').innerText(), /Select CONNECT YOUTUBE/);
@@ -1469,7 +1478,7 @@ for (const failure of ['youtubePopupError', 'youtubeThrow']) {
 
 test('expired history sign-in reconnects once and shared-computer pairing suppresses Google reconnection', async (t) => {
   const { page, setHistoryStateStatus } = await setup(t, null, { unifiedSignIn: true });
-  await page.getByRole('button', { name: 'Sign in with Google', exact: true }).click();
+  await page.locator('#account-google-button').getByRole('button', { name: 'Sign in with Google', exact: true }).click();
   await page.waitForFunction(() => historySync?.token && !historySyncBusy);
   setHistoryStateStatus(401);
   await page.evaluate(() => syncHistory());
@@ -1478,7 +1487,7 @@ test('expired history sign-in reconnects once and shared-computer pairing suppre
   await page.evaluate(() => syncHistory());
   assert.equal(await page.evaluate(() => window.identityPrompts), 1);
   setHistoryStateStatus(200);
-  await page.getByRole('button', { name: 'Sign in with Google', exact: true }).click();
+  await page.locator('#account-google-button').getByRole('button', { name: 'Sign in with Google', exact: true }).click();
   await page.waitForFunction(() => historySync?.token && !historySyncBusy);
   await page.locator('#account-sign-out').click();
   await page.locator('#btn-hist').click();
