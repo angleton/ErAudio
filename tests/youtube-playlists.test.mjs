@@ -2277,6 +2277,195 @@ test('YouTube playlists are read-only views and preserve the local list and play
   assert.ok(requests.filter((request) => request.path === 'playlistItems').every((request) => request.authorization === 'Bearer test-token'));
 });
 
+test('playlist durations are fetched in deduplicated batches without starting playback', { timeout: 20000 }, async (t) => {
+  const { page } = await setup(t);
+  const ids = Array.from({ length: 101 }, (_, index) => String(index).padStart(11, '0'));
+  const batches = [];
+  await page.route('**/youtube/v3/playlistItems?*', (route) => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get('playlistId') !== 'list-a') return route.fallback();
+    const offset = Number(url.searchParams.get('pageToken') || 0);
+    const entries = ids.slice(offset, offset + 50).map((id) => item(`item-${id}`, id, `Video ${Number(id)}`));
+    if (offset === 100) entries.push(item('duplicate', ids[0], 'Duplicate'));
+    return route.fulfill({ json: { items: entries, ...(offset < 100 ? { nextPageToken: String(offset + 50) } : {}) } });
+  });
+  await page.route('**/youtube/v3/videos?*', (route) => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get('part') !== 'contentDetails') return route.fallback();
+    const batch = url.searchParams.get('id').split(',');
+    batches.push(batch);
+    assert.equal(route.request().headers().authorization, 'Bearer test-token');
+    return route.fulfill({ json: { items: batch.filter((id) => id !== ids[100]).map((id) => ({
+      id, contentDetails: { duration: id === ids[0] ? 'PT1H2M3S'
+        : id === ids[2] ? 'invalid' : id === ids[3] ? 'PT0S' : 'PT2M' },
+    })) } });
+  });
+  await signIn(page);
+  await page.getByRole('button', { name: 'YT', exact: true }).click();
+  const eventsBefore = await page.evaluate(() => window.playerEvents.length);
+  await page.locator('#playlist-select').selectOption('youtube:list-a');
+  await page.waitForFunction(() => document.querySelectorAll('#playlist-list .playlist-track-title').length === 102
+    && document.querySelectorAll('#playlist-list .playlist-track-title')[99]?.textContent.includes('02:00'));
+  while (batches.length < 3) await page.waitForTimeout(20);
+  const titles = page.locator('#playlist-list .playlist-track-title');
+  assert.equal(await titles.nth(0).textContent(), '1. Video 0 [62:03]');
+  assert.equal(await titles.nth(1).textContent(), '2. Video 1 [02:00]');
+  assert.equal(await titles.nth(2).textContent(), '3. Video 2 [--:--]');
+  assert.equal(await titles.nth(3).textContent(), '4. Video 3 [--:--]');
+  assert.equal(await titles.nth(100).textContent(), '101. Video 100 [--:--]');
+  assert.equal(await titles.nth(101).textContent(), '102. Duplicate [62:03]');
+  assert.deepEqual(batches.map((batch) => batch.length), [50, 50, 1]);
+  assert.deepEqual(batches.flat(), ids);
+  assert.equal(await page.evaluate(() => window.playerEvents.length), eventsBefore);
+});
+
+test('duration lookup failures leave the playlist usable and report the error', async (t) => {
+  const { page } = await setup(t);
+  await page.route('**/youtube/v3/videos?*', (route) => {
+    if (new URL(route.request().url()).searchParams.get('part') !== 'contentDetails') return route.fallback();
+    return route.fulfill({ status: 503, json: { error: 'unavailable' } });
+  });
+  await signIn(page);
+  await page.getByRole('button', { name: 'YT', exact: true }).click();
+  await page.locator('#playlist-select').selectOption('youtube:list-a');
+  await page.waitForFunction(() => document.querySelector('#playlist-status').textContent.includes('Could not load all video durations'));
+  assert.equal(await page.locator('#playlist-list button').count(), 3);
+  assert.equal(await page.locator('#playlist-status').isVisible(), true);
+  assert.match(await page.locator('#playlist-status').textContent(), /1 unavailable item omitted/);
+  assert.match(await page.locator('#playlist-list .playlist-track-title').first().textContent(), /\[--:--\]/);
+  await page.locator('#playlist-list button').first().click();
+  assert.equal(await page.evaluate(() => playingTrack.videoId), 'aaaaaaaaaaa');
+});
+
+test('a later duration batch failure preserves earlier results', async (t) => {
+  const { page } = await setup(t);
+  const ids = Array.from({ length: 51 }, (_, index) => String(index).padStart(11, '0'));
+  let batch = 0;
+  await page.route('**/youtube/v3/playlistItems?*', (route) => {
+    if (new URL(route.request().url()).searchParams.get('playlistId') !== 'list-a') return route.fallback();
+    return route.fulfill({ json: { items: ids.map((id) => item(`item-${id}`, id, `Video ${Number(id)}`)) } });
+  });
+  await page.route('**/youtube/v3/videos?*', (route) => {
+    if (new URL(route.request().url()).searchParams.get('part') !== 'contentDetails') return route.fallback();
+    if (++batch === 2) return route.fulfill({ status: 503, json: { error: 'unavailable' } });
+    return route.fulfill({ json: { items: [{ id: ids[0], contentDetails: { duration: 'PT3M' } }] } });
+  });
+  await signIn(page);
+  await page.getByRole('button', { name: 'YT', exact: true }).click();
+  await page.locator('#playlist-select').selectOption('youtube:list-a');
+  await page.waitForFunction(() => document.querySelector('#playlist-status').textContent.includes('Could not load all video durations'));
+  const titles = page.locator('#playlist-list .playlist-track-title');
+  assert.match(await titles.first().textContent(), /\[03:00\]/);
+  assert.match(await titles.last().textContent(), /\[--:--\]/);
+  assert.equal(batch, 2);
+});
+
+test('playlist durations load in Firefox without overwriting a playing duration', { timeout: 30000 }, async (t) => {
+  const { page } = await setup(t, null, { browserType: firefox });
+  let release;
+  let requested;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const requestStarted = new Promise((resolve) => { requested = resolve; });
+  t.after(() => release());
+  await page.route('**/youtube/v3/videos?*', async (route) => {
+    if (new URL(route.request().url()).searchParams.get('part') !== 'contentDetails') return route.fallback();
+    requested();
+    await gate;
+    return route.fulfill({ json: { items: [
+      { id: 'aaaaaaaaaaa', contentDetails: { duration: 'PT5M' } },
+      { id: 'bbbbbbbbbbb', contentDetails: { duration: 'PT2M' } },
+    ] } });
+  });
+  await signIn(page);
+  await page.getByRole('button', { name: 'YT', exact: true }).click();
+  await page.locator('#playlist-select').selectOption('youtube:list-a');
+  await requestStarted;
+  await page.evaluate(() => { ytPlayer.duration = 90; });
+  await page.locator('#playlist-list button').first().click();
+  await page.evaluate(() => playerOptions.events.onStateChange({ data: YT.PlayerState.PLAYING }));
+  await page.waitForFunction(() => playingTrack?.duration === '01:30');
+  release();
+  await page.waitForFunction(() => document.querySelectorAll('#playlist-list .playlist-track-title')[1]?.textContent.includes('02:00'));
+  const titles = page.locator('#playlist-list .playlist-track-title');
+  assert.match(await titles.first().textContent(), /\[01:30\]/);
+  assert.match(await titles.nth(2).textContent(), /\[05:00\]/);
+});
+
+test('changing the API key restarts an in-flight duration lookup', async (t) => {
+  const { page } = await setup(t);
+  let release;
+  let requested;
+  let calls = 0;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const requestStarted = new Promise((resolve) => { requested = resolve; });
+  t.after(() => release());
+  await page.route('**/youtube/v3/videos?*', async (route) => {
+    if (new URL(route.request().url()).searchParams.get('part') !== 'contentDetails') return route.fallback();
+    const call = ++calls;
+    if (call === 1) {
+      requested();
+      await gate;
+    }
+    return route.fulfill({ json: { items: [
+      { id: 'aaaaaaaaaaa', contentDetails: { duration: call === 1 ? 'PT9M' : 'PT5M' } },
+    ] } });
+  });
+  await signIn(page);
+  await page.getByRole('button', { name: 'YT', exact: true }).click();
+  await page.locator('#playlist-select').selectOption('youtube:list-a');
+  await requestStarted;
+  await page.locator('#youtube-settings').click();
+  await page.locator('#api-key-input').fill('new-api-key');
+  await page.locator('#credentials-form button[type="submit"]').click();
+  await page.waitForFunction(() => document.querySelector('#playlist-list .playlist-track-title')?.textContent.includes('05:00'));
+  release();
+  await page.waitForTimeout(100);
+  assert.equal(calls, 2);
+  assert.match(await page.locator('#playlist-list .playlist-track-title').first().textContent(), /\[05:00\]/);
+});
+
+for (const change of ['playlist', 'sign-out', 'credentials']) {
+  test(`late playlist durations are ignored after ${change}`, { timeout: 20000 }, async (t) => {
+    const { page } = await setup(t, null, { unifiedSignIn: true });
+    let release;
+    let requested;
+    const gate = new Promise((resolve) => { release = resolve; });
+    const requestStarted = new Promise((resolve) => { requested = resolve; });
+    t.after(() => release());
+    await page.route('**/youtube/v3/videos?*', async (route) => {
+      const url = new URL(route.request().url());
+      if (url.searchParams.get('part') !== 'contentDetails'
+        || !url.searchParams.get('id').includes('aaaaaaaaaaa')) return route.fallback();
+      requested();
+      await gate;
+      return route.fulfill({ json: { items: [{ id: 'aaaaaaaaaaa', contentDetails: { duration: 'PT5M' } }] } });
+    });
+    await page.locator('#account-google-button button').click();
+    await page.waitForFunction(() => historySync?.token && !historySyncBusy);
+    await page.locator('#youtube-login').click();
+    await page.waitForFunction(() => document.querySelectorAll('#playlist-select option').length === 6);
+    await page.getByRole('button', { name: 'YT', exact: true }).click();
+    await page.locator('#playlist-select').selectOption('youtube:list-a');
+    await requestStarted;
+    await page.evaluate(() => { window.pendingPlaylist = currentList(); });
+    if (change === 'playlist') {
+      await page.locator('#playlist-select').selectOption('youtube:list-b');
+      await page.waitForFunction(() => document.querySelector('#playlist-info').textContent.includes('PLAYLIST B'));
+    } else if (change === 'sign-out') {
+      await page.locator('#account-sign-out:enabled').click();
+    } else {
+      await page.locator('#youtube-settings').click();
+      await page.locator('#client-id-input').fill('other.apps.googleusercontent.com');
+      await page.locator('#credentials-form button[type="submit"]').click();
+    }
+    release();
+    await page.waitForTimeout(100);
+    assert.equal(await page.evaluate(() => window.pendingPlaylist.tracks[0].duration), '--:--');
+    assert.equal(await page.locator('#playlist-select').inputValue(), change === 'playlist' ? 'youtube:list-b' : 'favorites');
+    assert.doesNotMatch(await page.locator('#playlist-status').textContent(), /Could not load all video durations/);
+  });
+}
+
 test('playlist filter matches as typed without changing the selected list or playback', { timeout: 20000 }, async (t) => {
   const { page, requests, releaseSlow } = await setup(t);
   await page.getByRole('button', { name: 'YT', exact: true }).click();

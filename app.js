@@ -536,6 +536,44 @@ async function loadAccountPlaylists(generation, session, accessToken) {
     : 'No YouTube playlists found. Local Videos is still available.', !playlists.length);
 }
 
+let activePlaylistDurationLoad = null;
+
+async function loadPlaylistDurations(list, accessToken, isCurrent, status) {
+  const load = { list, accessToken, isCurrent, status };
+  activePlaylistDurationLoad = load;
+  const apiKey = youtubeApiKey;
+  const stillCurrent = () => isCurrent() && youtubeApiKey === apiKey;
+  const ids = [...new Set(list.tracks.map((track) => track.videoId))];
+  try {
+    for (let i = 0; i < ids.length; i += 50) {
+      if (!stillCurrent()) return;
+      const response = await youtubeApi('videos', {
+        part: 'contentDetails', id: ids.slice(i, i + 50).join(','),
+      }, { accessToken });
+      if (!stillCurrent()) return;
+      if (!Array.isArray(response.items)) throw new Error('Invalid YouTube duration response');
+      const durations = new Map();
+      for (const item of response.items) {
+        const seconds = parseIsoDurationSeconds(item.contentDetails?.duration);
+        if (typeof item.id === 'string' && seconds !== null) durations.set(item.id, formatClock(seconds));
+      }
+      for (const track of list.tracks) {
+        if (track.duration === '--:--' && durations.has(track.videoId)) {
+          track.duration = durations.get(track.videoId);
+        }
+      }
+      renderFavoritesList(list.id);
+    }
+  } catch (error) {
+    if (!stillCurrent()) return;
+    console.error('Could not load YouTube video durations.', error);
+    setPlaylistStatus(`${status} Could not load all video durations: ${error.message}. Unavailable durations show --:--.`, true);
+    announceEvent({ type: 'error', name: playlistStatus.textContent });
+  } finally {
+    if (activePlaylistDurationLoad === load) activePlaylistDurationLoad = null;
+  }
+}
+
 playlistSelect.addEventListener('change', async () => {
   const selectedId = playlistSelect.value;
   const request = ++playlistRequest;
@@ -551,7 +589,8 @@ playlistSelect.addEventListener('change', async () => {
   const option = playlistSelect.selectedOptions[0];
   const session = playlistSession;
   const accessToken = youtubeAccessToken;
-  const isCurrent = () => request === playlistRequest && session === playlistSession;
+  const isCurrent = () => request === playlistRequest && session === playlistSession
+    && youtubeAccessToken === accessToken;
   setPlaylistStatus(`Loading ${option.textContent}...`, true);
   try {
     const items = await fetchAllPages('playlistItems', {
@@ -577,10 +616,13 @@ playlistSelect.addEventListener('change', async () => {
     else favoriteLists[index] = list;
     renderFavoritesList(selectedId);
     updatePlaylistHistory();
-    setPlaylistStatus(skipped
+    const status = skipped
       ? `Read-only YouTube playlist. ${skipped} unavailable item${skipped === 1 ? '' : 's'} omitted.`
       : tracks.length ? 'Read-only YouTube playlist. Select Local Videos to edit your local list.'
-        : 'This YouTube playlist has no videos.', Boolean(skipped) || !tracks.length);
+        : 'This YouTube playlist has no videos.';
+    setPlaylistStatus(status, Boolean(skipped) || !tracks.length);
+    void loadPlaylistDurations(list, accessToken, () => isCurrent() && currentList() === list
+      && playlistSelect.value === list.id, status);
   } catch (error) {
     if (!isCurrent()) return;
     playlistSelect.value = currentListId;
@@ -835,6 +877,10 @@ credentialsForm.addEventListener('submit', (event) => {
   googleClientId = nextClientId;
   youtubeApiKey = nextApiKey;
   if (clientChanged) resetAccountSession();
+  if (apiKeyChanged && !clientChanged && activePlaylistDurationLoad?.isCurrent()) {
+    const { list, accessToken, isCurrent, status } = activePlaylistDurationLoad;
+    void loadPlaylistDurations(list, accessToken, isCurrent, status);
+  }
   const purpose = credentialsDialog.dataset.purpose;
   credentialsDialog.close();
   loginNotice.hidden = true;
