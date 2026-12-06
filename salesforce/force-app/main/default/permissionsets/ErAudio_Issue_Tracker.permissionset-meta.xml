@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">
+    <description>Allows API access and management of ErAudio Issue records.</description>
+    <fieldPermissions><editable>true</editable><field>ErAudio_Issue__c.Body__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>ErAudio_Issue__c.GitHub_Key__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>ErAudio_Issue__c.GitHub_URL__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>ErAudio_Issue__c.Labels__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>ErAudio_Issue__c.GitHub_Created__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>ErAudio_Issue__c.GitHub_Updated__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>ErAudio_Issue__c.GitHub_Closed__c</field><readable>true</readable></fieldPermissions>
+    <label>ErAudio Issue Tracker</label>
+    <objectPermissions>
+        <allowCreate>true</allowCreate>
+        <allowDelete>true</allowDelete>
+        <allowEdit>true</allowEdit>
+        <allowRead>true</allowRead>
+        <modifyAllRecords>true</modifyAllRecords>
+        <object>ErAudio_Issue__c</object>
+        <viewAllRecords>true</viewAllRecords>
+    </objectPermissions>
+    <userPermissions><enabled>true</enabled><name>ApiEnabled</name></userPermissions>
+</PermissionSet>

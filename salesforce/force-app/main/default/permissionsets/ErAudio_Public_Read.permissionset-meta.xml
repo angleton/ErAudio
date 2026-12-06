@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">
+    <classAccesses><apexClass>ErAudioPublicIssues</apexClass><enabled>true</enabled></classAccesses>
+    <description>Read-only access to the public ErAudio issue fields.</description>
+    <fieldPermissions><editable>false</editable><field>ErAudio_Issue__c.Body__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>ErAudio_Issue__c.GitHub_Key__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>ErAudio_Issue__c.GitHub_URL__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>ErAudio_Issue__c.Labels__c</field><readable>true</readable></fieldPermissions>
+    <label>ErAudio Public Read</label>
+    <objectPermissions>
+        <allowCreate>false</allowCreate>
+        <allowDelete>false</allowDelete>
+        <allowEdit>false</allowEdit>
+        <allowRead>true</allowRead>
+        <modifyAllRecords>false</modifyAllRecords>
+        <object>ErAudio_Issue__c</object>
+        <viewAllRecords>false</viewAllRecords>
+    </objectPermissions>
+</PermissionSet>

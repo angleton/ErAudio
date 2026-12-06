@@ -1,0 +1,54 @@
+.sf-tracker {
+  max-width: 56rem;
+}
+
+.sf-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin: 1rem 0;
+}
+
+.sf-tracker button {
+  cursor: pointer;
+  padding: .5rem .75rem;
+}
+
+.sf-tracker button:disabled {
+  cursor: wait;
+}
+
+.sf-tracker label {
+  display: block;
+  font-weight: bold;
+  margin-top: .75rem;
+}
+
+.sf-tracker input, .sf-tracker select, .sf-tracker textarea {
+  box-sizing: border-box;
+  font: inherit;
+  max-width: 100%;
+  padding: .4rem;
+}
+
+.sf-tracker input, .sf-tracker textarea {
+  width: 100%;
+}
+
+.sf-issue {
+  border-top: 1px solid #ccc;
+  padding: .75rem 0;
+}
+
+.sf-issue h3 {
+  margin: .25rem 0;
+}
+
+.sf-issue-body {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+#sf-status:empty {
+  display: none;
+}

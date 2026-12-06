@@ -34,6 +34,9 @@ for (const [path, text] of [
   ['/eraudio/styles.css', null],
   ['/blog/', null],
   ['/privacy.html', 'Privacy'],
+  ['/salesforce/', 'Salesforce Issue Tracker'],
+  ['/assets/salesforce.js', null],
+  ['/assets/salesforce.css', null],
 ]) {
   await check(`${path} returns 200`, async () => {
     const response = await get(`${origin}${path}`);

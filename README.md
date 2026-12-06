@@ -77,7 +77,19 @@ GitHub Pages is static hosting, so it does not provide built-in comments or sign
 
 The **Build and publish website** workflow builds on pushes and pull requests to `main`. When the repository Actions variable `PUBLISH_SITE` is `true`, pushes to `main` and manual workflow runs publish the site. This deploys to the repository's single live GitHub Pages site; it is not a separate staging environment. Set the variable to `false` or remove it to pause publishing.
 
-The **Live site smoke test** workflow checks the public site from GitHub's servers after each successful deployment and daily. It verifies the pages and app files load, HTTP redirects to HTTPS, `www` redirects to the apex, the TLS certificate is valid for at least 14 days, and the history Worker allows the site's origin. Run it manually from the Actions tab, or locally with `node scripts/smoke-test-live.mjs [origin]`.
+The **Live site smoke test** workflow checks the public site from GitHub's servers after each successful deployment and daily. It verifies the pages and app files, including the Salesforce tracker, load; HTTP redirects to HTTPS; `www` redirects to the apex; the TLS certificate is valid for at least 14 days; and the history Worker allows the site's origin. Run it manually from the Actions tab, or locally with `node scripts/smoke-test-live.mjs [origin]`.
+
+### Salesforce issue tracker
+
+The unlinked `/salesforce/` page is a separate Salesforce CRUD demonstration, not part of ErAudio's listening-history service. Anyone can read the live issue records, including new issues created in Salesforce, so do not put private information in them. Creating, editing, and deleting require signing in with the dedicated minimum-access tracker user, not the administrator account. Salesforce enforces object and field permissions; the app is pre-authorized only for users assigned the `ErAudio Issue Tracker` permission set. Avoid assigning that permission set to an administrator: the browser's API token has the signed-in user's Salesforce permissions.
+
+The Salesforce records are a one-time copy of the GitHub issues, including titles, descriptions, status, labels, links, and original timestamps. Editing or deleting a Salesforce record does **not** change GitHub, and later GitHub changes are not synchronized. Salesforce removes trailing newlines from some imported descriptions. Salesforce developer orgs have usage and inactivity limits, so they are not a permanent backup.
+
+The page uses OAuth authorization code with PKCE for editing and keeps the access token in browser memory until sign-out or page reload. No client secret is needed or included. The Salesforce source metadata is in [`salesforce/`](./salesforce/); deploy it with Salesforce CLI from that directory. The org's external client app must require PKCE, use the `api` scope, pre-authorize the tracker permission set, and allow the `/salesforce/` callback. Its CORS settings must allow the site origin and OAuth endpoints. The client ID and org URL in [`site/assets/salesforce.js`](./site/assets/salesforce.js) identify this specific org; they are not passwords.
+
+Public reads use the Salesforce Site's guest user and a GET-only Apex REST endpoint. The guest's `ErAudio Public Read` permission set grants read access only to the issue object and selected fields, while the guest sharing rule exposes Open and Closed issues. Assign that permission set to the Site guest after creating the Site; do not grant it write access. The Site URL in [`site/assets/salesforce.js`](./site/assets/salesforce.js) and its origin in the tracker page's content security policy must match the Salesforce Site domain.
+
+For local development, build the site and serve `dist/` at `http://localhost:8765`; Salesforce must also allow that origin and callback. Run the focused browser tests with `node --test tests/salesforce-browser.test.mjs` after building.
 
 ---
 

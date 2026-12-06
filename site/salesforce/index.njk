@@ -1,0 +1,42 @@
+---
+layout: layouts/base.njk
+title: Salesforce Issue Tracker
+description: A Salesforce-backed issue tracker with public read-only access.
+permalink: /salesforce/index.html
+salesforceTracker: true
+---
+<link rel="stylesheet" href="/assets/salesforce.css">
+<section class="sf-tracker">
+  <h1>Salesforce Issue Tracker</h1>
+  <p>This is an independent Salesforce copy. Changes here do not change GitHub issues.</p>
+  <p>Issues are public. Sign in with the dedicated tracker account to create, edit, or delete them.</p>
+  <p id="sf-status" role="status" aria-live="polite"></p>
+  <div id="sf-signed-out">
+    <button id="sf-sign-in" type="button">Sign in to Salesforce</button>
+  </div>
+  <div id="sf-signed-in" hidden>
+    <div class="sf-actions">
+      <button id="sf-new" type="button">New issue</button>
+      <button id="sf-sign-out" type="button">Sign out</button>
+    </div>
+    <section id="sf-editor" hidden>
+      <h2 id="sf-editor-heading">New issue</h2>
+      <form id="sf-form">
+        <label for="sf-title">Title</label>
+        <input id="sf-title" name="title" maxlength="255" required>
+        <label for="sf-state">Status</label>
+        <select id="sf-state" name="status"><option>Open</option><option>Closed</option></select>
+        <label for="sf-body">Description</label>
+        <textarea id="sf-body" name="body" maxlength="131072" rows="10"></textarea>
+        <div class="sf-actions">
+          <button type="submit">Save issue</button>
+          <button id="sf-cancel" type="button">Cancel</button>
+        </div>
+      </form>
+    </section>
+  </div>
+  <h2>Issues</h2>
+  <button id="sf-refresh" type="button">Refresh</button>
+  <div id="sf-issues"></div>
+</section>
+<script type="module" src="/assets/salesforce.js"></script>

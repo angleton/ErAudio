@@ -3,6 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="base-uri 'none'; object-src 'none'">
+  {% if salesforceTracker %}<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' https://orgfarm-74046e7f0b-dev-ed.develop.my.salesforce.com https://orgfarm-74046e7f0b-dev-ed.develop.my.salesforce-sites.com; base-uri 'none'; object-src 'none'; form-action 'self'">
+  <meta name="referrer" content="no-referrer">{% endif %}
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="{{ description or site.description }}">
   <title>{{ title }} | {{ site.title }}</title>
