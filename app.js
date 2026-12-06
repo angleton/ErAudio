@@ -72,6 +72,8 @@ const accountCombinedSignIn = document.querySelector('#account-combined-sign-in'
 const accountLabel = document.querySelector('#account-label');
 const accountSignOut = document.querySelector('#account-sign-out');
 const youtubeSettingsButton = document.querySelector('#youtube-settings');
+const googleConnectionHint = document.querySelector('#google-connection-hint');
+const youtubeConnectionHint = document.querySelector('#youtube-connection-hint');
 const loginNotice = document.querySelector('#login-notice');
 const loginNoticeMessage = document.querySelector('#login-notice-message');
 const credentialsStorageKey = 'eraudio:youtube-credentials';
@@ -658,6 +660,7 @@ async function activateYouTubeAccess(accessToken, generation) {
   loginNotice.hidden = true;
   resetAccountPlaylists('Loading YouTube playlists...', true);
   youtubeAccessToken = accessToken;
+  updateConnectionHints();
   if (combinedGoogleSignIn) showHistorySync(historySyncStatus.textContent);
   const session = playlistSession;
   ensureMarkers(playingTrack);
@@ -781,6 +784,7 @@ function resetAccountSession() {
   tokenClient = null;
   silentAttempt = false;
   youtubeAccessToken = '';
+  updateConnectionHints();
   combinedSignInFallback = false;
   youtubeLoginLabel.textContent = accountClientId ? 'CONNECT YOUTUBE' : 'YOUTUBE LOGIN';
   youtubeLoginButton.dataset.tooltip = accountClientId ? 'Optional: connect your YouTube playlists' : 'Sign in to YouTube';
@@ -2173,6 +2177,46 @@ function showHistorySync(message) {
     accountSignOut.disabled = historySyncBusy;
     youtubeLoginButton.disabled = paired;
   }
+  updateConnectionHints();
+}
+
+const dismissedConnectionHints = new Set();
+const connectionTitleBar = youtubeLoginButton.closest('.title-bar');
+
+function positionConnectionHints() {
+  const bar = connectionTitleBar.getBoundingClientRect();
+  for (const [hint, target] of [[googleConnectionHint, accountGoogleButton], [youtubeConnectionHint, youtubeLoginButton]]) {
+    if (!hint.getClientRects().length || !target.getClientRects().length) continue;
+    const targetBounds = target.getBoundingClientRect();
+    const center = targetBounds.left + targetBounds.width / 2 - bar.left;
+    const width = hint.offsetWidth;
+    const left = Math.max(0, Math.min(center - width / 2, bar.width - width));
+    hint.style.left = `${left}px`;
+    hint.style.setProperty('--hint-arrow-left', `${Math.max(7, Math.min(center - left - 7, width - 21))}px`);
+    hint.classList.toggle('connection-hint-no-arrow', targetBounds.bottom < bar.bottom - 3);
+  }
+}
+
+function updateConnectionHints() {
+  const available = Boolean(accountClientId && !combinedGoogleSignIn
+    && accountGoogleButton.childElementCount && !historySync?.paired);
+  googleConnectionHint.hidden = !available || Boolean(historySync?.token)
+    || dismissedConnectionHints.has('google');
+  youtubeConnectionHint.hidden = !available || Boolean(youtubeAccessToken)
+    || dismissedConnectionHints.has('youtube');
+  positionConnectionHints();
+}
+
+const connectionHintResizeObserver = new ResizeObserver(positionConnectionHints);
+for (const element of [connectionTitleBar, accountControls, accountGoogleButton, youtubeLoginButton]) {
+  connectionHintResizeObserver.observe(element);
+}
+
+for (const [name, hint] of [['google', googleConnectionHint], ['youtube', youtubeConnectionHint]]) {
+  hint.querySelector('button').addEventListener('click', () => {
+    dismissedConnectionHints.add(name);
+    updateConnectionHints();
+  });
 }
 
 historySyncHelp.addEventListener('click', () => {
@@ -2492,6 +2536,7 @@ function setupHistorySync(config) {
         theme: 'outline', size: 'small',
         click_listener: () => { accountSignInAllowed = true; },
       });
+      updateConnectionHints();
     } catch (error) {
       console.error('Could not initialize Google sign-in.', error);
       showHistorySync('Google sign-in could not start. Reload to try again.');

@@ -432,6 +432,62 @@ body {
   min-height: 20px;
 }
 
+.main-window > .title-bar {
+  position: relative;
+}
+
+.connection-hint:not([hidden]) {
+  position: absolute;
+  top: calc(100% + 8px);
+  z-index: 9;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: min(220px, 42vw);
+  padding: 8px;
+  border: 1px solid var(--accent-gold);
+  border-radius: 4px;
+  background: #171720;
+  box-shadow: 2px 3px 8px #0009;
+  color: #fff;
+  font: 12px/1.35 var(--font-sans);
+  pointer-events: none;
+}
+
+.connection-hint::before {
+  position: absolute;
+  bottom: 100%;
+  left: 16px;
+  border: 7px solid transparent;
+  border-bottom-color: var(--accent-gold);
+  content: '';
+}
+
+.connection-hint::before {
+  left: var(--hint-arrow-left, 16px);
+}
+
+.connection-hint-no-arrow::before {
+  display: none;
+}
+
+.connection-hint button {
+  flex: none;
+  border: 0;
+  background: transparent;
+  color: var(--accent-gold);
+  cursor: pointer;
+  font-size: 18px;
+  line-height: 1;
+  pointer-events: auto;
+}
+
+@media (max-width: 560px) {
+  .title-bar:has(#google-connection-hint:not([hidden])) #youtube-connection-hint {
+    display: none;
+  }
+}
+
 #account-label {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -442,13 +498,17 @@ body {
   flex-shrink: 0;
 }
 
-.account-title #youtube-login {
+.account-title .youtube-control {
   flex: 0 1 auto;
 }
 
-#youtube-login {
+.youtube-control {
   flex: 1 1 0;
   min-width: 0;
+}
+
+#youtube-login {
+  width: 100%;
   text-align: left;
 }
 

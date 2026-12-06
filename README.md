@@ -22,6 +22,8 @@ A retro YouTube audio web player interface inspired by the classic **Winamp 2.x 
 
 > If Google warns that an app is unverified, review the app identity and requested permissions before proceeding. Don't continue if you don't recognize or trust the app. Google identity connects history sync; read-only YouTube account access is optional.
 
+Dismiss the connection hints with their **×** buttons. Dismissal lasts for the current page visit; disconnected features show their hints again on a later visit. On narrow screens, the YouTube hint appears after the Google hint is dismissed or sign-in completes.
+
 ### Prefer to download it?
 
 1. On this page, click the green **Code** button, then **Download ZIP**, and unzip it.

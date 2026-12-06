@@ -101,8 +101,18 @@
           <span class="title-bar-text" id="account-label" hidden></span>
           <button class="title-bar-text title-bar-login" id="account-sign-out" type="button" hidden>SIGN OUT</button>
         </div>
-        <button class="title-bar-text title-bar-login tooltip-target" id="youtube-login" type="button" data-tooltip="Sign in to YouTube" aria-label="Sign in to YouTube"><span id="youtube-login-label">YOUTUBE LOGIN</span></button>
+        <div class="youtube-control">
+          <button class="title-bar-text title-bar-login tooltip-target" id="youtube-login" type="button" data-tooltip="Sign in to YouTube" aria-label="Sign in to YouTube"><span id="youtube-login-label">YOUTUBE LOGIN</span></button>
+        </div>
         <button class="title-bar-text title-bar-login" id="youtube-settings" type="button">API SETUP</button>
+        <div class="connection-hint connection-hint-google" id="google-connection-hint" hidden>
+          <span>Optional: sign in with Google to sync your listening history.</span>
+          <button type="button" aria-label="Dismiss Google sign-in hint">&times;</button>
+        </div>
+        <div class="connection-hint connection-hint-youtube" id="youtube-connection-hint" hidden>
+          <span>Optional: after Google sign-in, connect YouTube to browse your playlists.</span>
+          <button type="button" aria-label="Dismiss YouTube connection hint">&times;</button>
+        </div>
       </div>
 
       <!-- Main Display Screen (Green/Yellow LCD) -->

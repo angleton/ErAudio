@@ -1321,6 +1321,59 @@ test('failed combined-mode reconnection preserves TOP and cancels a late YouTube
   assert.equal(await page.evaluate(() => historySync), null);
 });
 
+for (const [browserName, browserType] of [['Chromium', chromium], ['Firefox', firefox]]) {
+  test(`connection hints follow sign-in and dismissal in ${browserName}`, { timeout: 30000 }, async (t) => {
+    const { page } = await setup(t, null, { browserType, productionSignIn: true });
+    const googleHint = page.locator('#google-connection-hint');
+    const youtubeHint = page.locator('#youtube-connection-hint');
+    await page.waitForFunction(() => !document.querySelector('#google-connection-hint').hidden);
+    assert.equal(await youtubeHint.isVisible(), true);
+    await page.setViewportSize({ width: 375, height: 720 });
+    assert.equal(await googleHint.isVisible(), true);
+    assert.equal(await youtubeHint.isVisible(), false);
+    const hintBounds = await googleHint.boundingBox();
+    assert.ok(hintBounds.x >= 0 && hintBounds.x + hintBounds.width <= 375);
+    await page.setViewportSize({ width: 520, height: 720 });
+    assert.equal(await youtubeHint.isVisible(), false);
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    await page.getByRole('button', { name: 'Sign in with Google', exact: true }).click();
+    await page.waitForFunction(() => historySync?.token && !historySyncBusy);
+    assert.equal(await googleHint.isHidden(), true);
+    assert.equal(await youtubeHint.isVisible(), true);
+    await page.locator('#youtube-login').click();
+    await page.waitForFunction(() => Boolean(youtubeAccessToken));
+    assert.equal(await youtubeHint.isHidden(), true);
+
+    await page.locator('#account-sign-out:enabled').click();
+    assert.equal(await googleHint.isVisible(), true);
+    assert.equal(await youtubeHint.isVisible(), true);
+    await page.getByRole('button', { name: 'Dismiss Google sign-in hint' }).click();
+    assert.equal(await googleHint.isHidden(), true);
+    assert.equal(await youtubeHint.isVisible(), true);
+    await page.setViewportSize({ width: 375, height: 720 });
+    await page.waitForFunction(() => {
+      const bounds = document.querySelector('#youtube-connection-hint').getBoundingClientRect();
+      return bounds.left >= 0 && bounds.right <= innerWidth;
+    });
+    const youtubeBounds = await youtubeHint.boundingBox();
+    assert.ok(youtubeBounds.x >= 0 && youtubeBounds.x + youtubeBounds.width <= 375);
+    await page.getByRole('button', { name: 'Dismiss YouTube connection hint' }).press('Enter');
+    assert.equal(await youtubeHint.isHidden(), true);
+    await page.reload();
+    await page.waitForFunction(() => !document.querySelector('#google-connection-hint').hidden);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    assert.equal(await youtubeHint.isVisible(), true);
+  });
+}
+
+test('connection hints do not advertise unavailable account controls', async (t) => {
+  const { page } = await setup(t);
+  await page.evaluate(() => stepConfigReady);
+  assert.equal(await page.locator('#google-connection-hint').isHidden(), true);
+  assert.equal(await page.locator('#youtube-connection-hint').isHidden(), true);
+});
+
 test('hosted Google history sign-in does not request YouTube until connected, then reconnects it silently', async (t) => {
   const { page, historyRequests, requests } = await setup(t, null, { productionSignIn: true });
   await page.locator('#youtube-login').click();
