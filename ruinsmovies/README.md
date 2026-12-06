@@ -1,8 +1,8 @@
 # Ruins Movies
 
-An idea for a browser-based site where people can check whether a movie trailer
-spoils the movie before they watch it. This directory is a placeholder for the
-idea; the application has not been built.
+An idea for a browser-based site where people can discuss things that ruin
+movies and check whether a trailer spoils a movie before they watch it. This
+directory is a placeholder for the idea; the application has not been built.
 
 ## Core idea
 
@@ -11,9 +11,18 @@ idea; the application has not been built.
   spoils the movie.
 - Visitors can see the results before watching the trailer, without revealing
   the spoiler itself.
-- Google sign-in could be required to submit links or vote, with one vote per
-  account per trailer and the ability to change that vote. Browsing could
-  remain public.
+- A page can present a supposition, such as "Movie trailers reveal too much,"
+  with separate agree/disagree votes and visible counts.
+- Users could explain their views in text contributions. A shared subject or
+  movie page could collect multiple people's explanations, while a personal
+  page could collect one user's contributions. Hide potentially revealing
+  details behind a spoiler warning.
+- Start with text-only contributions; user image uploads can be considered
+  later. YouTube trailers can still be embedded.
+- Google sign-in could be required to create pages, contribute, submit links,
+  or vote; browsing could remain public. A user could have one changeable vote
+  per trailer and one changeable vote per page. Trailer and page votes are
+  separate.
 
 These are community opinions, not an automated determination of whether a
 trailer contains spoilers.
@@ -32,15 +41,29 @@ trailer contains spoilers.
 - Reuse Google sign-in and token-verification building blocks from ErAudio where
   appropriate, while keeping listening history, votes, and permissions separate.
   Google sign-in does not require access to a user's YouTube account.
-- Combine account-based voting with rate limits, bot protection, and moderation;
-  accounts alone do not prevent someone from using multiple accounts.
+- Consider a server-enforced daily contribution allowance per account across
+  its pages, such as one paragraph of up to 1,000 characters per day. The
+  limit, time window, and rules for edits and deletions remain to be decided.
+- Combine account-based voting with rate limits, bot checks, reports, and
+  moderation. Google accounts make repeat voting harder but do not prove one
+  account equals one person or prevent coordinated abuse.
 
 ## Domain and pages
 
 The former `ruinsmovies.com` domain is an idea, not a domain currently owned by
 the project. If it or another domain becomes available, wildcard subdomains
 could allow pages such as `trailers.example.com`, `movie-title.example.com`,
-or `eric.example.com`. Names would need to be unique and some reserved.
+or `eric.example.com`. Users could create multiple pages: the application
+would validate and save each available name, then look it up when the wildcard
+routes a request to the app. Unclaimed names would show a not-found page.
+Names would need to be unique, with reserved names such as `www` and `admin`,
+creation limits, and reporting and moderation for misleading pages.
+
+For an existing movie, one possible approach is to reuse a shared page keyed
+by IMDb movie ID, so people can contribute to it rather than splitting
+discussion and votes. If a personal page name is taken, suggest another name,
+such as `eric-2`. Reuse an existing movie/trailer association rather than
+duplicating it.
 
 Wildcard routing, HTTPS, and hosting would need to be configured; GitHub warns
 against wildcard DNS records for GitHub Pages. Google OAuth does not support
@@ -53,8 +76,14 @@ separate design, potentially using one central sign-in address.
   what happens when the verification source has no match?
 - How should duplicate, incorrect, unavailable, or non-embeddable trailers be
   handled?
-- Should individual pages represent users, people who spoiled movies, or both?
-  How should names, impersonation, reports, and moderation be handled?
+- Should individual pages represent users, people who spoiled movies, subjects,
+  or some combination? How should ownership, duplicate names, impersonation,
+  reports, and moderation be handled?
+- Should multiple users be able to contribute to the same page, and should
+  votes apply only to its overall supposition or also to individual
+  contributions?
+- What should the daily text allowance be, and how should edits, deletions,
+  spoiler warnings, and abusive content be handled?
 - Which features require sign-in, and what privacy and retention choices should
   apply to accounts and votes?
 - Is the project noncommercial, and what should happen if free-tier limits are
