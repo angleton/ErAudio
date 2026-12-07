@@ -11,7 +11,11 @@ private class ErAudioPublicIssuesTest {
         }
         List<ErAudio_Issue__c> records = new List<ErAudio_Issue__c>();
         for (Integer i = 0; i < 101; i++) {
-            records.add(new ErAudio_Issue__c(Title__c = 'Public test ' + i, Status__c = 'Open'));
+            records.add(new ErAudio_Issue__c(
+                Title__c = 'Public test ' + i,
+                Status__c = 'Open',
+                GitHub_Updated__c = System.now()
+            ));
         }
         insert records;
         System.runAs(new User(Id = UserInfo.getUserId())) {

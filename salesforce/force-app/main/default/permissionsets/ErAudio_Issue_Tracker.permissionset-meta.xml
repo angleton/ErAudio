@@ -3,8 +3,6 @@
     <classAccesses><apexClass>ErAudioIssueSyncJob</apexClass><enabled>true</enabled></classAccesses>
     <description>Allows API access and creation or editing of ErAudio Issue records.</description>
     <fieldPermissions><editable>true</editable><field>ErAudio_Issue__c.Body__c</field><readable>true</readable></fieldPermissions>
-    <fieldPermissions><editable>true</editable><field>ErAudio_Issue__c.Status__c</field><readable>true</readable></fieldPermissions>
-    <fieldPermissions><editable>true</editable><field>ErAudio_Issue__c.Title__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>false</editable><field>ErAudio_Issue__c.GitHub_Key__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>false</editable><field>ErAudio_Issue__c.GitHub_URL__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>false</editable><field>ErAudio_Issue__c.Labels__c</field><readable>true</readable></fieldPermissions>
@@ -19,7 +17,7 @@
         <allowDelete>false</allowDelete>
         <allowEdit>true</allowEdit>
         <allowRead>true</allowRead>
-        <modifyAllRecords>true</modifyAllRecords>
+        <modifyAllRecords>false</modifyAllRecords>
         <object>ErAudio_Issue__c</object>
         <viewAllRecords>true</viewAllRecords>
     </objectPermissions>

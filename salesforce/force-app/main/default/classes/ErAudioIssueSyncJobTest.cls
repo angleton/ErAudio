@@ -35,7 +35,7 @@ private class ErAudioIssueSyncJobTest {
         System.assertEquals('angleton/ErAudio#73', issue.GitHub_Key__c);
         System.assertEquals('https://github.com/angleton/ErAudio/issues/73', issue.GitHub_URL__c);
         System.assertEquals(Datetime.newInstanceGmt(2026, 12, 2, 11, 0, 0), issue.GitHub_Updated__c);
-        System.assertEquals('[{"name":"bug"}]', issue.Labels__c);
+        System.assertEquals('["bug"]', issue.Labels__c);
         System.assertEquals('Synced', issue.Sync_Status__c);
         System.assertEquals(null, issue.Sync_Error__c);
     }

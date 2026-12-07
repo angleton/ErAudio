@@ -8,10 +8,8 @@
     <fieldPermissions><editable>true</editable><field>ErAudio_Issue__c.GitHub_URL__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>ErAudio_Issue__c.GitHub_Updated__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>ErAudio_Issue__c.Labels__c</field><readable>true</readable></fieldPermissions>
-    <fieldPermissions><editable>true</editable><field>ErAudio_Issue__c.Status__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>ErAudio_Issue__c.Sync_Error__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>ErAudio_Issue__c.Sync_Status__c</field><readable>true</readable></fieldPermissions>
-    <fieldPermissions><editable>true</editable><field>ErAudio_Issue__c.Title__c</field><readable>true</readable></fieldPermissions>
     <label>ErAudio Issue Sync</label>
     <objectPermissions>
         <allowCreate>true</allowCreate>

@@ -58,6 +58,11 @@ permission set, and tests. Create a dedicated Salesforce integration user and
 assign it the **ErAudio Issue Sync** permission set. Do not use the public
 guest user or a personal administrator account for the Worker integration.
 
+For Salesforce users who should edit issues, assign the **ErAudio Issue
+Tracker** permission set and add them to the **ErAudio Issue Editors** public
+group in Setup. The group grants edit access to issue records without granting
+delete access; group membership must be managed in the org after deployment.
+
 Create an External Client App for the integration user with OAuth client
 credentials enabled, the `api` scope, and the integration user as its
 pre-authorized run-as user. Copy its client ID and client secret into Worker
