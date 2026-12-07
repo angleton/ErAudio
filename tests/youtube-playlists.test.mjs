@@ -2247,7 +2247,7 @@ test('YouTube playlists are read-only views and preserve the local list and play
   await select.selectOption('youtube:list-a');
   await page.waitForFunction(() => document.querySelector('#playlist-status').textContent.includes('1 unavailable item omitted'));
   assert.deepEqual(await page.locator('#playlist-list .playlist-track-title').allTextContents(),
-    ['1. First A [--:--]', '2. Second A [--:--]', '3. A again [--:--]']);
+    ['1. First A', '2. Second A', '3. A again']);
   assert.equal(await page.evaluate(() => window.playerEvents.length), eventsBefore);
   assert.equal(await page.evaluate(() => localStorage.getItem('eraudio:added-tracks')), saved);
   assert.equal(await page.locator('[data-action="add-url"]').isDisabled(), true);
@@ -2304,16 +2304,16 @@ test('playlist durations are fetched in deduplicated batches without starting pl
   await page.getByRole('button', { name: 'YT', exact: true }).click();
   const eventsBefore = await page.evaluate(() => window.playerEvents.length);
   await page.locator('#playlist-select').selectOption('youtube:list-a');
-  await page.waitForFunction(() => document.querySelectorAll('#playlist-list .playlist-track-title').length === 102
-    && document.querySelectorAll('#playlist-list .playlist-track-title')[99]?.textContent.includes('02:00'));
+  await page.waitForFunction(() => document.querySelectorAll('#playlist-list .playlist-metric').length === 102
+    && document.querySelectorAll('#playlist-list .playlist-metric')[99]?.textContent === '02:00');
   while (batches.length < 3) await page.waitForTimeout(20);
-  const titles = page.locator('#playlist-list .playlist-track-title');
-  assert.equal(await titles.nth(0).textContent(), '1. Video 0 [62:03]');
-  assert.equal(await titles.nth(1).textContent(), '2. Video 1 [02:00]');
-  assert.equal(await titles.nth(2).textContent(), '3. Video 2 [--:--]');
-  assert.equal(await titles.nth(3).textContent(), '4. Video 3 [--:--]');
-  assert.equal(await titles.nth(100).textContent(), '101. Video 100 [--:--]');
-  assert.equal(await titles.nth(101).textContent(), '102. Duplicate [62:03]');
+  const durations = page.locator('#playlist-list .playlist-metric');
+  assert.equal(await durations.nth(0).textContent(), '62:03');
+  assert.equal(await durations.nth(1).textContent(), '02:00');
+  assert.equal(await durations.nth(2).textContent(), '--:--');
+  assert.equal(await durations.nth(3).textContent(), '--:--');
+  assert.equal(await durations.nth(100).textContent(), '--:--');
+  assert.equal(await durations.nth(101).textContent(), '62:03');
   assert.deepEqual(batches.map((batch) => batch.length), [50, 50, 1]);
   assert.deepEqual(batches.flat(), ids);
   assert.equal(await page.evaluate(() => window.playerEvents.length), eventsBefore);
@@ -2332,7 +2332,7 @@ test('duration lookup failures leave the playlist usable and report the error', 
   assert.equal(await page.locator('#playlist-list button').count(), 3);
   assert.equal(await page.locator('#playlist-status').isVisible(), true);
   assert.match(await page.locator('#playlist-status').textContent(), /1 unavailable item omitted/);
-  assert.match(await page.locator('#playlist-list .playlist-track-title').first().textContent(), /\[--:--\]/);
+  assert.equal(await page.locator('#playlist-list .playlist-metric').first().textContent(), '--:--');
   await page.locator('#playlist-list button').first().click();
   assert.equal(await page.evaluate(() => playingTrack.videoId), 'aaaaaaaaaaa');
 });
@@ -2354,9 +2354,9 @@ test('a later duration batch failure preserves earlier results', async (t) => {
   await page.getByRole('button', { name: 'YT', exact: true }).click();
   await page.locator('#playlist-select').selectOption('youtube:list-a');
   await page.waitForFunction(() => document.querySelector('#playlist-status').textContent.includes('Could not load all video durations'));
-  const titles = page.locator('#playlist-list .playlist-track-title');
-  assert.match(await titles.first().textContent(), /\[03:00\]/);
-  assert.match(await titles.last().textContent(), /\[--:--\]/);
+  const durations = page.locator('#playlist-list .playlist-metric');
+  assert.equal(await durations.first().textContent(), '03:00');
+  assert.equal(await durations.last().textContent(), '--:--');
   assert.equal(batch, 2);
 });
 
@@ -2385,10 +2385,10 @@ test('playlist durations load in Firefox without overwriting a playing duration'
   await page.evaluate(() => playerOptions.events.onStateChange({ data: YT.PlayerState.PLAYING }));
   await page.waitForFunction(() => playingTrack?.duration === '01:30');
   release();
-  await page.waitForFunction(() => document.querySelectorAll('#playlist-list .playlist-track-title')[1]?.textContent.includes('02:00'));
-  const titles = page.locator('#playlist-list .playlist-track-title');
-  assert.match(await titles.first().textContent(), /\[01:30\]/);
-  assert.match(await titles.nth(2).textContent(), /\[05:00\]/);
+  await page.waitForFunction(() => document.querySelectorAll('#playlist-list .playlist-metric')[1]?.textContent === '02:00');
+  const durations = page.locator('#playlist-list .playlist-metric');
+  assert.equal(await durations.first().textContent(), '01:30');
+  assert.equal(await durations.nth(2).textContent(), '05:00');
 });
 
 test('changing the API key restarts an in-flight duration lookup', async (t) => {
@@ -2417,11 +2417,11 @@ test('changing the API key restarts an in-flight duration lookup', async (t) => 
   await page.locator('#youtube-settings').click();
   await page.locator('#api-key-input').fill('new-api-key');
   await page.locator('#credentials-form button[type="submit"]').click();
-  await page.waitForFunction(() => document.querySelector('#playlist-list .playlist-track-title')?.textContent.includes('05:00'));
+  await page.waitForFunction(() => document.querySelector('#playlist-list .playlist-metric')?.textContent === '05:00');
   release();
   await page.waitForTimeout(100);
   assert.equal(calls, 2);
-  assert.match(await page.locator('#playlist-list .playlist-track-title').first().textContent(), /\[05:00\]/);
+  assert.equal(await page.locator('#playlist-list .playlist-metric').first().textContent(), '05:00');
 });
 
 for (const change of ['playlist', 'sign-out', 'credentials']) {
@@ -2521,166 +2521,80 @@ test('playlist filter matches as typed without changing the selected list or pla
   assert.deepEqual(await visibleOptions(), ['Local Videos']);
 });
 
-test('playlist sorting uses view counts and all-time history without changing playback order', { timeout: 20000 }, async (t) => {
-  const { page } = await setup(t);
-  const statisticsRequests = [];
-  await page.route('**/youtube/v3/videos?*', async (route) => {
-    const url = new URL(route.request().url());
-    if (url.searchParams.get('part') !== 'statistics') return route.fallback();
-    assert.equal(url.searchParams.has('maxResults'), false);
-    statisticsRequests.push({ ids: url.searchParams.get('id'), authorization: route.request().headers().authorization });
+test('playlist duration column sorts without changing playback order', { timeout: 20000 }, async (t) => {
+  const { page, requests } = await setup(t);
+  let release;
+  let requested;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const started = new Promise((resolve) => { requested = resolve; });
+  t.after(() => release());
+  await page.route('**/youtube/v3/playlistItems?*', (route) => {
+    if (new URL(route.request().url()).searchParams.get('playlistId') !== 'list-a') return route.fallback();
     return route.fulfill({ json: { items: [
-      { id: 'aaaaaaaaaaa', statistics: { viewCount: '10' } },
-      { id: 'bbbbbbbbbbb', statistics: { viewCount: '100' } },
+      item('one', 'aaaaaaaaaaa', 'Long'),
+      item('two', 'bbbbbbbbbbb', 'Short'),
+      item('three', 'ccccccccccc', 'Unknown'),
+      item('four', 'ddddddddddd', 'Also short'),
     ] } });
   });
-  await page.evaluate(async () => {
-    await localHistoryReady;
-    await localHistory.importData({
-      type: 'eraudio-listening-history', version: 1,
-      videos: [{ videoId: 'aaaaaaaaaaa', plays: 1 }, { videoId: 'bbbbbbbbbbb', plays: 5 }],
-      spans: [
-        { videoId: 'aaaaaaaaaaa', start: 0, end: 30, playedAt: 1 },
-        { videoId: 'bbbbbbbbbbb', start: 0, end: 10, playedAt: 1 },
-      ],
-    });
+  await page.route('**/youtube/v3/videos?*', async (route) => {
+    if (new URL(route.request().url()).searchParams.get('part') !== 'contentDetails') return route.fallback();
+    requested();
+    await gate;
+    return route.fulfill({ json: { items: [
+      { id: 'aaaaaaaaaaa', contentDetails: { duration: 'PT1H40M' } },
+      { id: 'bbbbbbbbbbb', contentDetails: { duration: 'PT2M' } },
+      { id: 'ddddddddddd', contentDetails: { duration: 'PT2M' } },
+    ] } });
   });
   await page.getByRole('button', { name: 'YT', exact: true }).click();
   assert.equal(await page.locator('#playlist-columns').isHidden(), true);
   await signIn(page);
   await page.locator('#playlist-select').selectOption('youtube:list-a');
-  await page.waitForFunction(() => document.querySelectorAll('#playlist-list button').length === 3);
+  await started;
   const items = page.locator('#playlist-list button');
   const ids = () => items.evaluateAll((buttons) => buttons.map((button) => button.dataset.track));
-  const heading = (name) => page.locator(`[data-playlist-sort="${name}"]`);
-  await page.waitForFunction(() => document.querySelector('#playlist-list button .playlist-metric:nth-child(3)')?.textContent === '1');
-  assert.equal(statisticsRequests.length, 0);
-  assert.deepEqual(await items.first().locator('.playlist-metric').allTextContents(), ['--', '1', '00:30']);
-  await heading('views').click();
-  await page.waitForFunction(() => document.querySelector('#playlist-list button .playlist-metric')?.textContent === '100');
-  assert.deepEqual(await ids(), ['2', '1', '3']);
-  assert.deepEqual(await items.first().locator('.playlist-metric').allTextContents(), ['100', '5', '00:10']);
-  assert.equal(await heading('views').getAttribute('aria-pressed'), 'true');
-  assert.deepEqual(statisticsRequests, [{ ids: 'aaaaaaaaaaa,bbbbbbbbbbb', authorization: 'Bearer test-token' }]);
-
-  await heading('views').focus();
+  const time = page.locator('[data-playlist-sort="time"]');
+  assert.deepEqual(await page.locator('#playlist-columns button').allTextContents(), ['VIDEO', 'TIME']);
+  assert.deepEqual(await items.locator('.playlist-metric').allTextContents(), ['--:--', '--:--', '--:--', '--:--']);
+  await time.click();
+  assert.deepEqual(await ids(), ['1', '2', '3', '4']);
+  release();
+  await page.waitForFunction(() => document.querySelector('#playlist-list .playlist-metric')?.textContent === '100:00');
+  assert.deepEqual(await ids(), ['1', '2', '4', '3']);
+  assert.equal(await items.last().locator('.playlist-metric').getAttribute('aria-label'), 'Video duration: unavailable');
+  await time.focus();
   await page.keyboard.press('Enter');
-  assert.deepEqual(await ids(), ['1', '3', '2']);
-  assert.match(await heading('views').getAttribute('aria-label'), /ascending/);
-  await heading('views').click();
+  assert.deepEqual(await ids(), ['2', '4', '1', '3']);
+  assert.match(await time.getAttribute('aria-label'), /ascending/);
   await items.first().click();
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await page.getByRole('button', { name: 'Next track' }).click();
-  assert.equal(await page.evaluate(() => playingTrack.playlistItemId), 'item-a3');
-
-  await heading('plays').click();
-  await page.waitForFunction(() => document.querySelector('#playlist-list button .playlist-metric:nth-child(3)')?.textContent === '5');
-  assert.deepEqual(await ids(), ['2', '1', '3']);
-  await heading('time').click();
-  await page.waitForFunction(() => document.querySelector('#playlist-list button .playlist-metric:nth-child(4)')?.textContent === '00:30');
-  assert.deepEqual(await ids(), ['1', '3', '2']);
-  await page.evaluate(async () => {
-    await localHistory.importData({
-      type: 'eraudio-listening-history', version: 1, videos: [],
-      spans: [{ videoId: 'bbbbbbbbbbb', start: 10, end: 40, playedAt: 2 }],
-    });
-  });
-  await page.waitForFunction(() => document.querySelector('#playlist-list button .playlist-metric:nth-child(4)')?.textContent === '00:40');
-  assert.deepEqual(await ids(), ['2', '1', '3']);
-  await heading('original').click();
-  assert.deepEqual(await ids(), ['1', '2', '3']);
+  assert.equal(await page.evaluate(() => playingTrack.playlistItemId), 'three');
+  await page.locator('[data-playlist-sort="original"]').click();
+  assert.deepEqual(await ids(), ['1', '2', '3', '4']);
+  assert.equal(requests.some((request) => request.params.part === 'statistics'), false);
   await page.locator('#playlist-select').selectOption('favorites');
   assert.equal(await page.locator('#playlist-columns').isHidden(), true);
 });
 
-test('playlist sorting reports missing statistics and API failures without changing playlist order', { timeout: 20000 }, async (t) => {
+test('playlist duration columns align on a narrow screen', { timeout: 20000 }, async (t) => {
   const { page } = await setup(t);
-  let fail = false;
-  await page.route('**/youtube/v3/videos?*', async (route) => {
-    const url = new URL(route.request().url());
-    if (url.searchParams.get('part') !== 'statistics') return route.fallback();
-    if (fail) return route.fulfill({ status: 503, json: { error: 'unavailable' } });
-    return route.fulfill({ json: { items: [{ id: 'bbbbbbbbbbb', statistics: { viewCount: '0' } }] } });
-  });
-  await page.getByRole('button', { name: 'YT', exact: true }).click();
   await signIn(page);
+  await page.getByRole('button', { name: 'YT', exact: true }).click();
   await page.locator('#playlist-select').selectOption('youtube:list-a');
   await page.waitForFunction(() => document.querySelectorAll('#playlist-list button').length === 3);
-  await page.locator('[data-playlist-sort="views"]').click();
-  await page.waitForFunction(() => document.querySelector('#playlist-sort-status').textContent.includes('unavailable'));
-  const items = page.locator('#playlist-list button');
-  assert.deepEqual(await items.evaluateAll((buttons) => buttons.map((button) => button.dataset.track)), ['2', '1', '3']);
-  assert.equal(await items.nth(1).locator('.playlist-metric').first().textContent(), '--');
-  await page.locator('[data-playlist-sort="original"]').click();
-  fail = true;
-  await page.locator('#playlist-select').selectOption('youtube:fail');
-  await page.waitForFunction(() => document.querySelector('#playlist-status').textContent.includes('Could not load playlist'));
-  assert.equal(await page.locator('[data-playlist-sort="original"]').getAttribute('aria-pressed'), 'true');
-  assert.deepEqual(await items.evaluateAll((buttons) => buttons.map((button) => button.dataset.track)), ['1', '2', '3']);
-  await page.locator('[data-playlist-sort="views"]').click();
-  await page.waitForFunction(() => document.querySelector('#playlist-sort-status').textContent.includes('Could not load YouTube view counts'));
-  assert.equal(await page.locator('#playlist-sort-status').isVisible(), true);
-  assert.equal(await page.locator('[data-playlist-sort="original"]').getAttribute('aria-pressed'), 'true');
-  fail = false;
-  await page.locator('[data-playlist-sort="views"]').click();
-  await page.waitForFunction(() => document.querySelector('#playlist-sort-status').textContent.includes('unavailable'));
-});
-
-test('view statistics are batched and late responses cannot reorder another playlist', { timeout: 20000 }, async (t) => {
-  const { page } = await setup(t);
-  const batches = [];
-  let release;
-  const gate = new Promise((resolve) => { release = resolve; });
-  t.after(() => release());
-  await page.route('**/youtube/v3/videos?*', async (route) => {
-    const url = new URL(route.request().url());
-    if (url.searchParams.get('part') !== 'statistics') return route.fallback();
-    const ids = url.searchParams.get('id').split(',');
-    batches.push(ids);
-    if (batches.length === 4) await gate;
-    return route.fulfill({ json: { items: ids.map((id) => ({ id, statistics: { viewCount: String(Number(id)) } })) } });
-  });
-  await signIn(page);
-  await page.getByRole('button', { name: 'YT', exact: true }).click();
-  await page.evaluate(() => {
-    const tracks = Array.from({ length: 101 }, (_, index) => ({
-      videoId: String(index).padStart(11, '0'), title: `Video ${index}`, duration: '--:--',
-    }));
-    favoriteLists.push({ id: 'youtube:large', name: 'Large', tracks });
-    playlistSelect.add(new Option('Large', 'youtube:large'));
-    playlistSelect.value = 'youtube:large';
-    renderFavoritesList('youtube:large');
-  });
   await page.setViewportSize({ width: 360, height: 720 });
   const layout = await page.evaluate(() => {
-    const table = document.querySelector('.playlist-table');
     const headers = [...document.querySelectorAll('#playlist-columns button')];
     const cells = [...document.querySelector('#playlist-list button').children];
     return {
-      scrolls: table.scrollWidth > table.clientWidth,
       pageFits: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
       offsets: headers.map((header, index) => Math.abs(header.getBoundingClientRect().left - cells[index].getBoundingClientRect().left)),
     };
   });
-  assert.equal(layout.scrolls, true);
   assert.equal(layout.pageFits, true);
   assert.ok(layout.offsets.every((offset) => offset <= 3), `Columns should align: ${layout.offsets}`);
-  await page.locator('[data-playlist-sort="views"]').click();
-  await page.waitForFunction(() => document.querySelector('#playlist-list button .playlist-metric')?.textContent === '100');
-  assert.deepEqual(batches.map((batch) => batch.length), [50, 50, 1]);
-  assert.equal(await page.locator('#playlist-list button').first().getAttribute('data-track'), '101');
-
-  await page.evaluate(() => { resetPlaylistSort(); renderFavoritesList(currentListId); });
-  await page.locator('[data-playlist-sort="views"]').click();
-  await page.waitForTimeout(100);
-  assert.equal(batches.length, 4);
-  await page.locator('#playlist-select').selectOption('youtube:list-b');
-  await page.waitForFunction(() => document.querySelector('#playlist-info').textContent.includes('PLAYLIST B'));
-  release();
-  await page.waitForTimeout(100);
-  assert.equal(await page.locator('[data-playlist-sort="original"]').getAttribute('aria-pressed'), 'true');
-  assert.equal(await page.locator('#playlist-list button').first().getAttribute('data-video-id'), 'ccccccccccc');
-  assert.equal(batches.length, 4);
 });
 
 test('playlist errors and late responses leave the selected local or newer view intact', { timeout: 20000 }, async (t) => {

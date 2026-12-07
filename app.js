@@ -116,15 +116,8 @@ let youtubeAccessToken = '';
 let youtubeAuthGeneration = 0;
 let playlistSession = 0;
 let playlistRequest = 0;
-let playlistHistoryRequest = 0;
-let playlistViewsRequest = 0;
 let playlistSortMode = 'original';
 let playlistSortDirection = 'descending';
-let playlistHistoryValues = null;
-let playlistViewValues = null;
-let playlistHistoryStatus = '';
-let playlistViewsStatus = '';
-let playlistViewsLoading = false;
 let playlistHelpExpanded = false;
 let playlistStatusImportant = false;
 let playlistSortStatusImportant = false;
@@ -280,12 +273,11 @@ function renderFavoritesList(listId) {
   removeVideoButton.disabled = readOnly;
   playlistList.setAttribute('aria-label', selectedList.name);
   const tracks = selectedList.tracks.map((track, index) => ({ track, index }));
-  const sortValues = playlistSortMode === 'views' ? playlistViewValues : playlistHistoryValues;
-  if (readOnly && playlistSortMode !== 'original' && sortValues) {
+  if (readOnly && playlistSortMode === 'time') {
     tracks.sort((a, b) => {
       const metric = (track) => {
-        const value = sortValues.get(track.videoId);
-        return playlistSortMode === 'views' ? value : value?.[playlistSortMode];
+        const match = /^(\d+):([0-5]\d)$/.exec(track.duration);
+        return match ? Number(match[1]) * 60 + Number(match[2]) : undefined;
       };
       const left = metric(a.track);
       const right = metric(b.track);
@@ -297,7 +289,7 @@ function renderFavoritesList(listId) {
   }
   playlistColumns.querySelectorAll('[data-playlist-sort]').forEach((button) => {
     const active = button.dataset.playlistSort === playlistSortMode;
-    const label = { original: 'VIDEO', views: 'VIEWS', plays: 'PLAYS', time: 'TIME' }[button.dataset.playlistSort];
+    const label = { original: 'VIDEO', time: 'TIME' }[button.dataset.playlistSort];
     button.textContent = `${label}${active && playlistSortMode !== 'original' ? (playlistSortDirection === 'descending' ? ' ↓' : ' ↑') : ''}`;
     button.setAttribute('aria-pressed', String(active));
     button.setAttribute('aria-label', active && playlistSortMode !== 'original'
@@ -318,22 +310,13 @@ function renderFavoritesList(listId) {
     if (readOnly) {
       const titleCell = document.createElement('span');
       titleCell.className = 'playlist-track-title';
-      titleCell.textContent = title;
+      titleCell.textContent = `${displayIndex + 1}. ${track.title}`;
       item.append(titleCell);
-      const viewCount = playlistViewValues?.get(track.videoId);
-      const history = playlistHistoryValues?.get(track.videoId);
-      const cells = [
-        ['Views', viewCount === undefined ? '--' : viewCount.toLocaleString()],
-        ['Plays', history === undefined ? '--' : String(history.plays)],
-        ['Listening time', history === undefined ? '--' : formatDuration(history.time)],
-      ];
-      cells.forEach(([label, value]) => {
-        const cell = document.createElement('span');
-        cell.className = 'playlist-metric';
-        cell.textContent = value;
-        cell.setAttribute('aria-label', `${label}: ${value === '--' ? 'unavailable' : value}`);
-        item.append(cell);
-      });
+      const cell = document.createElement('span');
+      cell.className = 'playlist-metric';
+      cell.textContent = track.duration;
+      cell.setAttribute('aria-label', `Video duration: ${track.duration === '--:--' ? 'unavailable' : track.duration}`);
+      item.append(cell);
     } else {
       item.textContent = title;
     }
@@ -615,7 +598,7 @@ playlistSelect.addEventListener('change', async () => {
     if (index < 0) favoriteLists.push(list);
     else favoriteLists[index] = list;
     renderFavoritesList(selectedId);
-    updatePlaylistHistory();
+    setPlaylistSortStatus('Display only; playback follows the original playlist order.');
     const status = skipped
       ? `Read-only YouTube playlist. ${skipped} unavailable item${skipped === 1 ? '' : 's'} omitted.`
       : tracks.length ? 'Read-only YouTube playlist. Select Local Videos to edit your local list.'
@@ -626,7 +609,9 @@ playlistSelect.addEventListener('change', async () => {
   } catch (error) {
     if (!isCurrent()) return;
     playlistSelect.value = currentListId;
-    if (currentListId !== favoriteLists[0].id) updatePlaylistHistory();
+    if (currentListId !== favoriteLists[0].id) {
+      setPlaylistSortStatus('Display only; playback follows the original playlist order.');
+    }
     setPlaylistStatus(`Could not load playlist: ${error.message}. Your previous list is unchanged.`, true);
     announceEvent({ type: 'error', name: playlistStatus.textContent });
   }
@@ -2087,104 +2072,9 @@ async function readHistory(videoId) {
 }
 
 function resetPlaylistSort() {
-  playlistHistoryRequest++;
-  playlistViewsRequest++;
   playlistSortMode = 'original';
   playlistSortDirection = 'descending';
-  playlistHistoryValues = null;
-  playlistViewValues = null;
-  playlistHistoryStatus = '';
-  playlistViewsStatus = '';
-  playlistViewsLoading = false;
   setPlaylistSortStatus('');
-}
-
-function updatePlaylistSortStatus() {
-  setPlaylistSortStatus([
-    playlistHistoryStatus, playlistViewsStatus,
-    !playlistViewValues && !playlistViewsStatus ? 'Select VIEWS to load YouTube view counts.' : '',
-    'Display only; playback follows the original playlist order.',
-  ].filter(Boolean).join(' '), Boolean(playlistHistoryStatus || playlistViewsStatus));
-}
-
-async function updatePlaylistHistory() {
-  const request = ++playlistHistoryRequest;
-  const list = currentList();
-  const store = listeningHistory;
-  const sync = historySync;
-  const isCurrent = () => request === playlistHistoryRequest && currentList() === list
-    && playlistSelect.value === list.id && listeningHistory === store && historySync === sync;
-  if (list === favoriteLists[0]) return;
-  try {
-    await localHistoryReady;
-    if (!isCurrent()) return;
-    if (!store.available) throw new Error('Listening history storage is unavailable');
-    const history = await readHistory();
-    if (!isCurrent()) return;
-    const values = new Map();
-    list.tracks.forEach((track) => values.set(track.videoId, { plays: 0, time: 0 }));
-    history.videos.forEach((video) => {
-      if (values.has(video.videoId)) values.get(video.videoId).plays = video.plays || 0;
-    });
-    history.spans.forEach((span) => {
-      if (values.has(span.videoId)) values.get(span.videoId).time += span.end - span.start;
-    });
-    playlistHistoryValues = values;
-    playlistHistoryStatus = '';
-    updatePlaylistSortStatus();
-    renderFavoritesList(list.id);
-  } catch (error) {
-    if (!isCurrent()) return;
-    console.error('Could not load playlist listening history.', error);
-    playlistHistoryValues = null;
-    playlistHistoryStatus = `Could not load playlist listening history: ${error.message}.`;
-    updatePlaylistSortStatus();
-    renderFavoritesList(list.id);
-  }
-}
-
-async function updatePlaylistViews() {
-  const request = ++playlistViewsRequest;
-  const list = currentList();
-  const accessToken = youtubeAccessToken;
-  const isCurrent = () => request === playlistViewsRequest && currentList() === list
-    && playlistSelect.value === list.id && youtubeAccessToken === accessToken;
-  playlistViewsLoading = true;
-  playlistViewsStatus = 'Loading YouTube view counts...';
-  updatePlaylistSortStatus();
-  try {
-    const values = new Map();
-    const ids = [...new Set(list.tracks.map((track) => track.videoId))];
-    for (let i = 0; i < ids.length; i += 50) {
-      const response = await youtubeApi('videos', {
-        part: 'statistics', id: ids.slice(i, i + 50).join(','),
-      }, { accessToken });
-      if (!isCurrent()) return;
-      if (!Array.isArray(response.items)) throw new Error('Invalid YouTube statistics response');
-      for (const item of response.items) {
-        const count = item.statistics?.viewCount;
-        if (typeof item.id === 'string' && typeof count === 'string' && /^\d+$/.test(count)) {
-          values.set(item.id, BigInt(count));
-        }
-      }
-    }
-    if (!isCurrent()) return;
-    playlistViewsLoading = false;
-    playlistViewValues = values;
-    const missing = list.tracks.some((track) => !values.has(track.videoId));
-    playlistViewsStatus = missing ? 'Some YouTube view counts are unavailable and appear last.' : '';
-    updatePlaylistSortStatus();
-    renderFavoritesList(list.id);
-  } catch (error) {
-    if (!isCurrent()) return;
-    console.error('Could not load YouTube view counts.', error);
-    playlistViewsLoading = false;
-    playlistViewValues = null;
-    if (playlistSortMode === 'views') playlistSortMode = 'original';
-    playlistViewsStatus = `Could not load YouTube view counts: ${error.message}. Select VIEWS to retry.`;
-    updatePlaylistSortStatus();
-    renderFavoritesList(list.id);
-  }
 }
 
 playlistColumns.addEventListener('click', (event) => {
@@ -2195,7 +2085,6 @@ playlistColumns.addEventListener('click', (event) => {
     ? 'ascending' : 'descending';
   playlistSortMode = mode;
   renderFavoritesList(currentListId);
-  if (mode === 'views' && !playlistViewValues && !playlistViewsLoading) updatePlaylistViews();
 });
 
 function showHistorySync(message) {
@@ -3101,7 +2990,6 @@ function refreshHistoryViews(videoId) {
   if (videoId === null || videoId === playingTrack?.videoId) refreshHeat();
   renderHistory();
   renderRecentHistory();
-  if (currentListId !== favoriteLists[0].id && playlistSelect.value === currentListId) updatePlaylistHistory();
 }
 localHistory.onChange = refreshHistoryViews;
 

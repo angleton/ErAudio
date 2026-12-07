@@ -1900,13 +1900,13 @@ body {
 .playlist-columns:not([hidden]),
 #playlist-list.has-columns .playlist-item {
   display: grid;
-  grid-template-columns: minmax(180px, 1fr) 100px 70px 90px;
+  grid-template-columns: minmax(0, 1fr) 90px;
   gap: 6px;
 }
 
 .playlist-columns:not([hidden]),
 #playlist-list.has-columns {
-  min-width: 490px;
+  min-width: 270px;
 }
 
 .playlist-columns {
