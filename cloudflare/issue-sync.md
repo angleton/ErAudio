@@ -24,6 +24,16 @@ configured. Never commit or send any of these secrets in chat.
 
 ### 1. Deploy Salesforce metadata
 
+If `sf` is not recognized, install Salesforce CLI and restart the terminal:
+
+```powershell
+npm install --global @salesforce/cli
+sf --version
+```
+
+See Salesforce's [CLI installation guide](https://developer.salesforce.com/docs/platform/sfdx-setup/guide/sfdx-setup-install-cli.html)
+for other installation options.
+
 From the `salesforce` directory, if you have not already authenticated the org,
 sign in and give it the local alias `eraudio`:
 
