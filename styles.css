@@ -201,8 +201,7 @@ body {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  height: 100dvh;
-  min-height: 0;
+  min-height: 100vh;
 }
 
 /* ==========================================================================
@@ -212,9 +211,7 @@ body {
 .player-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
-  flex: 1 1 0;
-  min-height: 0;
+  flex: 1 0 auto;
 }
 
 .player-layout:has(#recent-window:not([hidden])) {
@@ -242,7 +239,6 @@ body {
   flex-direction: column;
   flex: 1 0 auto;
   gap: 12px;
-  min-height: 0;
   min-width: 0;
   width: 100%;
 }
@@ -283,7 +279,6 @@ body {
 }
 
 .winamp-window {
-  position: relative;
   background: var(--panel-bg);
   border-top: 2px solid var(--panel-border-light);
   border-left: 2px solid var(--panel-border-light);
@@ -297,9 +292,7 @@ body {
 .video-window {
   position: relative;
   width: 100%;
-  flex: 0 1 auto;
-  min-height: min(202px, 30%);
-  max-height: 40%;
+  min-height: 202px;
   aspect-ratio: 16 / 9;
   padding: 0;
   overflow: hidden;
@@ -324,7 +317,6 @@ body {
   left: 0;
   width: 482px;
   height: 272px;
-  max-height: none;
   opacity: 0;
   clip-path: inset(50%);
   pointer-events: none;
@@ -566,7 +558,8 @@ body {
 .main-window {
   display: flex;
   flex-direction: column;
-  flex: 1 1 350px;
+  flex: 0 0 auto;
+  height: 100dvh;
   min-height: 0;
   overflow-y: auto;
   gap: 6px;
@@ -897,14 +890,14 @@ body {
   box-shadow: inset 1px 1px 3px rgba(0, 0, 0, 0.9);
 }
 
-#history-window {
+.history-window {
   height: 260px;
-  min-height: min(220px, 30%);
+  min-height: min-content;
   max-height: 80vh;
 }
 
 .history-window.panel-sized {
-  flex: 0 1 auto;
+  flex: 0 0 auto;
 }
 
 .history-window .playlist-body {
@@ -1516,8 +1509,6 @@ body {
 
 .pitchfork-window {
   width: 100%;
-  min-height: 0;
-  overflow-y: auto;
   background: #3b3c58;
   border-color: #6d6e8c #15151f #15151f #6d6e8c;
 }
@@ -1826,9 +1817,7 @@ body {
 .playlist-window {
   display: flex;
   flex-direction: column;
-  flex: 0 1 auto;
-  min-height: 0;
-  overflow-y: auto;
+  flex: 1 0 auto;
   gap: 6px;
 }
 

@@ -4066,6 +4066,7 @@ document.addEventListener('click', (event) => {
     if (minimizing) toggle.focus();
     if (pane === historyWindow && isActive) {
       renderHistory();
+      historyWindow.scrollIntoView({ block: 'start' });
       syncHistory();
     }
     if (pane === recentWindow && isActive) {
