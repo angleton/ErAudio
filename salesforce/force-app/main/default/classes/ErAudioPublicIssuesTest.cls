@@ -2,16 +2,16 @@
 private class ErAudioPublicIssuesTest {
     @IsTest
     static void readsPagesAndRejectsInvalidCursors() {
-        PermissionSet permission = [SELECT Id FROM PermissionSet WHERE Name = 'ErAudio_Issue_Tracker'];
+        PermissionSet permission = [SELECT Id FROM PermissionSet WHERE Name = 'GitHub_Issue_Tracker'];
         Id userId = UserInfo.getUserId();
         if ([SELECT COUNT() FROM PermissionSetAssignment WHERE AssigneeId = :userId AND PermissionSetId = :permission.Id] == 0) {
             System.runAs(new User(Id = userId)) {
                 insert new PermissionSetAssignment(AssigneeId = userId, PermissionSetId = permission.Id);
             }
         }
-        List<ErAudio_Issue__c> records = new List<ErAudio_Issue__c>();
+        List<GitHub_Issue__c> records = new List<GitHub_Issue__c>();
         for (Integer i = 0; i < 101; i++) {
-            records.add(new ErAudio_Issue__c(
+            records.add(new GitHub_Issue__c(
                 Title__c = 'Public test ' + i,
                 Status__c = 'Open',
                 GitHub_Updated__c = System.now()

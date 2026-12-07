@@ -10,7 +10,7 @@ global with sharing class ErAudioPublicIssues {
         global String githubKey;
         global String githubUrl;
 
-        Issue(ErAudio_Issue__c record) {
+        Issue(GitHub_Issue__c record) {
             Id = record.Id;
             Name = record.Name;
             title = record.Title__c;
@@ -38,27 +38,27 @@ global with sharing class ErAudioPublicIssues {
                 RestContext.response.statusCode = 400;
                 return null;
             }
-            if (cursor.getSObjectType() != ErAudio_Issue__c.SObjectType) {
+            if (cursor.getSObjectType() != GitHub_Issue__c.SObjectType) {
                 RestContext.response.statusCode = 400;
                 return null;
             }
         }
 
-        List<ErAudio_Issue__c> records;
+        List<GitHub_Issue__c> records;
         if (cursor == null) {
             records = [
                 SELECT Id, Name, Title__c, Body__c, Status__c, Labels__c, GitHub_Key__c, GitHub_URL__c
-                FROM ErAudio_Issue__c WITH USER_MODE ORDER BY Id LIMIT 100
+                FROM GitHub_Issue__c WITH USER_MODE ORDER BY Id LIMIT 100
             ];
         } else {
             records = [
                 SELECT Id, Name, Title__c, Body__c, Status__c, Labels__c, GitHub_Key__c, GitHub_URL__c
-                FROM ErAudio_Issue__c WHERE Id > :cursor WITH USER_MODE ORDER BY Id LIMIT 100
+                FROM GitHub_Issue__c WHERE Id > :cursor WITH USER_MODE ORDER BY Id LIMIT 100
             ];
         }
 
         IssuePage page = new IssuePage();
-        for (ErAudio_Issue__c record : records) page.records.add(new Issue(record));
+        for (GitHub_Issue__c record : records) page.records.add(new Issue(record));
         if (records.size() == 100) page.nextCursor = records[records.size() - 1].Id;
         return page;
     }

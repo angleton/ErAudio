@@ -159,7 +159,7 @@ function renderIssue(issue) {
 }
 
 async function loadIssues() {
-  const query = 'SELECT Id, Name, Title__c, Body__c, Status__c, Labels__c, GitHub_Key__c, GitHub_URL__c, Sync_Status__c, Sync_Error__c FROM ErAudio_Issue__c ORDER BY CreatedDate DESC';
+  const query = 'SELECT Id, Name, Title__c, Body__c, Status__c, Labels__c, GitHub_Key__c, GitHub_URL__c, Sync_Status__c, Sync_Error__c FROM GitHub_Issue__c ORDER BY CreatedDate DESC';
   let path = `${api}/query?${new URLSearchParams({ q: query })}`;
   const issues = [];
   if (accessToken) {
@@ -232,7 +232,7 @@ $('sf-form').addEventListener('submit', (event) => {
     if (!title) throw new Error('Enter a title.');
     const data = { Title__c: title, Status__c: $('sf-state').value, Body__c: $('sf-body').value };
     const suffix = editingId ? `/${encodeURIComponent(editingId)}` : '';
-    await request(`${api}/sobjects/ErAudio_Issue__c${suffix}`, {
+    await request(`${api}/sobjects/GitHub_Issue__c${suffix}`, {
       method: editingId ? 'PATCH' : 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
