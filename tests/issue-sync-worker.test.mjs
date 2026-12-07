@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { handleGithubWebhook, handleSalesforceSync, processGithubDeliveries } from '../cloudflare/issue-sync.mjs';
+import historyWorker from '../cloudflare/history-worker.mjs';
 
 const secret = 'test-webhook-secret';
 const workerToken = 'test-worker-token';
@@ -110,6 +111,15 @@ test('verifies GitHub webhook signatures and queues issue events idempotently', 
     body,
   }), env);
   assert.equal(invalid.status, 401);
+});
+
+test('keeps issue sync endpoints and scheduled processing disabled until explicitly enabled', async () => {
+  for (const path of ['/github-webhook', '/salesforce-sync']) {
+    const response = await historyWorker.fetch(new Request(`https://worker.example${path}`, { method: 'POST' }), {});
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { error: 'Issue sync is not enabled.' });
+  }
+  await historyWorker.scheduled({}, {});
 });
 
 test('retries queued GitHub changes through Salesforce external-ID upsert', async (t) => {

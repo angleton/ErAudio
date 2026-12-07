@@ -103,8 +103,12 @@ npx wrangler deploy
 
 Deployment adds the once-a-minute Cron Trigger and both integration routes.
 The deployment workflow also runs when the Worker code, migration, or Wrangler
-configuration changes. Deploy Salesforce metadata and configure all secrets
-before enabling the GitHub webhook.
+configuration changes. The Worker stays disabled while `ISSUE_SYNC_ENABLED` is
+unset. After the migration and all integration credentials are in place, run
+`npx wrangler secret put ISSUE_SYNC_ENABLED` and enter `true`; the endpoints
+and Cron Trigger will then activate. Do not enable it before the D1 migration
+has completed. Deploy Salesforce metadata and configure all secrets before
+enabling the GitHub webhook.
 
 ## Verify and operate
 

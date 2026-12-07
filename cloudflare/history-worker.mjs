@@ -92,8 +92,16 @@ function normalize(row, device) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (url.pathname === '/github-webhook') return handleGithubWebhook(request, env);
-    if (url.pathname === '/salesforce-sync') return handleSalesforceSync(request, env);
+    if (url.pathname === '/github-webhook' || url.pathname === '/salesforce-sync') {
+      if (env.ISSUE_SYNC_ENABLED !== 'true') {
+        return Response.json({ error: 'Issue sync is not enabled.' }, {
+          status: 503,
+          headers: { 'Cache-Control': 'no-store' },
+        });
+      }
+      if (url.pathname === '/github-webhook') return handleGithubWebhook(request, env);
+      return handleSalesforceSync(request, env);
+    }
     const origin = request.headers.get('Origin');
     const headers = { 'Cache-Control': 'no-store', Vary: 'Origin' };
     const reply = (data, status = 200) => Response.json(data, { headers, status });
@@ -312,6 +320,7 @@ export default {
     }
   },
   async scheduled(_controller, env) {
+    if (env.ISSUE_SYNC_ENABLED !== 'true') return;
     try {
       await processGithubDeliveries(env);
     } catch (error) {
