@@ -123,7 +123,7 @@ test('the interface fills the viewport while retaining usable controls in smalle
 });
 
 for (const [browserName, browserType] of [['Chromium', chromium], ['Firefox', firefox]]) {
-test(`the main player fills the browser height with open panes in ${browserName}`, { timeout: 20000 }, async (t) => {
+test(`the main player can be resized with open panes in ${browserName}`, { timeout: 20000 }, async (t) => {
   const origin = await serve(t, async (req, res) => {
     if (req.url === '/ErAudio.json') return res.writeHead(200, { 'Content-Type': 'application/json' }).end('{}');
     const asset = assets.get(req.url);
@@ -135,22 +135,51 @@ test(`the main player fills the browser height with open panes in ${browserName}
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1000, height: 900 } });
   await page.route('**/*', (route) => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
-  await page.addInitScript(() => localStorage.setItem('eraudio:player-window-height', '450'));
   await page.goto(origin);
   const panel = page.locator('.main-window');
+  const handle = page.getByRole('button', { name: 'Resize main player vertically' });
   const height = () => panel.evaluate((element) => element.offsetHeight);
   assert.equal(await height(), 900);
-  assert.equal(await page.locator('#player-resize').count(), 0);
   for (const id of ['btn-hist', 'btn-recent', 'btn-vid', 'btn-pl', 'btn-pf']) {
     await page.locator(`#${id}`).click();
     assert.equal(await height(), 900);
   }
+  await handle.evaluate((element) => element.scrollIntoView({ block: 'center', inline: 'nearest' }));
+  const grip = await handle.boundingBox();
+  const x = grip.x + grip.width / 2;
+  const y = grip.y + grip.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y - 120, { steps: 8 });
+  await page.mouse.up();
+  assert.equal(await height(), 780);
+  await handle.evaluate((element) => element.scrollIntoView({ block: 'center', inline: 'nearest' }));
+  const secondGrip = await handle.boundingBox();
+  const secondX = secondGrip.x + secondGrip.width / 2;
+  const secondY = secondGrip.y + secondGrip.height / 2;
+  await page.mouse.move(secondX, secondY);
+  await page.mouse.down();
+  await page.evaluate(() => window.scrollBy(0, 70));
+  await page.mouse.move(secondX, secondY - 20);
+  await page.mouse.up();
+  assert.equal(await height(), 760);
+  await handle.press('ArrowDown');
+  assert.equal(await height(), 770);
+  await page.reload();
+  assert.equal(await height(), 770);
   await page.setViewportSize({ width: 1000, height: 700 });
   assert.equal(await height(), 700);
   await page.setViewportSize({ width: 1000, height: 1100 });
-  assert.equal(await height(), 1100);
-  await page.reload();
-  assert.equal(await height(), 1100);
+  assert.equal(await height(), 770);
+  for (let i = 0; i < 80; i++) await handle.press('ArrowUp');
+  const minimum = await height();
+  assert.ok(minimum < 770);
+  await handle.press('ArrowUp');
+  assert.equal(await height(), minimum);
+  for (const selector of ['#live-level-setup', '.control-panel', '#player-resize']) {
+    const [bounds, box] = await Promise.all([panel.boundingBox(), page.locator(selector).boundingBox()]);
+    assert.ok(box.y >= bounds.y && box.y + box.height <= bounds.y + bounds.height, selector);
+  }
   await page.setViewportSize({ width: 360, height: 160 });
   assert.equal(await height(), 160);
   await page.locator('#btn-pf').scrollIntoViewIfNeeded();

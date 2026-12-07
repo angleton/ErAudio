@@ -2168,10 +2168,14 @@ historySyncHelp.addEventListener('click', () => {
       : 'Show listening history sync information');
 });
 
-function setupPanelResize(panel, handle, heightKey) {
+function setupPanelResize(panel, handle, heightKey, { fitControls = false } = {}) {
   function applyHeight(height) {
     panel.classList.add('panel-sized');
     panel.style.height = `${Math.max(0, Math.round(height))}px`;
+    if (fitControls && panel.scrollHeight > panel.clientHeight) {
+      const borderHeight = panel.offsetHeight - panel.clientHeight;
+      panel.style.height = `${panel.scrollHeight + borderHeight}px`;
+    }
   }
 
   function saveHeight() {
@@ -2187,13 +2191,13 @@ function setupPanelResize(panel, handle, heightKey) {
   handle.addEventListener('pointerdown', (event) => {
     if (drag || event.button !== 0) return;
     handle.setPointerCapture(event.pointerId);
-    drag = { id: event.pointerId, y: event.pageY, height: panel.getBoundingClientRect().height, moved: false };
+    drag = { id: event.pointerId, y: event.clientY, height: panel.getBoundingClientRect().height, moved: false };
     handle.classList.add('resizing');
   });
   handle.addEventListener('pointermove', (event) => {
-    if (event.pointerId !== drag?.id || (!drag.moved && event.pageY === drag.y)) return;
+    if (event.pointerId !== drag?.id || (!drag.moved && event.clientY === drag.y)) return;
     drag.moved = true;
-    applyHeight(drag.height + event.pageY - drag.y);
+    applyHeight(drag.height + event.clientY - drag.y);
   });
   handle.addEventListener('lostpointercapture', (event) => {
     if (event.pointerId !== drag?.id) return;
@@ -2211,6 +2215,8 @@ function setupPanelResize(panel, handle, heightKey) {
 }
 
 setupPanelResize(historyWindow, historyResize, 'eraudio:history-window-height');
+setupPanelResize(document.querySelector('.main-window'), document.querySelector('#player-resize'),
+  'eraudio:player-window-height', { fitControls: true });
 
 function reportHistorySyncError(error) {
   console.warn('Listening history sync failed:', error.message);

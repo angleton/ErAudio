@@ -561,6 +561,7 @@ body {
   flex: 0 0 auto;
   height: 100dvh;
   min-height: 0;
+  max-height: 100dvh;
   overflow-y: auto;
   gap: 6px;
   padding: 6px;
@@ -935,6 +936,10 @@ body {
   opacity: 0;
   text-align: center;
   transition: opacity 120ms ease;
+}
+
+.main-window .panel-resize::before {
+  opacity: 0.5;
 }
 
 .panel-resize:hover::before,
