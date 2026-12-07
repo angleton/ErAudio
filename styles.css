@@ -558,16 +558,12 @@ body {
 .main-window {
   display: flex;
   flex-direction: column;
-  flex: 1 0 auto;
+  flex: 0 0 auto;
+  height: 100dvh;
   min-height: 0;
-  max-height: 100dvh;
   overflow-y: auto;
   gap: 6px;
   padding: 6px;
-}
-
-.main-window.panel-sized {
-  flex: 0 0 auto;
 }
 
 /* LCD DISPLAY PANEL */
@@ -939,10 +935,6 @@ body {
   opacity: 0;
   text-align: center;
   transition: opacity 120ms ease;
-}
-
-.main-window .panel-resize::before {
-  opacity: 0.5;
 }
 
 .panel-resize:hover::before,
