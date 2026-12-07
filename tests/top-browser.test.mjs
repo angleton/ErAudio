@@ -34,6 +34,62 @@ const assets = new Map([
   ['/styles.css', ['styles.css', 'text/css']],
 ]);
 
+test('beat-light switch shows its state and preserves BPM detection', { timeout: 20000 }, async (t) => {
+  const origin = await serve(t, async (req, res) => {
+    if (req.url === '/ErAudio.json') return res.writeHead(200, { 'Content-Type': 'application/json' }).end('{}');
+    const asset = assets.get(req.url);
+    if (!asset) return res.writeHead(404).end();
+    const [file, type] = asset;
+    res.writeHead(200, { 'Content-Type': type }).end(await readFile(new URL(`../${file}`, import.meta.url)));
+  });
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 320, height: 480 } });
+  await page.route('**/*', (route) => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.goto(origin);
+
+  const light = page.locator('#beat-light');
+  const state = () => light.locator('.beat-switch').evaluate((element) => ({
+    label: getComputedStyle(element, '::after').content,
+    background: getComputedStyle(element).backgroundImage,
+    thumbLeft: getComputedStyle(element, '::before').left,
+  }));
+  assert.equal(await light.getAttribute('aria-pressed'), 'true');
+  const on = await state();
+  assert.equal(on.label, '"ON"');
+  await page.evaluate(() => {
+    playerIsPlaying = true;
+    liveTempo.beatAt = () => ({ lit: true, boundary: 'beat', confidence: 'confirmed' });
+    renderBeatLight(0);
+  });
+  assert.equal(await light.locator('.beat-lamp').evaluate((lamp) => lamp.parentElement.classList.contains('lit')), true);
+  await light.focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await light.getAttribute('aria-pressed'), 'false');
+  assert.equal(await light.getAttribute('aria-label'), 'Beat light off. Turn on.');
+  assert.equal(await light.evaluate((button) => button.classList.contains('lit')), false);
+  const off = await state();
+  assert.equal(off.label, '"OFF"');
+  assert.notEqual(off.background, on.background);
+  assert.notEqual(off.thumbLeft, on.thumbLeft);
+  assert.equal(await page.evaluate(() => localStorage.getItem('eraudio:beat-light')), 'false');
+  assert.equal(await page.locator('#bpm-left-auto').isChecked(), true);
+  assert.equal(await page.locator('#bpm-right-auto').isChecked(), true);
+  const bounds = await light.boundingBox();
+  const bpmBounds = await page.locator('#live-bpm').boundingBox();
+  assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= 320);
+  assert.ok(bounds.x > bpmBounds.x && bounds.y < bpmBounds.y + bpmBounds.height);
+  assert.ok(bounds.x + bounds.width > 280, 'switch remains on the right when the controls wrap');
+
+  await page.reload();
+  assert.equal(await light.getAttribute('aria-pressed'), 'false');
+  assert.equal((await state()).label, '"OFF"');
+  await light.click();
+  assert.equal(await light.getAttribute('aria-pressed'), 'true');
+  assert.equal((await state()).label, '"ON"');
+  assert.equal(await page.evaluate(() => localStorage.getItem('eraudio:beat-light')), 'true');
+});
+
 test('the interface fills the viewport while retaining usable controls in smaller windows', { timeout: 20000 }, async (t) => {
   const origin = await serve(t, async (req, res) => {
     if (req.url === '/ErAudio.json') return res.writeHead(200, { 'Content-Type': 'application/json' }).end('{}');

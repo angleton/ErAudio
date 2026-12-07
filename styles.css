@@ -1149,12 +1149,17 @@ body {
   gap: 6px;
 }
 
+.bpm-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
 .live-bpm {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  margin-left: auto;
-  margin-right: 0;
   border: 0;
   background: transparent;
   color: #a0a0a0;
@@ -1172,7 +1177,7 @@ body {
 .beat-light {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   margin-right: 7px;
   padding: 3px;
   border: 0;
@@ -1180,6 +1185,59 @@ body {
   color: #d6b468;
   cursor: pointer;
   font: bold 10px var(--font-mono);
+}
+
+.beat-light:focus-visible {
+  outline: 2px solid #fff3af;
+  outline-offset: 2px;
+}
+
+.beat-switch {
+  position: relative;
+  width: 48px;
+  height: 20px;
+  border: 1px solid #531310;
+  border-radius: 3px;
+  background: linear-gradient(#a83229, #6d1712);
+  box-shadow: inset 0 1px 3px #280c09;
+  color: #fff;
+}
+
+.beat-switch::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 14px;
+  border: 1px solid;
+  border-color: #fff #555 #555 #fff;
+  border-radius: 2px;
+  background: linear-gradient(#eee, #999);
+}
+
+.beat-switch::after {
+  content: 'OFF';
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  line-height: 14px;
+}
+
+.beat-light[aria-pressed="true"] .beat-switch {
+  border-color: #164b20;
+  background: linear-gradient(#398e43, #1d5e28);
+  box-shadow: inset 0 1px 3px #0a2b10;
+}
+
+.beat-light[aria-pressed="true"] .beat-switch::before {
+  left: 28px;
+}
+
+.beat-light[aria-pressed="true"] .beat-switch::after {
+  content: 'ON';
+  right: auto;
+  left: 4px;
 }
 
 .beat-lamp {
