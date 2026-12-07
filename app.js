@@ -814,7 +814,7 @@ function resetAccountSession() {
   updateConnectionHints();
   combinedSignInFallback = false;
   youtubeLoginLabel.textContent = accountClientId ? 'CONNECT YOUTUBE' : 'YOUTUBE LOGIN';
-  youtubeLoginButton.dataset.tooltip = accountClientId ? 'Optional: connect your YouTube playlists' : 'Sign in to YouTube';
+  youtubeLoginButton.dataset.tooltip = accountClientId ? 'Connect your YouTube playlists' : 'Sign in to YouTube';
   youtubeLoginButton.setAttribute('aria-label', accountClientId ? 'Connect YouTube playlists' : 'Sign in to YouTube');
   resetAccountPlaylists(combinedGoogleSignIn ? 'Authorize Google and YouTube to browse playlists.'
     : accountClientId ? 'Connect YouTube to browse playlists. TOP sync does not require it.'

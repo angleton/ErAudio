@@ -1327,6 +1327,8 @@ for (const [browserName, browserType] of [['Chromium', chromium], ['Firefox', fi
     const youtubeHint = page.locator('#youtube-connection-hint');
     await page.waitForFunction(() => !document.querySelector('#google-connection-hint').hidden);
     assert.equal(await youtubeHint.isVisible(), true);
+    assert.equal(await googleHint.locator('.connection-hint-content span').textContent(), 'Sign in with Google to sync your listening history.');
+    assert.equal(await youtubeHint.locator('.connection-hint-action').textContent(), 'After Google sign-in, connect YouTube to browse your playlists.');
     await page.setViewportSize({ width: 375, height: 720 });
     assert.equal(await googleHint.isVisible(), true);
     assert.equal(await youtubeHint.isVisible(), false);
@@ -1351,6 +1353,7 @@ for (const [browserName, browserType] of [['Chromium', chromium], ['Firefox', fi
     await page.locator('#account-sign-out:enabled').click();
     assert.equal(await googleHint.isVisible(), true);
     assert.equal(await youtubeHint.isVisible(), true);
+    assert.equal(await page.locator('#youtube-login').getAttribute('data-tooltip'), 'Connect your YouTube playlists');
     await page.getByRole('button', { name: 'Dismiss Google sign-in hint' }).click();
     assert.equal(await googleHint.isHidden(), true);
     assert.equal(await youtubeHint.isVisible(), true);
