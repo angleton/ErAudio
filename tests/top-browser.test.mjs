@@ -65,19 +65,23 @@ test('the interface fills the viewport while retaining usable controls in smalle
   const normal = await dimensions();
   assert.equal(normal.app.width, normal.width);
   assert.equal(normal.scrollWidth, normal.width);
-  assert.ok(normal.scrollHeight > normal.height);
+  assert.equal(normal.scrollHeight, normal.height);
 
   await page.setViewportSize({ width: 1100, height: 1100 });
   const taller = await dimensions();
   assert.ok(taller.spectrum > normal.spectrum + 250);
   assert.equal(taller.timerFont, normal.timerFont);
-  assert.ok(taller.scrollHeight > taller.height);
+  assert.equal(taller.scrollHeight, taller.height);
 
+  const initialMainHeight = (await page.locator('.main-window').boundingBox()).height;
   await page.getByRole('button', { name: 'YT', exact: true }).click();
+  const videosMainHeight = (await page.locator('.main-window').boundingBox()).height;
+  assert.ok(videosMainHeight < initialMainHeight);
   await page.getByRole('button', { name: 'TOP', exact: true }).click();
   const historyBox = await page.locator('#history-window').boundingBox();
   const mainBox = await page.locator('.main-window').boundingBox();
   const videosBox = await page.locator('#videos-window').boundingBox();
+  assert.ok(mainBox.height < videosMainHeight);
   assert.ok(historyBox.y + historyBox.height <= mainBox.y);
   assert.ok(mainBox.y + mainBox.height <= videosBox.y);
   assert.equal(await page.evaluate(() => Boolean(
@@ -86,26 +90,26 @@ test('the interface fills the viewport while retaining usable controls in smalle
   )), true);
   await page.setViewportSize({ width: 1100, height: 1600 });
   const tallerLists = await dimensions();
-  assert.equal((await page.locator('.main-window').boundingBox()).height, 1600);
+  assert.ok((await page.locator('.main-window').boundingBox()).height > mainBox.height);
   assert.ok(tallerLists.videos > 0);
   assert.ok(tallerLists.history > 0);
-  assert.ok(tallerLists.scrollHeight > tallerLists.height);
+  assert.equal(tallerLists.scrollHeight, tallerLists.height);
   await page.getByRole('button', { name: 'TOP', exact: true }).click();
   assert.equal(await page.locator('#history-window').isHidden(), true);
+  const withoutTop = (await page.locator('.main-window').boundingBox()).height;
   await page.locator('#btn-hist').click();
   assert.equal(await page.locator('#history-window').isVisible(), true);
+  assert.ok((await page.locator('.main-window').boundingBox()).height < withoutTop);
 
   await page.getByRole('button', { name: 'PL', exact: true }).click();
   await page.getByRole('button', { name: 'DJ', exact: true }).click();
   await page.getByRole('button', { name: 'TOP', exact: true }).click();
   await page.setViewportSize({ width: 320, height: 360 });
   await page.getByRole('button', { name: 'TOP', exact: true }).click();
-  const historyTop = await page.locator('#history-window').evaluate((element) => element.getBoundingClientRect().top);
-  assert.ok(historyTop >= 0 && historyTop < 10, 'opening TOP brings its top into view');
   const small = await dimensions();
   assert.equal(small.app.width, small.width);
   assert.equal(small.scrollWidth, small.width);
-  assert.ok(small.scrollHeight > small.height);
+  assert.equal(small.scrollHeight, small.height);
   assert.equal(small.timerFont, normal.timerFont);
   const smallHistory = await page.locator('#history-window').boundingBox();
   const smallMain = await page.locator('.main-window').boundingBox();
@@ -123,7 +127,7 @@ test('the interface fills the viewport while retaining usable controls in smalle
 });
 
 for (const [browserName, browserType] of [['Chromium', chromium], ['Firefox', firefox]]) {
-test(`the main player fills the browser height with open panes in ${browserName}`, { timeout: 20000 }, async (t) => {
+test(`open panes share browser height and return it to the player in ${browserName}`, { timeout: 20000 }, async (t) => {
   const origin = await serve(t, async (req, res) => {
     if (req.url === '/ErAudio.json') return res.writeHead(200, { 'Content-Type': 'application/json' }).end('{}');
     const asset = assets.get(req.url);
@@ -139,20 +143,38 @@ test(`the main player fills the browser height with open panes in ${browserName}
   await page.goto(origin);
   const panel = page.locator('.main-window');
   const height = () => panel.evaluate((element) => element.offsetHeight);
-  assert.equal(await height(), 900);
+  const initialHeight = await height();
+  const viewportSpace = await page.locator('.player-layout').evaluate((element) => element.clientHeight);
+  assert.equal(initialHeight, viewportSpace);
   assert.equal(await page.locator('#player-resize').count(), 0);
-  for (const id of ['btn-hist', 'btn-recent', 'btn-vid', 'btn-pl', 'btn-pf']) {
-    await page.locator(`#${id}`).click();
-    assert.equal(await height(), 900);
-  }
+  await page.locator('#btn-hist').click();
+  assert.ok(await height() < initialHeight);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollHeight), 900);
   await page.setViewportSize({ width: 1000, height: 700 });
-  assert.equal(await height(), 700);
+  const smallerHeight = await height();
   await page.setViewportSize({ width: 1000, height: 1100 });
-  assert.equal(await height(), 1100);
+  assert.ok(await height() > smallerHeight);
+  await page.locator('#btn-hist').click();
+  assert.equal(await height(), await page.locator('.player-layout').evaluate((element) => element.clientHeight));
+  for (const id of ['btn-hist', 'btn-vid', 'btn-pl', 'btn-pf', 'btn-video', 'btn-recent']) {
+    await page.locator(`#${id}`).click();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollHeight), 1100, id);
+    assert.ok(await height() > 0, id);
+  }
+  await page.setViewportSize({ width: 1000, height: 600 });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollHeight), 600);
+  assert.ok(await height() > 0);
+  for (const selector of ['#history-window', '.main-window', '#pitchfork-window', '#videos-window', '#playlist-window']) {
+    const box = await page.locator(selector).boundingBox();
+    assert.ok(box.height > 0 && box.y >= 0 && box.y + box.height <= 600, selector);
+  }
+  await page.setViewportSize({ width: 360, height: 360 });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollHeight), 360);
+  assert.ok(await height() > 0);
   await page.reload();
-  assert.equal(await height(), 1100);
+  assert.equal(await height(), await page.locator('.player-layout').evaluate((element) => element.clientHeight));
   await page.setViewportSize({ width: 360, height: 160 });
-  assert.equal(await height(), 160);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollHeight), 160);
   await page.locator('#btn-pf').scrollIntoViewIfNeeded();
   assert.ok(await panel.evaluate((element) => element.scrollTop > 0));
 });
@@ -190,11 +212,11 @@ test('main-pane tooltips do not cause persistent scrollbars', { timeout: 20000 }
   assert.ok((await size()).top > 0);
   await page.setViewportSize({ width: 1000, height: 900 });
   const restored = await size();
-  assert.equal(restored.height, 900);
+  assert.equal(restored.height, await page.locator('.player-layout').evaluate((element) => element.clientHeight));
   assert.equal(restored.scroll, restored.client);
   assert.equal(restored.top, 0);
   await page.reload();
-  assert.equal((await size()).height, 900);
+  assert.equal((await size()).height, await page.locator('.player-layout').evaluate((element) => element.clientHeight));
   assert.equal((await size()).scroll, (await size()).client);
 });
 
@@ -1244,7 +1266,7 @@ test(`HIST moves between sides without changing the player height in ${browserNa
   assert.equal((await checkLayout()).height, rightBox.height);
   await left.click();
   await page.setViewportSize({ width: 1400, height: 850 });
-  assert.equal((await checkLayout('left')).height, 850);
+  assert.equal((await checkLayout('left')).height, await stack.evaluate((element) => element.clientHeight));
   await page.getByRole('button', { name: 'YT', exact: true }).click();
   await checkLayout('left');
   await page.getByRole('button', { name: 'Minimize recently played' }).click();
