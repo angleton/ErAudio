@@ -24,11 +24,23 @@ configured. Never commit or send any of these secrets in chat.
 
 ### 1. Deploy Salesforce metadata
 
-From the `salesforce` directory, deploy the source to the existing org:
+From the `salesforce` directory, if you have not already authenticated the org,
+sign in and give it the local alias `eraudio`:
 
 ```powershell
-sf project deploy start --source-dir force-app --target-org <org-alias>
-sf apex run test --tests ErAudioIssueSyncJobTest --target-org <org-alias> --result-format human --wait 10
+sf org login web --alias eraudio --instance-url https://login.salesforce.com
+```
+
+The login command opens Salesforce and saves the org locally under that alias;
+it does not create an org. For a sandbox, use
+`https://test.salesforce.com` as the login URL. If you already authenticated,
+check the saved alias with `sf org list` and substitute it below.
+
+Deploy the source and run the focused test:
+
+```powershell
+sf project deploy start --source-dir force-app --target-org eraudio
+sf apex run test --tests ErAudioIssueSyncJobTest --target-org eraudio --result-format human --wait 10
 ```
 
 The deployment adds sync status fields, a trigger, Queueable Apex, a sync
