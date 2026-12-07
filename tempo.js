@@ -157,7 +157,8 @@
       return Math.log10(1 + power * 1e8) / 6.5;
     }
 
-    reset() {
+    reset({ preserveBeat = false } = {}) {
+      const lastBeat = preserveBeat ? this.lastBeat : null;
       this.previous = null;
       this.onsets = [];
       this.structureOnsets = [];
@@ -169,6 +170,7 @@
       this.beatHint = null;
       this.audioBeat = null;
       this.structure = null;
+      this.lastBeat = lastBeat;
     }
 
     clearTempoHint() {
@@ -186,19 +188,33 @@
       this.beatHint = { bpm, phase: now, expiresAt: now + tempoHintMs, confirmedAt: -Infinity };
     }
 
-    beatAt(now) {
+    rememberBeat(bpm, phase) {
+      if (!Number.isFinite(phase) || !Number.isFinite(bpm) || bpm < 55 || bpm > 200) return;
+      this.lastBeat = { bpm, phase };
+    }
+
+    beatAt(now, { continueWhenUncertain = false } = {}) {
       if (!Number.isFinite(now)) return null;
       const hint = this.beatHint && now < this.beatHint.expiresAt ? this.beatHint : null;
       const audio = this.audioBeat && this.bpm !== null
         && Math.abs(this.audioBeat.bpm - this.bpm) <= this.bpm * beatBpmTolerance
         && now - this.audioBeat.confirmedAt < confidenceHoldMs ? this.audioBeat : null;
-      const beat = hint || audio;
+      let beat = hint || audio;
+      if (beat) {
+        this.rememberBeat(beat.bpm, beat.phase);
+      } else if (continueWhenUncertain) {
+        if (this.bpm !== null && (!this.lastBeat
+          || Math.abs(this.lastBeat.bpm - this.bpm) > this.bpm * beatBpmTolerance)) {
+          this.rememberBeat(this.bpm, now);
+        }
+        beat = this.lastBeat;
+      }
       if (!beat) return null;
       const period = 60000 / beat.bpm;
       const offset = phaseDifference(now, beat.phase, period);
       const result = {
         lit: Math.abs(offset) < beatFlashMs / 2,
-        confidence: hint && now - hint.confirmedAt >= confidenceHoldMs ? 'uncertain' : 'estimated',
+        confidence: !hint && !audio || hint && now - hint.confirmedAt >= confidenceHoldMs ? 'uncertain' : 'estimated',
       };
       const structure = this.structure;
       const structurePeriod = structure ? 60000 / structure.bpm : 0;
@@ -217,7 +233,7 @@
 
     update(now, bands) {
       const gap = this.previous ? now - this.previous.now : 0;
-      if (gap < 0 || gap > maxGapMs) this.reset();
+      if (gap < 0 || gap > maxGapMs) this.reset({ preserveBeat: gap > maxGapMs });
       if (!this.previous) {
         this.previous = { now, bands: bands.slice() };
         this.grid = bands.slice();

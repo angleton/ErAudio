@@ -151,6 +151,32 @@ test('estimates beat phase from periodic audio and clears it after silence or re
   assert.equal(detector.beatAt(12500), null);
 });
 
+test('continues a known beat as uncertain without changing the detected tempo', () => {
+  const detector = new LiveTempo();
+  assert.equal(detector.beatAt(0, { continueWhenUncertain: true }), null);
+  assert.equal(feed(detector, 0, 10000, beat(120)), 120);
+  assert.deepEqual(detector.beatAt(10120, { continueWhenUncertain: true }), { lit: true, confidence: 'estimated' });
+  assert.equal(feed(detector, 10000, 12500, () => 0), null);
+  assert.deepEqual(detector.beatAt(12620, { continueWhenUncertain: true }), { lit: true, confidence: 'uncertain' });
+  assert.deepEqual(detector.beatAt(12870, { continueWhenUncertain: true }), { lit: false, confidence: 'uncertain' });
+  assert.equal(detector.beatAt(12620), null);
+  detector.update(14000, new Float32Array(3));
+  assert.deepEqual(detector.beatAt(14120, { continueWhenUncertain: true }), { lit: true, confidence: 'uncertain' });
+  detector.reset();
+  assert.equal(detector.beatAt(14620, { continueWhenUncertain: true }), null);
+});
+
+test('uses a known tempo without a phase and continues expired tap timing', () => {
+  const detector = new LiveTempo();
+  detector.bpm = 120;
+  assert.deepEqual(detector.beatAt(1000, { continueWhenUncertain: true }), { lit: true, confidence: 'uncertain' });
+  assert.deepEqual(detector.beatAt(1250, { continueWhenUncertain: true }), { lit: false, confidence: 'uncertain' });
+  detector.reset();
+  detector.setBeatTapHint(120, 1000);
+  assert.equal(detector.beatAt(1000, { continueWhenUncertain: true }).confidence, 'uncertain');
+  assert.deepEqual(detector.beatAt(31000, { continueWhenUncertain: true }), { lit: true, confidence: 'uncertain' });
+});
+
 test('steady taps supply uncertain timing and audio gradually corrects a nearby phase', () => {
   const detector = new LiveTempo();
   detector.setBeatTapHint(120, 10020);

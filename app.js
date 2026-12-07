@@ -1688,7 +1688,7 @@ function renderMainBpm() {
 }
 
 function renderBeatLight(now) {
-  const beat = beatLightEnabled && playerIsPlaying ? liveTempo.beatAt(now) : null;
+  const beat = beatLightEnabled && playerIsPlaying ? liveTempo.beatAt(now, { continueWhenUncertain: true }) : null;
   beatLight.classList.toggle('lit', Boolean(beat?.lit));
   beatLight.dataset.boundary = beat?.boundary || 'beat';
   pitchforkBpmButtons.forEach((button) => {
@@ -1701,7 +1701,7 @@ function renderBeatLight(now) {
   if (beatLight.dataset.confidence !== confidence) beatLight.dataset.confidence = confidence;
   const state = !beatLightEnabled ? 'off'
     : !beat ? 'on; waiting for beat timing'
-      : beat.confidence === 'uncertain' ? 'on; tap-guided timing is not confirmed by audio'
+      : beat.confidence === 'uncertain' ? 'on; timing is unconfirmed and may drift'
         : 'on; estimated beat timing, with experimental bar and four-bar phrase accents';
   const description = `Beat light ${state}. ${beatLightEnabled ? 'Turn off' : 'Turn on'}.`;
   if (beatLight.getAttribute('aria-pressed') !== String(beatLightEnabled)) {
@@ -1748,8 +1748,8 @@ function clearTappedBpm() {
   renderMainBpm();
 }
 
-function resetLiveTempo() {
-  liveTempo.reset();
+function resetLiveTempo({ preserveBeat = false } = {}) {
+  liveTempo.reset({ preserveBeat });
   showLiveTempo(null);
   clearTappedBpm();
   bpmTaps.forEach((taps) => { taps.length = 0; });
@@ -3168,7 +3168,7 @@ function onPlayerStateChange(event) {
   playerIsPlaying = event.data === YT.PlayerState.PLAYING;
   speedPlaybackError = false;
   updateActualSpeed();
-  if (!playerIsPlaying) resetLiveTempo();
+  if (!playerIsPlaying) resetLiveTempo({ preserveBeat: event.data === YT.PlayerState.BUFFERING });
   else updateBeatLight();
   refreshPlaybackHighlight(event.data);
   if (event.data !== YT.PlayerState.BUFFERING) {
@@ -4932,7 +4932,12 @@ function updateTappedTempo(bpm, taps) {
   tappedBpmTimer = setTimeout(clearTappedBpm, tappedBpmDisplayTimeoutMs);
   renderMainBpm();
 
-  if (!playerIsPlaying || taps.length < tempoHintTapCount) return;
+  if (!playerIsPlaying) return;
+  liveTempo.rememberBeat(bpm, taps.at(-1));
+  if (taps.length < tempoHintTapCount) {
+    updateBeatLight();
+    return;
+  }
   const recent = taps.slice(-tempoHintTapCount);
   const intervals = recent.slice(1).map((tap, index) => tap - recent[index]);
   const average = (recent.at(-1) - recent[0]) / intervals.length;

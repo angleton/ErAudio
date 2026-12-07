@@ -435,7 +435,7 @@ test('beat light follows steady taps, shows uncertainty, and resets without chan
     await bpm.click();
   }
   assert.equal(await light.getAttribute('data-confidence'), 'uncertain');
-  assert.match(await light.getAttribute('aria-label'), /not confirmed by audio/);
+  assert.match(await light.getAttribute('aria-label'), /unconfirmed and may drift/);
   assert.equal(await light.evaluate((element) => element.classList.contains('lit')), true);
   assert.deepEqual(await djLit(), [true, true]);
   await page.clock.runFor(200);
@@ -477,6 +477,51 @@ test('beat light follows steady taps, shows uncertainty, and resets without chan
   });
   assert.equal(await light.getAttribute('data-confidence'), 'none');
   assert.equal(await page.evaluate(() => liveTempo.beatHint), null);
+});
+
+test('beat light continues after timing is lost and waits again after pause', async (t) => {
+  const { page } = await setup(t);
+  await openVideo(page, 'aaaaaaaaaaa');
+  await page.clock.install();
+  await page.evaluate(() => onPlayerStateChange({ data: YT.PlayerState.PLAYING }));
+  const light = page.locator('#beat-light');
+  assert.equal(await light.getAttribute('data-confidence'), 'none');
+
+  await page.evaluate(() => {
+    const now = performance.now();
+    liveTempo.bpm = 120;
+    liveTempo.audioBeat = { bpm: 120, phase: now, confirmedAt: now };
+    renderBeatLight(now);
+    liveTempo.bpm = null;
+  });
+  await page.clock.runFor(500);
+  assert.equal(await light.getAttribute('data-confidence'), 'uncertain');
+  assert.equal(await light.locator('.beat-uncertain').evaluate((element) => getComputedStyle(element).visibility), 'visible');
+  assert.equal(await light.evaluate((element) => element.classList.contains('lit')), true);
+  await page.clock.runFor(200);
+  assert.equal(await light.evaluate((element) => element.classList.contains('lit')), false);
+  await page.clock.runFor(300);
+  assert.equal(await light.evaluate((element) => element.classList.contains('lit')), true);
+  assert.equal(await page.locator('#live-bpm').textContent(), '-- BPM');
+
+  await page.evaluate(() => onPlayerStateChange({ data: YT.PlayerState.BUFFERING }));
+  assert.equal(await light.getAttribute('data-confidence'), 'none');
+  await page.evaluate(() => onPlayerStateChange({ data: YT.PlayerState.PLAYING }));
+  assert.equal(await light.getAttribute('data-confidence'), 'uncertain');
+
+  await page.evaluate(() => onPlayerStateChange({ data: YT.PlayerState.PAUSED }));
+  assert.equal(await light.getAttribute('data-confidence'), 'none');
+  assert.equal(await light.evaluate((element) => element.classList.contains('lit')), false);
+  await page.evaluate(() => onPlayerStateChange({ data: YT.PlayerState.PLAYING }));
+  await page.clock.runFor(1000);
+  assert.equal(await light.getAttribute('data-confidence'), 'none');
+
+  const bpm = page.locator('#live-bpm');
+  await bpm.click();
+  await page.clock.runFor(500);
+  await bpm.click();
+  assert.equal(await light.getAttribute('data-confidence'), 'uncertain');
+  assert.equal(await light.evaluate((element) => element.classList.contains('lit')), true);
 });
 
 test('beat light respects reduced motion and saves an explicit preference', async (t) => {
