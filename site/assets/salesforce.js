@@ -121,6 +121,7 @@ function renderIssue(issue) {
   heading.textContent = issue.Title__c;
   const meta = document.createElement('p');
   meta.textContent = `${issue.Status__c} · ${issue.Name}`;
+  if (issue.Sync_Status__c) meta.textContent += ` · GitHub sync: ${issue.Sync_Status__c.toLowerCase()}`;
   if (issue.GitHub_Key__c) meta.textContent += ` · ${issue.GitHub_Key__c}`;
   if (issue.Labels__c) {
     try {
@@ -139,7 +140,13 @@ function renderIssue(issue) {
   description.textContent = issue.Body__c || '';
   const actions = document.createElement('div');
   actions.className = 'sf-actions';
-  if (accessToken) actions.append(button('Edit', () => edit(issue)), button('Delete', () => removeIssue(issue)));
+  if (accessToken) actions.append(button('Edit', () => edit(issue)));
+  if (accessToken && issue.Sync_Error__c) {
+    const syncError = document.createElement('p');
+    syncError.className = 'sf-sync-error';
+    syncError.textContent = issue.Sync_Error__c;
+    actions.append(syncError);
+  }
   if (/^https:\/\/github\.com\/angleton\/ErAudio\/issues\/[1-9]\d*$/.test(issue.GitHub_URL__c || '')) {
     const link = document.createElement('a');
     link.href = issue.GitHub_URL__c;
@@ -152,7 +159,7 @@ function renderIssue(issue) {
 }
 
 async function loadIssues() {
-  const query = 'SELECT Id, Name, Title__c, Body__c, Status__c, Labels__c, GitHub_Key__c, GitHub_URL__c FROM ErAudio_Issue__c ORDER BY CreatedDate DESC';
+  const query = 'SELECT Id, Name, Title__c, Body__c, Status__c, Labels__c, GitHub_Key__c, GitHub_URL__c, Sync_Status__c, Sync_Error__c FROM ErAudio_Issue__c ORDER BY CreatedDate DESC';
   let path = `${api}/query?${new URLSearchParams({ q: query })}`;
   const issues = [];
   if (accessToken) {
@@ -201,15 +208,6 @@ async function run(action) {
   }
 }
 
-async function removeIssue(issue) {
-  if (!confirm(`Delete "${issue.Title__c}" from Salesforce? This will not delete the GitHub issue.`)) return;
-  await run(async () => {
-    await request(`${api}/sobjects/ErAudio_Issue__c/${encodeURIComponent(issue.Id)}`, { method: 'DELETE' });
-    if (editingId === issue.Id) $('sf-editor').hidden = true;
-    await loadIssues();
-  });
-}
-
 $('sf-sign-in').addEventListener('click', () => run(signIn));
 $('sf-new').addEventListener('click', () => edit());
 $('sf-cancel').addEventListener('click', () => { $('sf-editor').hidden = true; });
@@ -241,6 +239,7 @@ $('sf-form').addEventListener('submit', (event) => {
     });
     $('sf-editor').hidden = true;
     await loadIssues();
+    status('Saved in Salesforce. GitHub sync is queued; refresh shortly to check its status.');
   });
 });
 

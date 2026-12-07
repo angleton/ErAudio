@@ -55,14 +55,19 @@
     <header>
       <p><a href="./">ErAudio</a></p>
       <h1>Privacy Policy</h1>
-      <p>Effective date: November 26, 2026</p>
-      <p>This policy explains what ErAudio stores in your browser and what is sent to Google or Cloudflare when you choose optional features.</p>
+      <p>Effective date: December 6, 2026</p>
+      <p>This policy explains what ErAudio stores in your browser and what is sent to Google, GitHub, Salesforce, or Cloudflare when you choose optional features.</p>
     </header>
 
     <section>
       <h2>Using ErAudio without signing in</h2>
       <p>ErAudio stores preferences, saved videos and listening history in your browser. Local listening history is kept in browser storage on your device and is not sent to ErAudio's history service unless you choose Google sign-in and sync.</p>
       <p>Data stored locally can include YouTube video IDs, titles, chapters or timestamps, playback positions and counts, saved locations, and player settings. You can remove this data by clearing ErAudio's site data in your browser.</p>
+    </section>
+
+    <section>
+      <h2>Public issue tracker</h2>
+      <p>The optional Salesforce issue tracker mirrors public GitHub issues for the ErAudio repository. GitHub issue titles, descriptions, status, labels, links, and timestamps are sent through a Cloudflare Worker to Salesforce. Edits made by an authorized Salesforce tracker user are sent through the Worker to GitHub. The Worker uses server-side integration credentials; they are not sent to your browser. Issue content is public on GitHub and Salesforce, so do not include private information. Sync may be delayed briefly, and failed deliveries are retried.</p>
     </section>
 
     <section>
@@ -84,7 +89,7 @@
 
     <section>
       <h2>Service providers</h2>
-      <p>ErAudio uses Google services for sign-in and optional YouTube features, YouTube for video playback and public video information, and Cloudflare for optional private history sync. Data sent to those services is subject to their own terms and privacy practices.</p>
+      <p>ErAudio uses Google services for sign-in and optional YouTube features, YouTube for video playback and public video information, GitHub and Salesforce for the public issue tracker, and Cloudflare for optional private history sync and issue delivery. Data sent to those services is subject to their own terms and privacy practices.</p>
     </section>
 
     <section>

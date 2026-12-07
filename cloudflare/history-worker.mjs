@@ -1,3 +1,5 @@
+import { handleGithubWebhook, handleSalesforceSync, processGithubDeliveries } from './issue-sync.mjs';
+
 const googleKeysUrl = 'https://www.googleapis.com/oauth2/v3/certs';
 const googleTokenUrl = 'https://oauth2.googleapis.com/token';
 const youtubeScope = 'https://www.googleapis.com/auth/youtube.readonly';
@@ -89,6 +91,9 @@ function normalize(row, device) {
 
 export default {
   async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.pathname === '/github-webhook') return handleGithubWebhook(request, env);
+    if (url.pathname === '/salesforce-sync') return handleSalesforceSync(request, env);
     const origin = request.headers.get('Origin');
     const headers = { 'Cache-Control': 'no-store', Vary: 'Origin' };
     const reply = (data, status = 200) => Response.json(data, { headers, status });
@@ -104,7 +109,6 @@ export default {
     }
     if (!env.GOOGLE_CLIENT_ID || !env.HISTORY_DB) return reply({ error: 'Sync is not configured.' }, 503);
     try {
-      const url = new URL(request.url);
       if (request.method === 'GET' && url.pathname === '/pairing-time') {
         return reply({ now: Math.floor(Date.now() / 1000) });
       }
@@ -305,6 +309,13 @@ export default {
     } catch (error) {
       console.error('Listening history sync request failed:', error.name);
       return reply({ error: 'History service is temporarily unavailable.' }, 503);
+    }
+  },
+  async scheduled(_controller, env) {
+    try {
+      await processGithubDeliveries(env);
+    } catch (error) {
+      console.error('GitHub issue delivery processing failed:', error.message);
     }
   },
 };

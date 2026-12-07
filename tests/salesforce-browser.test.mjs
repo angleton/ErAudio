@@ -78,9 +78,9 @@ test('rejects unsolicited or mismatched OAuth responses before exchanging a code
   assert.equal(requests, 0);
 });
 
-test('loads paginated issues safely and creates, edits, and deletes Salesforce records', async (t) => {
+test('loads paginated issues safely and creates and edits Salesforce records without delete controls', async (t) => {
   let issues = [
-    { Id: 'a01000000000001AAA', Name: 'ISS-00001', Title__c: '<img src=x onerror=alert(1)>', Body__c: '<script>bad()</script>', Status__c: 'Open', Labels__c: '["bug","<b>unsafe</b>"]', GitHub_Key__c: 'angleton/ErAudio#1', GitHub_URL__c: 'https://github.com/angleton/ErAudio/issues/1' },
+    { Id: 'a01000000000001AAA', Name: 'ISS-00001', Title__c: '<img src=x onerror=alert(1)>', Body__c: '<script>bad()</script>', Status__c: 'Open', Labels__c: '["bug","<b>unsafe</b>"]', GitHub_Key__c: 'angleton/ErAudio#1', GitHub_URL__c: 'https://github.com/angleton/ErAudio/issues/1', Sync_Status__c: 'Synced' },
     { Id: 'a01000000000002AAA', Name: 'ISS-00002', Title__c: 'Second', Body__c: '', Status__c: 'Closed', Labels__c: 'unparseable label', GitHub_URL__c: 'https://example.com/not-github' },
   ];
   const methods = [];
@@ -103,6 +103,8 @@ test('loads paginated issues safely and creates, edits, and deletes Salesforce r
     assert.equal(req.headers().authorization, 'Bearer test-token');
     if (path === `${api}/query`) {
       assert.match(new URL(req.url()).searchParams.get('q'), /\bLabels__c\b/);
+      assert.match(new URL(req.url()).searchParams.get('q'), /\bSync_Status__c\b/);
+      assert.match(new URL(req.url()).searchParams.get('q'), /\bSync_Error__c\b/);
       return json(route, { records: issues.slice(0, 1), nextRecordsUrl: `${api}/query/next-1` });
     }
     if (path === `${api}/query/next-1`) return json(route, { records: issues.slice(1) });
@@ -131,12 +133,15 @@ test('loads paginated issues safely and creates, edits, and deletes Salesforce r
   assert.equal(await page.getByText('Labels: unparseable label', { exact: false }).count(), 1);
   assert.equal(await page.locator('#sf-issues b').count(), 0);
   assert.equal(await page.getByRole('link', { name: 'View original on GitHub' }).count(), 1);
+  assert.equal(await page.getByText(/GitHub sync: synced/).count(), 1);
+  assert.equal(await page.getByRole('button', { name: 'Delete' }).count(), 0);
 
   await page.getByRole('button', { name: 'New issue' }).click();
   await page.locator('#sf-title').fill('Test issue');
   await page.locator('#sf-body').fill('Test description');
   await page.getByRole('button', { name: 'Save issue' }).click();
-  await page.getByText('3 issues loaded.').waitFor();
+  await page.getByText(/GitHub sync is queued/).waitFor();
+  assert.equal(await page.locator('.sf-issue').count(), 3);
   const created = page.locator('.sf-issue').filter({ hasText: 'Test issue' });
   await created.getByRole('button', { name: 'Edit' }).click();
   await page.locator('#sf-title').fill('Updated issue');
@@ -144,15 +149,13 @@ test('loads paginated issues safely and creates, edits, and deletes Salesforce r
   await page.getByRole('button', { name: 'Save issue' }).click();
   await page.getByText('Updated issue', { exact: true }).waitFor();
   assert.equal(issues.find((issue) => issue.Id === 'a01000000000003AAA').Status__c, 'Closed');
-  page.once('dialog', (dialog) => dialog.accept());
-  await page.locator('.sf-issue').filter({ hasText: 'Updated issue' }).getByRole('button', { name: 'Delete' }).click();
-  await page.getByText('2 issues loaded.').waitFor();
-  assert.deepEqual(methods, ['POST', 'PATCH', 'DELETE']);
+  assert.equal(await page.getByRole('button', { name: 'Delete' }).count(), 0);
+  assert.deepEqual(methods, ['POST', 'PATCH']);
   await page.getByRole('button', { name: 'Sign out' }).click();
   await page.getByText('Signed out.', { exact: true }).waitFor();
   assert.equal(revoked, true);
   assert.equal(await page.locator('#sf-signed-in').isHidden(), true);
-  assert.equal(await page.locator('.sf-issue').count(), 2);
+  assert.equal(await page.locator('.sf-issue').count(), 3);
   assert.equal(await page.getByRole('button', { name: 'Edit' }).count(), 0);
 });
 

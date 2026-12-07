@@ -49,6 +49,11 @@
   white-space: pre-wrap;
 }
 
+.sf-sync-error {
+  color: #8b1e1e;
+  flex-basis: 100%;
+}
+
 #sf-status:empty {
   display: none;
 }

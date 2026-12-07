@@ -6,6 +6,11 @@ when you sign in with the same Google account. GitHub Pages hosts the static
 app; Cloudflare provides the authenticated API and persistent database it
 cannot provide on its own.
 
+The same Worker can relay public GitHub Issues to the Salesforce portfolio
+tracker and accept authenticated Salesforce edits back to GitHub. See the
+[GitHub/Salesforce issue sync guide](issue-sync.md) for its separate
+credentials, D1 migration, webhook, retry behavior, and Salesforce setup.
+
 The Worker verifies Google ID tokens and keeps accounts separate. It stores
 video IDs, titles, timeline labels, played ranges, timestamps, playback
 session identifiers, and counts in D1. History is not publicly browsable.

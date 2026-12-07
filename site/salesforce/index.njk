@@ -8,8 +8,9 @@ salesforceTracker: true
 <link rel="stylesheet" href="/assets/salesforce.css">
 <section class="sf-tracker">
   <h1>Salesforce Issue Tracker</h1>
-  <p>This is an independent Salesforce copy. Changes here do not change GitHub issues.</p>
-  <p>Issues are public. Sign in with the dedicated tracker account to create, edit, or delete them.</p>
+  <p>GitHub is the source of truth. Issues sync both ways; edits here are sent to GitHub, and GitHub changes appear here automatically.</p>
+  <p>Issues are public. Sign in with the dedicated tracker account to create or edit them.</p>
+  <p>Concurrent edits are detected instead of silently overwriting a newer GitHub change. Close or reopen issues; deletion is not available here.</p>
   <p id="sf-status" role="status" aria-live="polite"></p>
   <div id="sf-signed-out">
     <button id="sf-sign-in" type="button">Sign in to Salesforce</button>
@@ -27,7 +28,7 @@ salesforceTracker: true
         <label for="sf-state">Status</label>
         <select id="sf-state" name="status"><option>Open</option><option>Closed</option></select>
         <label for="sf-body">Description</label>
-        <textarea id="sf-body" name="body" maxlength="131072" rows="10"></textarea>
+        <textarea id="sf-body" name="body" maxlength="65536" rows="10"></textarea>
         <div class="sf-actions">
           <button type="submit">Save issue</button>
           <button id="sf-cancel" type="button">Cancel</button>
