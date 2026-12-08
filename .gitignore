@@ -6,3 +6,5 @@ node_modules/
 *.mp3
 *.wav
 dist/
+# Third-party Winamp skins for local testing; never commit or publish them.
+skins/
