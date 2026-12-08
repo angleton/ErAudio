@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const LiveTempo = require('../tempo.js');
+const LiveTempo = require('../bpm/tempo.js');
 
 function feed(detector, start, end, getLevel) {
   let actual = null;

@@ -10,7 +10,7 @@ const assets = new Map([
   ['/app.js', ['app.js', 'text/javascript']],
   ['/history.js', ['history.js', 'text/javascript']],
   ['/history-sync.js', ['history-sync.js', 'text/javascript']],
-  ['/tempo.js', ['tempo.js', 'text/javascript']],
+  ['/bpm/tempo.js', ['bpm/tempo.js', 'text/javascript']],
   ['/visualizer/spectrum.js', ['visualizer/spectrum.js', 'text/javascript']],
   ['/visualizer/drawn-spectrum.js', ['visualizer/drawn-spectrum.js', 'text/javascript']],
   ['/styles.css', ['styles.css', 'text/css']],

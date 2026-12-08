@@ -1855,12 +1855,11 @@ async function requestLiveLevels() {
     source.connect(analyzer);
     // Keep beat transients sharp without changing the spectrum's larger FFT.
     const tempoAnalyzer = context.createAnalyser();
-    tempoAnalyzer.fftSize = 4096;
+    tempoAnalyzer.fftSize = ErAudioLiveTempo.analyzerFftSize;
     tempoAnalyzer.smoothingTimeConstant = 0;
     source.connect(tempoAnalyzer);
     const tempoBins = new Float32Array(tempoAnalyzer.frequencyBinCount);
-    const tempoEdges = [35, 180, 600, 3500].map((hz) => Math.min(tempoBins.length,
-      Math.ceil(hz * tempoAnalyzer.fftSize / context.sampleRate)));
+    const tempoEdges = ErAudioLiveTempo.bandBins(context.sampleRate, tempoBins.length);
     const levels = new Float32Array(tempoEdges.length - 1);
     const bins = new Float32Array(analyzer.frequencyBinCount).fill(-Infinity);
     drawing = spectrum.getContext('2d');
@@ -4936,11 +4935,7 @@ document.querySelectorAll('[data-pf]').forEach((button) => {
   });
 });
 
-// Each BPM button is a tap counter: taps within the gap window are averaged into a BPM.
-const bpmMaxGapMs = 2500;
-const bpmMaxTaps = 8;
-const tempoHintTapCount = 4;
-
+// Each BPM button is a tap counter; the tap math is in bpm/tempo.js.
 function updateTappedTempo(bpm, taps) {
   tappedBpm = bpm;
   clearTimeout(tappedBpmTimer);
@@ -4949,33 +4944,24 @@ function updateTappedTempo(bpm, taps) {
 
   if (!playerIsPlaying) return;
   liveTempo.rememberBeat(bpm, taps.at(-1));
-  if (taps.length < tempoHintTapCount) {
-    updateBeatLight();
-    return;
+  const steadyBpm = ErAudioLiveTempo.steadyTapBpm(taps);
+  if (steadyBpm !== null) {
+    liveTempo.setTempoHint(steadyBpm);
+    liveTempo.setBeatTapHint(steadyBpm, taps.at(-1));
   }
-  const recent = taps.slice(-tempoHintTapCount);
-  const intervals = recent.slice(1).map((tap, index) => tap - recent[index]);
-  const average = (recent.at(-1) - recent[0]) / intervals.length;
-  if (average > 0 && intervals.every((interval) => Math.abs(interval - average) <= average * 0.12)) {
-    liveTempo.setTempoHint(60000 / average);
-    liveTempo.setBeatTapHint(60000 / average, recent.at(-1));
-    updateBeatLight();
-  }
+  updateBeatLight();
 }
 
 function tapBpm(button) {
   const taps = bpmTaps.get(button.id);
-  const now = performance.now();
-  if (taps.length && now - taps[taps.length - 1] > bpmMaxGapMs) taps.length = 0;
-  taps.push(now);
-  if (taps.length > bpmMaxTaps) taps.shift();
+  ErAudioLiveTempo.addTap(taps, performance.now());
   if (button !== liveBpm) useManualBpm(button, bpmValues.get(button.id));
   if (taps.length < 2) {
     announceEvent({ type: 'button', name: button.id });
     return;
   }
-  const bpm = 60000 / ((taps[taps.length - 1] - taps[0]) / (taps.length - 1));
-  const displayedBpm = Math.round(bpm);
+  const bpm = ErAudioLiveTempo.tapBpm(taps);
+  const displayedBpm = Math.round(bpm ?? NaN);
   if (!Number.isFinite(displayedBpm) || displayedBpm <= 0) {
     bpmMessage.textContent = 'Could not measure BPM. Tap the button again.';
     announceEvent({ type: 'error', name: bpmMessage.textContent });

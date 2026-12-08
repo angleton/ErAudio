@@ -17,6 +17,12 @@
   const beatBpmTolerance = 0.08;
   const structureSamples = 2500;
   const structureContrast = 1.15;
+  const analyzerFftSize = 4096;
+  const bandEdgesHz = [35, 180, 600, 3500];
+  const tapMaxGapMs = 2500;
+  const tapMaxCount = 8;
+  const steadyTapCount = 4;
+  const steadyTapTolerance = 0.12;
 
   function phaseDifference(time, reference, period) {
     return ((time - reference + period / 2) % period + period) % period - period / 2;
@@ -148,6 +154,38 @@
   class LiveTempo {
     constructor() {
       this.reset();
+    }
+
+    static get analyzerFftSize() {
+      return analyzerFftSize;
+    }
+
+    // Bin boundaries for the bass, low-mid, and upper-mid bands that update() expects.
+    static bandBins(sampleRate, binCount) {
+      return bandEdgesHz.map((hz) => Math.min(binCount, Math.ceil(hz * analyzerFftSize / sampleRate)));
+    }
+
+    static addTap(taps, now) {
+      if (taps.length && now - taps[taps.length - 1] > tapMaxGapMs) taps.length = 0;
+      taps.push(now);
+      if (taps.length > tapMaxCount) taps.shift();
+    }
+
+    static tapBpm(taps) {
+      if (taps.length < 2) return null;
+      const bpm = 60000 / ((taps[taps.length - 1] - taps[0]) / (taps.length - 1));
+      return Number.isFinite(bpm) && bpm > 0 ? bpm : null;
+    }
+
+    // Returns the tempo of the latest taps only when they are evenly spaced.
+    static steadyTapBpm(taps) {
+      if (taps.length < steadyTapCount) return null;
+      const recent = taps.slice(-steadyTapCount);
+      const intervals = recent.slice(1).map((tap, index) => tap - recent[index]);
+      const average = (recent.at(-1) - recent[0]) / intervals.length;
+      if (!(average > 0)) return null;
+      return intervals.every((interval) => Math.abs(interval - average) <= average * steadyTapTolerance)
+        ? 60000 / average : null;
     }
 
     static bandLevel(bins, start, end) {

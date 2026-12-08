@@ -12,7 +12,6 @@ const appFiles = [
   'history.js',
   'index.html',
   'styles.css',
-  'tempo.js',
 ];
 
 await mkdir(appOutput, { recursive: true });
@@ -20,6 +19,7 @@ for (const file of appFiles) {
   await cp(join(root, file), join(appOutput, file));
 }
 await cp(join(root, 'visualizer'), join(appOutput, 'visualizer'), { recursive: true });
+await cp(join(root, 'bpm'), join(appOutput, 'bpm'), { recursive: true });
 await cp(join(root, 'privacy.html'), join(output, 'privacy.html'));
 await cp(join(root, 'privacy.html'), join(appOutput, 'privacy.html'));
 await writeFile(join(output, '.nojekyll'), '');

@@ -20,7 +20,7 @@ For an unrelated mixer navigation concept, open [carousel-preview.html](./carous
 | [preview.js](./preview.js) | Simulated frequency levels and preview controls. It does not affect the player's audio or BPM detection. |
 | [carousel-preview.html](./carousel-preview.html), [carousel-preview.js](./carousel-preview.js) | Offline mockup of carousel navigation between up to twelve future mixer players. |
 | [../styles.css](../styles.css) | Shared `.vis-container` background and `#live-spectrum` canvas size and glow. Changes to these rules affect both displays. |
-| [../app.js](../app.js) | Manages tab audio capture, the audio analyzers, player pause state, and the renderer's animation loop. BPM detection is separate in [../tempo.js](../tempo.js). |
+| [../app.js](../app.js) | Manages tab audio capture, the audio analyzers, player pause state, and the renderer's animation loop. BPM detection is separate in [../bpm/](../bpm/README.md). |
 
 ## Change the display
 
