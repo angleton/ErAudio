@@ -1005,7 +1005,8 @@ function resetTransportDisplay() {
   speedPlaybackError = false;
   updateActualSpeed();
   setPlaybackHighlight(null);
-  resetLiveTempo();
+  resetLiveTempo({ forgetBeat: true });
+  liveTempoRate = null;
   updateTimeDisplay(0, 0);
   controls.scrubber.value = 0;
   updatePlayButton(false);
@@ -1506,6 +1507,7 @@ const beatLightStorageKey = 'eraudio:beat-light';
 const storedBeatLight = readStoredValue(beatLightStorageKey);
 let beatLightEnabled = storedBeatLight !== 'false';
 let beatLightFrame = null;
+let liveTempoRate = null;
 let detectedBpm = null;
 let tappedBpm = null;
 let tappedBpmTimer;
@@ -1722,8 +1724,9 @@ function updateBeatLight() {
   }
   if (beatLightFrame !== null) return;
   const animate = (now) => {
-    renderBeatLight(now);
+    // Schedule first so one failed render cannot silently freeze the light.
     beatLightFrame = requestAnimationFrame(animate);
+    renderBeatLight(now);
   };
   beatLightFrame = requestAnimationFrame(animate);
 }
@@ -1748,8 +1751,9 @@ function clearTappedBpm() {
   renderMainBpm();
 }
 
-function resetLiveTempo({ preserveBeat = false } = {}) {
-  liveTempo.reset({ preserveBeat });
+// Pauses, seeks, and speed changes keep the last beat so the light resumes immediately; new tracks forget it.
+function resetLiveTempo({ forgetBeat = false } = {}) {
+  liveTempo.reset({ preserveBeat: !forgetBeat });
   showLiveTempo(null);
   clearTappedBpm();
   bpmTaps.forEach((taps) => { taps.length = 0; });
@@ -1761,7 +1765,7 @@ function seekPlayback(position) {
   ytPlayer.seekTo(position, true);
 }
 
-document.addEventListener('visibilitychange', resetLiveTempo);
+document.addEventListener('visibilitychange', () => resetLiveTempo());
 
 liveLevelButton.disabled = !tabCaptureAvailable;
 liveLevelButton.addEventListener('click', requestLiveLevels);
@@ -3168,8 +3172,14 @@ function onPlayerStateChange(event) {
   playerIsPlaying = event.data === YT.PlayerState.PLAYING;
   speedPlaybackError = false;
   updateActualSpeed();
-  if (!playerIsPlaying) resetLiveTempo({ preserveBeat: event.data === YT.PlayerState.BUFFERING });
-  else updateBeatLight();
+  if (!playerIsPlaying) resetLiveTempo();
+  else {
+    if (liveTempoRate === null) {
+      const rate = Number(ytPlayer?.getPlaybackRate?.());
+      if (Number.isFinite(rate) && rate > 0) liveTempoRate = rate;
+    }
+    updateBeatLight();
+  }
   refreshPlaybackHighlight(event.data);
   if (event.data !== YT.PlayerState.BUFFERING) {
     liveLevelsPaused = event.data === YT.PlayerState.PAUSED;
@@ -3210,7 +3220,7 @@ function onPlayerError() {
   speedPlaybackError = true;
   updateActualSpeed();
   setPlaybackHighlight(null);
-  resetLiveTempo();
+  resetLiveTempo({ forgetBeat: true });
   liveLevelsPaused = false;
   updatePlayButton(false);
   if (nudgePreview) {
@@ -3237,7 +3247,12 @@ function initYouTubePlayer() {
           }
         },
         onStateChange: onPlayerStateChange,
-        onPlaybackRateChange: () => {
+        onPlaybackRateChange: (event) => {
+          const rate = Number(event?.data);
+          if (liveTempoRate !== null && Number.isFinite(rate) && rate > 0) {
+            liveTempo.scaleBeat(rate / liveTempoRate, performance.now());
+          }
+          if (Number.isFinite(rate) && rate > 0) liveTempoRate = rate;
           resetLiveTempo();
           updateActualSpeed();
         },

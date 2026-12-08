@@ -468,18 +468,18 @@ test('beat light follows steady taps, shows uncertainty, and resets without chan
   await light.click();
   assert.equal(await light.getAttribute('aria-pressed'), 'true');
   await page.evaluate(() => seekPlayback(20));
-  assert.equal(await light.getAttribute('data-confidence'), 'none');
-  assert.deepEqual(await djLit(), [false, false]);
+  assert.equal(await light.getAttribute('data-confidence'), 'uncertain');
   assert.equal(await page.evaluate(() => liveTempo.beatHint), null);
   await page.evaluate(() => {
     liveTempo.setBeatTapHint(120, performance.now());
     onPlayerStateChange({ data: YT.PlayerState.PAUSED });
   });
   assert.equal(await light.getAttribute('data-confidence'), 'none');
+  assert.deepEqual(await djLit(), [false, false]);
   assert.equal(await page.evaluate(() => liveTempo.beatHint), null);
 });
 
-test('beat light continues after timing is lost and waits again after pause', async (t) => {
+test('beat light keeps its tempo through pauses and speed changes until the track changes', async (t) => {
   const { page } = await setup(t);
   await openVideo(page, 'aaaaaaaaaaa');
   await page.clock.install();
@@ -513,6 +513,20 @@ test('beat light continues after timing is lost and waits again after pause', as
   assert.equal(await light.getAttribute('data-confidence'), 'none');
   assert.equal(await light.evaluate((element) => element.classList.contains('lit')), false);
   await page.evaluate(() => onPlayerStateChange({ data: YT.PlayerState.PLAYING }));
+  assert.equal(await light.getAttribute('data-confidence'), 'uncertain');
+
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  assert.equal(await light.getAttribute('data-confidence'), 'uncertain');
+
+  await page.evaluate(() => ytPlayer.setPlaybackRate(1.5));
+  await page.clock.runFor(20);
+  assert.equal(await page.evaluate(() => liveTempo.lastBeat.bpm), 180);
+  assert.equal(await light.getAttribute('data-confidence'), 'uncertain');
+
+  await page.evaluate(() => {
+    resetTransportDisplay();
+    onPlayerStateChange({ data: YT.PlayerState.PLAYING });
+  });
   await page.clock.runFor(1000);
   assert.equal(await light.getAttribute('data-confidence'), 'none');
 

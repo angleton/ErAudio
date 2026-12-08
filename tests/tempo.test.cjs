@@ -177,6 +177,15 @@ test('uses a known tempo without a phase and continues expired tap timing', () =
   assert.deepEqual(detector.beatAt(31000, { continueWhenUncertain: true }), { lit: true, confidence: 'uncertain' });
 });
 
+test('rescales a remembered beat from the current beat when playback speed changes', () => {
+  const detector = new LiveTempo();
+  detector.rememberBeat(120, 0);
+  detector.scaleBeat(1.5, 1020);
+  assert.deepEqual(detector.lastBeat, { bpm: 180, phase: 1000 });
+  detector.reset({ preserveBeat: true });
+  assert.deepEqual(detector.beatAt(1000 + 60000 / 180, { continueWhenUncertain: true }), { lit: true, confidence: 'uncertain' });
+});
+
 test('steady taps supply uncertain timing and audio gradually corrects a nearby phase', () => {
   const detector = new LiveTempo();
   detector.setBeatTapHint(120, 10020);

@@ -193,6 +193,16 @@
       this.lastBeat = { bpm, phase };
     }
 
+    scaleBeat(factor, now) {
+      const beat = this.lastBeat;
+      if (!beat || !Number.isFinite(factor) || factor <= 0 || !Number.isFinite(now)) return;
+      const period = 60000 / beat.bpm;
+      // Anchor at the nearest beat so the new tempo continues from the current position.
+      const anchor = beat.phase + Math.round((now - beat.phase) / period) * period;
+      this.lastBeat = null;
+      this.rememberBeat(beat.bpm * factor, anchor);
+    }
+
     beatAt(now, { continueWhenUncertain = false } = {}) {
       if (!Number.isFinite(now)) return null;
       const hint = this.beatHint && now < this.beatHint.expiresAt ? this.beatHint : null;
@@ -233,7 +243,7 @@
 
     update(now, bands) {
       const gap = this.previous ? now - this.previous.now : 0;
-      if (gap < 0 || gap > maxGapMs) this.reset({ preserveBeat: gap > maxGapMs });
+      if (gap < 0 || gap > maxGapMs) this.reset({ preserveBeat: true });
       if (!this.previous) {
         this.previous = { now, bands: bands.slice() };
         this.grid = bands.slice();
