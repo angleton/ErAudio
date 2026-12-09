@@ -69,10 +69,10 @@ test('vote buttons show live counts, toggle, and survive a reload', { timeout: 2
   const skins = buttons.first();
   assert.equal(await skins.textContent(), '\u25B2 0');
 
-  // The boost panel explains weighting; GitHub stays hidden without a configured client ID.
+  // The boost panel explains weighting; YouTube and GitHub sign-in buttons are offered.
   const panel = page.locator('.vote-boost');
   assert.match(await panel.locator('p').textContent(), /count \u00D71\./);
-  assert.equal(await panel.locator('button:visible').count(), 1);
+  assert.equal(await panel.locator('button:visible').count(), 2);
 
   await skins.click();
   await page.locator('.issue-vote.voted').waitFor();

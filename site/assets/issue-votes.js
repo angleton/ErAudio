@@ -4,7 +4,7 @@
   const endpoint = 'https://eraudio-history.angleton.workers.dev';
   const googleClientId = '496741257133-nabe9n84t4vfh2fdp8foiqg399n0ueth.apps.googleusercontent.com';
   // Set to the ErAudio vote GitHub OAuth app client ID to enable GitHub sign-in.
-  const githubClientId = '';
+  const githubClientId = 'Ov23lief28muv6BFLbKK';
   const youtubeScope = 'https://www.googleapis.com/auth/youtube.readonly';
   const issueLink = /^https:\/\/github\.com\/angleton\/ErAudio\/issues\/(\d+)\/?$/;
   const voterKey = 'eraudio-issue-voter';
