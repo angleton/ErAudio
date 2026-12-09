@@ -36,22 +36,68 @@ numbers accept votes; update `VOTE_ISSUES` and redeploy the Worker to change
 which issues are votable.
 
 Google sign-in and YouTube verification reuse the existing `GOOGLE_CLIENT_ID`.
-GitHub sign-in requires a GitHub OAuth app whose callback URL is the blog
-post page. Store its credentials as Worker secrets with
-`npx wrangler secret put GITHUB_OAUTH_CLIENT_ID` and
-`npx wrangler secret put GITHUB_OAUTH_CLIENT_SECRET`, and set the same client
-ID in the `githubClientId` constant in
-[site/assets/issue-votes.js](../site/assets/issue-votes.js). The GitHub
-button stays hidden until that constant is set. `POST /github-session`
-exchanges the OAuth code server-side and returns a 30-day voting session
-token; the Worker stores only a hash of it.
+GitHub sign-in uses the **ErAudio vote** GitHub OAuth app (client ID
+`Ov23lief28muv6BFLbKK`, managed in the repository owner's GitHub developer
+settings). Its redirect URI is `https://ericangleton.com/blog/*` with
+wildcard matching enabled so every blog post page is covered; device flow is
+off and expiring user access tokens are on. The Worker uses the GitHub
+access token once, to read the account ID and username, and discards it.
+`POST /github-session` exchanges the OAuth code server-side and returns a
+30-day voting session token; the Worker stores only a hash of it.
 
-Apply [issue-votes-schema.sql](issue-votes-schema.sql) **once** to the
-existing database before deploying a Worker with voting enabled:
+The OAuth app credentials are configured as Worker secrets
+(`GITHUB_OAUTH_CLIENT_ID` and `GITHUB_OAUTH_CLIENT_SECRET`), and the client
+ID is also set in the `githubClientId` constant in
+[site/assets/issue-votes.js](../site/assets/issue-votes.js); the GitHub
+button stays hidden wherever that constant is empty. For a separate
+deployment, create your own OAuth app with the same settings, set both
+secrets with `npx wrangler secret put`, and update the constant.
+
+The issue-votes migration is complete for the existing deployment; do not
+rerun it. For a separate deployment, apply
+[issue-votes-schema.sql](issue-votes-schema.sql) **once** before deploying a
+Worker with voting enabled:
 
 ```powershell
 npx wrangler d1 execute eraudio-history --remote --file issue-votes-schema.sql
 ```
+
+### Manage voting
+
+Run these from the `cloudflare` directory. Writes to the production
+database are immediate and unversioned, so double-check `--remote` commands.
+
+- **Make a new post's issues votable:** add the issue numbers to
+  `VOTE_ISSUES` in [wrangler.toml](wrangler.toml) and push (the Worker
+  redeploys automatically). Link the issues in the post as
+  `https://github.com/angleton/ErAudio/issues/<number>` and include the
+  vote script tag used in existing posts. Removing a number hides its
+  button and excludes it from totals without deleting recorded votes.
+- **View current totals:**
+
+  ```powershell
+  npx wrangler d1 execute eraudio-history --remote --command "SELECT issue_number, count(*) AS votes, sum(weight) AS total FROM issue_votes GROUP BY issue_number ORDER BY total DESC"
+  ```
+
+- **Reverse-look up who voted on an issue:**
+
+  ```powershell
+  npx wrangler d1 execute eraudio-history --remote --command "SELECT voter, google_email, google_name, github_login, youtube_title, weight, voted_at FROM issue_votes WHERE issue_number = 5"
+  ```
+
+- **Audit history, including removed votes:** query `issue_vote_log` the
+  same way; it is append-only and has `action` (`vote`/`unvote`) and
+  `logged_at` columns, with per-account indexes for participation
+  aggregation (see the leaderboard sketch in
+  [issue #31](https://github.com/angleton/ErAudio/issues/31)).
+- **Remove abusive votes:** delete the rows from `issue_votes` (totals
+  update immediately); leave `issue_vote_log` intact as the audit record.
+- **Revoke GitHub voting sessions:** delete rows from `vote_sessions`
+  (all of them, or by `github_login`). Affected voters sign in again.
+- **Rotate the GitHub client secret:** generate a new secret on the OAuth
+  app page, run `npx wrangler secret put GITHUB_OAUTH_CLIENT_SECRET`, then
+  revoke the old secret on GitHub. Existing voting sessions keep working;
+  only new sign-ins use the secret.
 
 The blog includes [site/assets/issue-votes.js](../site/assets/issue-votes.js),
 which adds a vote button after each ErAudio issue link in a post when the

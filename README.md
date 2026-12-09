@@ -71,6 +71,11 @@ description: A short summary for the blog index.
 ---
 ```
 
+Posts can offer weighted roadmap voting on linked ErAudio GitHub issues. See
+[Blog issue voting](./cloudflare/README.md#blog-issue-voting) for how it
+works and how to manage votable issues, view and audit votes, and maintain
+the GitHub sign-in credentials.
+
 The blog uses a classic Graphene-inspired layout. The [Lorem Ipsum post](./site/posts/lorem-ipsum.md) is placeholder content and can be removed when no longer needed.
 
 GitHub Pages is static hosting, so it does not provide built-in comments or sign-in. No comments are enabled yet; a service such as Giscus could add comments later, with GitHub Discussions and a GitHub account required for readers.
