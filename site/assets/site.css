@@ -195,6 +195,58 @@ a:focus-visible {
   color: #b6d8ee;
 }
 
+.issue-vote {
+  margin-left: 2px;
+  padding: 1px 8px;
+  border: 1px solid #17689a;
+  border-radius: 10px;
+  background: #fff;
+  color: #17689a;
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.issue-vote:hover,
+.issue-vote:focus-visible {
+  background: #eaf3f9;
+}
+
+.issue-vote.voted {
+  background: #17689a;
+  color: #fff;
+}
+
+.issue-vote:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.vote-boost {
+  margin-top: 14px;
+  padding: 12px 16px;
+  border: 1px solid #d3dee6;
+  border-radius: 6px;
+  background: #f4f8fb;
+  font-size: 0.85rem;
+}
+
+.vote-boost p {
+  margin: 0 0 10px;
+}
+
+.vote-boost-accounts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.vote-boost-status {
+  color: #17689a;
+  font-weight: 600;
+}
+
 @media (max-width: 700px) {
   body {
     padding: 0;

@@ -11,6 +11,54 @@ tracker and accept authenticated Salesforce edits back to GitHub. See the
 [GitHub/Salesforce issue sync guide](issue-sync.md) for its separate
 credentials, D1 migration, webhook, retry behavior, and Salesforce setup.
 
+## Blog issue voting
+
+The Worker also serves roadmap voting for blog posts. `GET /issue-votes`
+returns weighted vote totals for the issue numbers listed in the
+`VOTE_ISSUES` variable in [wrangler.toml](wrangler.toml), and `POST
+/issue-votes` toggles one vote per browser-generated voter ID. Anonymous
+votes count once. A vote submitted with a verified Google sign-in, GitHub
+sign-in, or YouTube authorization adds three to its weight per account, so a
+vote with all three counts ten. Verified identities are stored with each
+vote and logged in an append-only `issue_vote_log` table — for Google, the
+pseudonymous account hash plus the verified email and profile name; for
+GitHub, the account ID and username; for YouTube, the channel ID and title.
+This supports reverse-looking up a vote's account holder and aggregating
+per-account participation (for example a leaderboard of top voters); the
+log has per-account indexes for those queries. Identities also count each
+account once per issue across browsers.
+Voting again
+with stronger credentials upgrades an existing vote in place; voting again
+with the same credentials removes it. Anonymous voting remains open by
+design: a reader who clears browser storage can vote again, so treat
+anonymous counts as a signal rather than a tally. Only allowlisted issue
+numbers accept votes; update `VOTE_ISSUES` and redeploy the Worker to change
+which issues are votable.
+
+Google sign-in and YouTube verification reuse the existing `GOOGLE_CLIENT_ID`.
+GitHub sign-in requires a GitHub OAuth app whose callback URL is the blog
+post page. Store its credentials as Worker secrets with
+`npx wrangler secret put GITHUB_OAUTH_CLIENT_ID` and
+`npx wrangler secret put GITHUB_OAUTH_CLIENT_SECRET`, and set the same client
+ID in the `githubClientId` constant in
+[site/assets/issue-votes.js](../site/assets/issue-votes.js). The GitHub
+button stays hidden until that constant is set. `POST /github-session`
+exchanges the OAuth code server-side and returns a 30-day voting session
+token; the Worker stores only a hash of it.
+
+Apply [issue-votes-schema.sql](issue-votes-schema.sql) **once** to the
+existing database before deploying a Worker with voting enabled:
+
+```powershell
+npx wrangler d1 execute eraudio-history --remote --file issue-votes-schema.sql
+```
+
+The blog includes [site/assets/issue-votes.js](../site/assets/issue-votes.js),
+which adds a vote button after each ErAudio issue link in a post when the
+issue is in the allowlist, plus a sign-in panel for boosting vote weight.
+Without the Worker or JavaScript, posts remain plain issue links. Vote
+logging is described in the [privacy policy](../privacy.html).
+
 The Worker verifies Google ID tokens and keeps accounts separate. It stores
 video IDs, titles, timeline labels, played ranges, timestamps, playback
 session identifiers, and counts in D1. History is not publicly browsable.

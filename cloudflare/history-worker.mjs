@@ -18,6 +18,51 @@ async function pairingHash(token) {
   return btoa(String.fromCharCode(...digest.slice(0, 16))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
+// Returns the parsed body, null when missing or invalid, or undefined when larger than limit.
+async function readJson(request, limit) {
+  const reader = request.body?.getReader();
+  if (!reader) return null;
+  const chunks = [];
+  let size = 0;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > limit) {
+      await reader.cancel();
+      return undefined;
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  try {
+    const body = JSON.parse(new TextDecoder().decode(bytes));
+    return body && typeof body === 'object' ? body : null;
+  } catch {
+    return null;
+  }
+}
+
+async function verifyYoutubeChannel(accessToken, audience) {
+  const info = await fetch(`https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(accessToken)}`, {
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!info.ok) return null;
+  const data = await info.json();
+  if (data?.aud !== audience || !String(data?.scope ?? '').split(' ').includes(youtubeScope)) return null;
+  const channels = await fetch('https://www.googleapis.com/youtube/v3/channels?part=id,snippet&mine=true', {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!channels.ok) return null;
+  const channel = (await channels.json())?.items?.[0];
+  if (typeof channel?.id !== 'string' || !channel.id) return null;
+  const title = typeof channel.snippet?.title === 'string' ? channel.snippet.title.slice(0, 200) : '';
+  return { id: channel.id, title };
+}
+
 async function authenticate(header, audience, db) {
   const token = /^Bearer ([\w.-]+)$/.exec(header || '')?.[1];
   if (!token || token.length > 8192) return null;
@@ -56,7 +101,8 @@ async function authenticate(header, audience, db) {
   if (!await crypto.subtle.verify(algorithm, key, signature, encode(`${parts[0]}.${parts[1]}`))) return null;
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', encode(claims.sub)));
   const account = Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('');
-  return { account, email: claims.email_verified === true && typeof claims.email === 'string' ? claims.email : '' };
+  return { account, email: claims.email_verified === true && typeof claims.email === 'string' ? claims.email : '',
+    name: typeof claims.name === 'string' ? claims.name.slice(0, 200) : '' };
 }
 
 const nonnegative = (n) => Number.isFinite(n) && n >= 0;
@@ -119,6 +165,139 @@ export default {
     try {
       if (request.method === 'GET' && url.pathname === '/pairing-time') {
         return reply({ now: Math.floor(Date.now() / 1000) });
+      }
+      if (url.pathname === '/issue-votes') {
+        const voteIssues = (env.VOTE_ISSUES ?? '').split(',').map((value) => Number(value.trim()))
+          .filter((issue) => Number.isSafeInteger(issue) && issue > 0);
+        if (!voteIssues.length) return reply({ error: 'Issue voting is not enabled.' }, 503);
+        const db = env.HISTORY_DB;
+        if (request.method === 'GET') {
+          const counts = Object.fromEntries(voteIssues.map((issue) => [issue, 0]));
+          const { results } = await db.prepare(`SELECT issue_number, sum(weight) AS count FROM issue_votes
+            WHERE issue_number IN (${voteIssues.map(() => '?').join(', ')}) GROUP BY issue_number`)
+            .bind(...voteIssues).run();
+          for (const row of results) counts[row.issue_number] = row.count;
+          const voter = url.searchParams.get('voter');
+          if (voter === null) return reply({ counts });
+          if (!uuid.test(voter)) return reply({ error: 'Invalid voter.' }, 400);
+          const { results: votes } = await db.prepare(`SELECT issue_number FROM issue_votes
+            WHERE voter = ? ORDER BY issue_number`).bind(voter).run();
+          return reply({ counts, voted: votes.map((row) => row.issue_number).filter((issue) => voteIssues.includes(issue)) });
+        }
+        if (request.method === 'POST') {
+          if (!request.headers.get('Content-Type')?.toLowerCase().startsWith('application/json')) {
+            return reply({ error: 'Invalid vote request.' }, 400);
+          }
+          const body = await readJson(request, 10240);
+          if (body === undefined) return reply({ error: 'Vote request is too large.' }, 413);
+          if (body === null) return reply({ error: 'Invalid vote request.' }, 400);
+          const { issue, voter, google, youtube, githubSession } = body;
+          if (!voteIssues.includes(issue) || typeof voter !== 'string' || !uuid.test(voter)) {
+            return reply({ error: 'Invalid vote.' }, 400);
+          }
+          const now = Math.floor(Date.now() / 1000);
+          let googleAccount = null, googleEmail = null, googleName = null;
+          let youtubeChannel = null, youtubeTitle = null, githubId = null, githubLogin = null;
+          if (google !== undefined) {
+            if (typeof google !== 'string') return reply({ error: 'Invalid vote.' }, 400);
+            const identity = await authenticate(`Bearer ${google}`, env.GOOGLE_CLIENT_ID, db);
+            if (!identity) return reply({ error: 'Google sign-in could not be verified.' }, 401);
+            googleAccount = identity.account;
+            googleEmail = identity.email || null;
+            googleName = identity.name || null;
+          }
+          if (youtube !== undefined) {
+            if (typeof youtube !== 'string' || youtube.length > 2048) return reply({ error: 'Invalid vote.' }, 400);
+            const channel = await verifyYoutubeChannel(youtube, env.GOOGLE_CLIENT_ID);
+            if (!channel) return reply({ error: 'YouTube access could not be verified.' }, 401);
+            youtubeChannel = channel.id;
+            youtubeTitle = channel.title || null;
+          }
+          if (githubSession !== undefined) {
+            if (typeof githubSession !== 'string' || githubSession.length > 128) return reply({ error: 'Invalid vote.' }, 400);
+            const session = await db.prepare(`SELECT github_id, github_login FROM vote_sessions
+              WHERE token_hash = ? AND expires_at > ?`).bind(await pairingHash(githubSession), now).first();
+            if (!session) return reply({ error: 'GitHub sign-in expired. Sign in again.' }, 401);
+            ({ github_id: githubId, github_login: githubLogin } = session);
+          }
+          const weight = 1 + 3 * [googleAccount, youtubeChannel, githubId].filter((value) => value !== null).length;
+          // One vote per issue for the browser and for each verified account.
+          const conditions = ['voter = ?'];
+          const params = [voter];
+          if (googleAccount !== null) { conditions.push('google_account = ?'); params.push(googleAccount); }
+          if (githubId !== null) { conditions.push('github_id = ?'); params.push(githubId); }
+          if (youtubeChannel !== null) { conditions.push('youtube_channel = ?'); params.push(youtubeChannel); }
+          const where = `issue_number = ? AND (${conditions.join(' OR ')})`;
+          const { results: existing } = await db.prepare(`SELECT voter, weight FROM issue_votes WHERE ${where}`)
+            .bind(issue, ...params).run();
+          const mine = existing.find((row) => row.voter === voter);
+          // A repeated identical vote toggles off; stronger credentials upgrade the vote in place.
+          const voted = !(mine && weight <= mine.weight);
+          const statements = [db.prepare(`DELETE FROM issue_votes WHERE ${where}`).bind(issue, ...params)];
+          if (voted) {
+            statements.push(db.prepare(`INSERT INTO issue_votes
+              (issue_number, voter, voted_at, google_account, google_email, google_name,
+               github_id, github_login, youtube_channel, youtube_title, weight)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+              .bind(issue, voter, now, googleAccount, googleEmail, googleName,
+                githubId, githubLogin, youtubeChannel, youtubeTitle, weight));
+          }
+          statements.push(db.prepare(`INSERT INTO issue_vote_log
+            (issue_number, voter, action, google_account, google_email, google_name,
+             github_id, github_login, youtube_channel, youtube_title, weight, logged_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+            .bind(issue, voter, voted ? 'vote' : 'unvote', googleAccount, googleEmail, googleName,
+              githubId, githubLogin, youtubeChannel, youtubeTitle, weight, now));
+          statements.push(db.prepare('SELECT coalesce(sum(weight), 0) AS count FROM issue_votes WHERE issue_number = ?')
+            .bind(issue));
+          const results = await db.batch(statements);
+          return reply({ issue, count: results.at(-1).results[0].count, voted, weight });
+        }
+        return reply({ error: 'Not found.' }, 404);
+      }
+      if (request.method === 'POST' && url.pathname === '/github-session') {
+        if (!env.GITHUB_OAUTH_CLIENT_ID || !env.GITHUB_OAUTH_CLIENT_SECRET) {
+          return reply({ error: 'GitHub sign-in is not configured.' }, 503);
+        }
+        const body = await readJson(request, 1024);
+        if (body === undefined) return reply({ error: 'Sign-in request is too large.' }, 413);
+        const code = body?.code;
+        if (typeof code !== 'string' || !code || code.length > 256) {
+          return reply({ error: 'Invalid GitHub authorization code.' }, 400);
+        }
+        const tokenResponse = await fetch('https://github.com/login/oauth/access_token', {
+          method: 'POST',
+          headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            client_id: env.GITHUB_OAUTH_CLIENT_ID, client_secret: env.GITHUB_OAUTH_CLIENT_SECRET, code,
+          }),
+          signal: AbortSignal.timeout(15000),
+        });
+        const accessToken = tokenResponse.ok ? (await tokenResponse.json())?.access_token : null;
+        if (typeof accessToken !== 'string' || !accessToken) {
+          return reply({ error: 'GitHub authorization could not be completed.' }, 401);
+        }
+        const userResponse = await fetch('https://api.github.com/user', {
+          headers: {
+            Authorization: `Bearer ${accessToken}`, Accept: 'application/vnd.github+json',
+            'User-Agent': 'eraudio-issue-votes',
+          },
+          signal: AbortSignal.timeout(15000),
+        });
+        const user = userResponse.ok ? await userResponse.json() : null;
+        if (!Number.isSafeInteger(user?.id) || typeof user?.login !== 'string' || !user.login) {
+          return reply({ error: 'GitHub did not return a valid account.' }, 401);
+        }
+        const sessionToken = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
+          .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        const now = Math.floor(Date.now() / 1000);
+        const expiresAt = now + 30 * 24 * 60 * 60;
+        await env.HISTORY_DB.batch([
+          env.HISTORY_DB.prepare('DELETE FROM vote_sessions WHERE expires_at <= ?').bind(now),
+          env.HISTORY_DB.prepare(`INSERT INTO vote_sessions (token_hash, github_id, github_login, created_at, expires_at)
+            VALUES (?, ?, ?, ?, ?)`).bind(await pairingHash(sessionToken), user.id, user.login, now, expiresAt),
+        ]);
+        return reply({ token: sessionToken, login: user.login, expiresAt }, 201);
       }
       if (request.method === 'POST' && url.pathname === '/google-code') {
         if (!env.GOOGLE_CLIENT_SECRET) return reply({ error: 'Combined sign-in is not configured.' }, 503);

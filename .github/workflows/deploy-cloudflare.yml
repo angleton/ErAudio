@@ -7,6 +7,7 @@ on:
       - 'cloudflare/history-worker.mjs'
       - 'cloudflare/issue-sync.mjs'
       - 'cloudflare/issue-sync-schema.sql'
+      - 'cloudflare/issue-votes-schema.sql'
       - 'cloudflare/wrangler.toml'
       - '.github/workflows/deploy-cloudflare.yml'
   workflow_dispatch:
