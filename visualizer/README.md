@@ -52,6 +52,8 @@ On each animation frame, the caller invokes `draw(bins, bandCount, now, paused, 
 
 The player handles capture and calls the renderer; the preview creates its own synthetic bins. Neither the renderer nor the preview needs a Google account.
 
+In the player, the visualizer's **−** button reduces it to the timer-and-title strip; **+** restores the display and the previous player height. The layout is controlled by `.visualizer-minimized` in [../styles.css](../styles.css), and the toggle is wired in [../app.js](../app.js). This does not stop audio capture or BPM detection.
+
 ## Tests
 
 From the repository root, with Node.js 24+ and the existing Playwright Chromium setup:

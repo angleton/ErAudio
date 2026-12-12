@@ -1807,6 +1807,17 @@ test('visualizer fullscreen keeps the timer and title at the top without interru
   await fullscreen.waitFor({ state: 'visible' });
   const original = await canvas.boundingBox();
 
+  await page.getByRole('button', { name: 'Minimize visualizer' }).click();
+  assert.equal((await canvas.boundingBox()).height, 38);
+  assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
+  await fullscreen.click();
+  await page.getByRole('button', { name: 'Exit visualizer fullscreen' }).waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Restore visualizer' }).isHidden(), true);
+  assert.ok((await canvas.boundingBox()).height > 38);
+  await fullscreen.click();
+  await page.getByRole('button', { name: 'Restore visualizer' }).click();
+  assert.deepEqual(await canvas.boundingBox(), original);
+
   await fullscreen.click();
   await page.getByRole('button', { name: 'Exit visualizer fullscreen' }).waitFor();
   const layout = await page.evaluate(() => {

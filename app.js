@@ -1472,10 +1472,12 @@ const liveLevelSetup = document.querySelector('#live-level-setup');
 const spectrum = document.querySelector('#live-spectrum');
 const spectrumArea = document.querySelector('.spectrum-area');
 const spectrumContainer = document.querySelector('.vis-container');
+const mainWindow = document.querySelector('.main-window');
 const drawnSpectrum = new ErAudioDrawnSpectrum(spectrum, visualizerPlayButton,
   () => liveLevelSetup.hidden,
   () => { liveLevelStatus.textContent = 'Share tab audio to draw live spectra in the visualizer.'; });
 const visualizerFullscreenButton = document.querySelector('#visualizer-fullscreen');
+const visualizerMinimizeButton = document.querySelector('#visualizer-minimize');
 const liveLevelButton = document.querySelector('#live-level-share');
 const liveBpm = document.querySelector('#live-bpm');
 const beatLight = document.querySelector('#beat-light');
@@ -1553,6 +1555,26 @@ function openSpectrumSettings(x, y) {
 
 updateSpectrumBandSetting(spectrumBandCount);
 spectrumPeaksInput.checked = spectrumPeaksEnabled;
+
+let expandedPlayerSize;
+visualizerMinimizeButton.addEventListener('click', () => {
+  const minimized = !mainWindow.classList.contains('visualizer-minimized');
+  if (minimized) {
+    expandedPlayerSize = { height: mainWindow.style.height, sized: mainWindow.classList.contains('panel-sized') };
+    mainWindow.style.height = '';
+    mainWindow.classList.remove('panel-sized');
+  } else {
+    mainWindow.style.height = expandedPlayerSize.height;
+    mainWindow.classList.toggle('panel-sized', expandedPlayerSize.sized);
+  }
+  mainWindow.classList.toggle('visualizer-minimized', minimized);
+  const label = minimized ? 'Restore visualizer' : 'Minimize visualizer';
+  visualizerMinimizeButton.textContent = minimized ? '+' : '\u2212';
+  visualizerMinimizeButton.setAttribute('aria-label', label);
+  visualizerMinimizeButton.setAttribute('aria-expanded', String(!minimized));
+  visualizerMinimizeButton.title = label;
+  closeSpectrumSettings();
+});
 
 visualizerFullscreenButton.disabled = !document.fullscreenEnabled || typeof spectrumArea.requestFullscreen !== 'function';
 if (visualizerFullscreenButton.disabled) {
@@ -1635,7 +1657,7 @@ spectrumBandValue.addEventListener('keydown', (event) => {
 });
 
 spectrumContainer.addEventListener('contextmenu', (event) => {
-  if (visualizerFullscreenButton.contains(event.target)) return;
+  if (visualizerFullscreenButton.contains(event.target) || visualizerMinimizeButton.contains(event.target)) return;
   event.preventDefault();
   if (!spectrumSettings.hidden) {
     closeSpectrumSettings();
@@ -1648,7 +1670,8 @@ spectrumContainer.addEventListener('contextmenu', (event) => {
 
 spectrumContainer.addEventListener('keydown', (event) => {
   if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
-  if (spectrumSettings.contains(event.target) || visualizerFullscreenButton.contains(event.target)) return;
+  if (spectrumSettings.contains(event.target) || visualizerFullscreenButton.contains(event.target)
+    || visualizerMinimizeButton.contains(event.target)) return;
   event.preventDefault();
   const paneRect = spectrumArea.getBoundingClientRect();
   openSpectrumSettings(paneRect.left, document.fullscreenElement === spectrumArea ? paneRect.top : paneRect.bottom);
@@ -1671,7 +1694,7 @@ spectrumSettings.addEventListener('focusout', (event) => {
 document.addEventListener('pointerdown', (event) => {
   if (spectrumSettings.hidden) return;
   if (event.button === 2 && spectrumContainer.contains(event.target)
-    && !visualizerFullscreenButton.contains(event.target)) {
+    && !visualizerFullscreenButton.contains(event.target) && !visualizerMinimizeButton.contains(event.target)) {
     event.preventDefault();
     return;
   }
@@ -2171,7 +2194,7 @@ historySyncHelp.addEventListener('click', () => {
       : 'Show listening history sync information');
 });
 
-function setupPanelResize(panel, handle, heightKey, { fitControls = false } = {}) {
+function setupPanelResize(panel, handle, heightKey, { fitControls = false, shouldSave = () => true } = {}) {
   function applyHeight(height) {
     panel.classList.add('panel-sized');
     panel.style.height = `${Math.max(0, Math.round(height))}px`;
@@ -2184,7 +2207,7 @@ function setupPanelResize(panel, handle, heightKey, { fitControls = false } = {}
   function saveHeight() {
     const height = Math.round(panel.getBoundingClientRect().height);
     applyHeight(height);
-    writeStoredValue(heightKey, String(height));
+    if (shouldSave()) writeStoredValue(heightKey, String(height));
   }
 
   const storedHeight = Number(readStoredValue(heightKey));
@@ -2218,8 +2241,11 @@ function setupPanelResize(panel, handle, heightKey, { fitControls = false } = {}
 }
 
 setupPanelResize(historyWindow, historyResize, 'eraudio:history-window-height');
-setupPanelResize(document.querySelector('.main-window'), document.querySelector('#player-resize'),
-  'eraudio:player-window-height', { fitControls: true });
+setupPanelResize(mainWindow, document.querySelector('#player-resize'),
+  'eraudio:player-window-height', {
+    fitControls: true,
+    shouldSave: () => !mainWindow.classList.contains('visualizer-minimized'),
+  });
 
 function reportHistorySyncError(error) {
   console.warn('Listening history sync failed:', error.message);

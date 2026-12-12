@@ -567,6 +567,10 @@ body {
   padding: 6px;
 }
 
+.main-window.visualizer-minimized:not(.panel-sized) {
+  height: auto;
+}
+
 /* LCD DISPLAY PANEL */
 .display-panel {
   background: var(--lcd-bg);
@@ -582,7 +586,7 @@ body {
   position: absolute;
   inset: 0 0 auto;
   display: grid;
-  grid-template-columns: 168px minmax(0, 1fr) auto;
+  grid-template-columns: 168px minmax(0, 1fr) auto auto;
   gap: 8px;
   height: 38px;
   background: linear-gradient(180deg, #000000bb, #00000066 75%, transparent);
@@ -688,10 +692,23 @@ body {
   position: relative;
 }
 
+.visualizer-minimized .vis-container {
+  grid-template-rows: 38px auto;
+}
+
+.visualizer-minimized .spectrum-area {
+  min-height: 38px;
+}
+
 .spectrum-area:fullscreen {
   background: #040a04;
 }
 
+.spectrum-area:fullscreen #visualizer-minimize {
+  display: none;
+}
+
+#visualizer-minimize,
 #visualizer-fullscreen {
   align-self: center;
   margin-inline-end: 4px;
