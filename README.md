@@ -107,7 +107,7 @@ The main player combines YouTube playback and transport controls with a position
 
 The time and scrolling title overlay the full-width [live audio spectrum](#enable-live-audio-levels) above the position bar.
 
-Use the **−** button beside the title to minimize the visualizer to a small strip; **+** restores it and the previous player height. The player remains resizable in either mode. This temporary compact size does not replace the saved expanded player height, and reloading returns to the expanded view. The audio-sharing controls and BPM detection remain available.
+Use the **−** button beside the title to hide the visualizer; **+** shows it again and restores the previous player height. The timer and title remain visible, and the player remains resizable in either mode. This temporary compact size does not replace the saved expanded player height, and reloading shows the visualizer again. Audio sharing and BPM detection continue while it is hidden.
 
 The main title bar displays **ErAudio**, Google sign-in or the connected account with **SIGN OUT**, optional **CONNECT YOUTUBE** or the YouTube channel name, and **API SETUP**. The optional Pitchfork window, opened with **DJ**, contains playback-speed adjustments, two independent BPM counters, BPM matching, speed ramps, and beat-based nudging. **YT** opens the video list, while **PL** opens detected chapters and timestamps.
 

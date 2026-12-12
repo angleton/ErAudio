@@ -1568,7 +1568,7 @@ visualizerMinimizeButton.addEventListener('click', () => {
     mainWindow.classList.toggle('panel-sized', expandedPlayerSize.sized);
   }
   mainWindow.classList.toggle('visualizer-minimized', minimized);
-  const label = minimized ? 'Restore visualizer' : 'Minimize visualizer';
+  const label = minimized ? 'Show visualizer' : 'Hide visualizer';
   visualizerMinimizeButton.textContent = minimized ? '+' : '\u2212';
   visualizerMinimizeButton.setAttribute('aria-label', label);
   visualizerMinimizeButton.setAttribute('aria-expanded', String(!minimized));
@@ -1902,9 +1902,11 @@ async function requestLiveLevels() {
           showLiveTempo(liveTempo.update(now, levels));
         }
       }
-      if (!liveLevelsPaused) analyzer.getFloatFrequencyData(bins);
-      visualizer.draw(bins, spectrumBandCount, now, liveLevelsPaused, window.devicePixelRatio || 1, spectrumPeaksEnabled);
-      drawnSpectrum.draw(drawing, visualizer.bandLevels, now, window.devicePixelRatio || 1);
+      if (!mainWindow.classList.contains('visualizer-minimized')) {
+        if (!liveLevelsPaused) analyzer.getFloatFrequencyData(bins);
+        visualizer.draw(bins, spectrumBandCount, now, liveLevelsPaused, window.devicePixelRatio || 1, spectrumPeaksEnabled);
+        drawnSpectrum.draw(drawing, visualizer.bandLevels, now, window.devicePixelRatio || 1);
+      }
       frame = requestAnimationFrame(drawSpectrum);
     }
     drawSpectrum(startTime);

@@ -179,7 +179,7 @@ test('the interface fills the viewport while retaining usable controls in smalle
 });
 
 for (const [browserName, browserType] of [['Chromium', chromium], ['Firefox', firefox]]) {
-test(`visualizer minimize preserves the player size and controls in ${browserName}`, { timeout: 20000 }, async (t) => {
+test(`visualizer visibility toggle preserves the player size and controls in ${browserName}`, { timeout: 20000 }, async (t) => {
   const origin = await serve(t, async (req, res) => {
     if (req.url === '/ErAudio.json') return res.writeHead(200, { 'Content-Type': 'application/json' }).end('{}');
     const asset = assets.get(req.url);
@@ -196,18 +196,20 @@ test(`visualizer minimize preserves the player size and controls in ${browserNam
   const panel = page.locator('.main-window');
   const visualizer = page.locator('.spectrum-area');
   const handle = page.getByRole('button', { name: 'Resize main player vertically' });
-  const minimize = page.getByRole('button', { name: 'Minimize visualizer' });
+  const minimize = page.getByRole('button', { name: 'Hide visualizer' });
   await minimize.click();
   assert.ok(await panel.evaluate((element) => element.offsetHeight) < 900);
-  await page.getByRole('button', { name: 'Restore visualizer' }).click();
+  await page.getByRole('button', { name: 'Show visualizer' }).click();
   assert.equal(await panel.evaluate((element) => element.offsetHeight), 900);
   await handle.press('ArrowUp');
   const expandedHeight = await panel.evaluate((element) => element.offsetHeight);
   const expandedSpectrum = await visualizer.evaluate((element) => element.offsetHeight);
   const savedHeight = await page.evaluate(() => localStorage.getItem('eraudio:player-window-height'));
   await minimize.click();
-  const restore = page.getByRole('button', { name: 'Restore visualizer' });
+  const restore = page.getByRole('button', { name: 'Show visualizer' });
   assert.equal(await restore.getAttribute('aria-expanded'), 'false');
+  assert.equal(await page.locator('#live-spectrum').isHidden(), true);
+  assert.equal(await page.locator('#visualizer-fullscreen').isHidden(), true);
   assert.equal(await visualizer.evaluate((element) => element.offsetHeight), 38);
   assert.ok(expandedSpectrum > 38);
   assert.ok(await panel.evaluate((element) => element.offsetHeight) < expandedHeight);
@@ -220,6 +222,7 @@ test(`visualizer minimize preserves the player size and controls in ${browserNam
   assert.equal(await page.evaluate(() => localStorage.getItem('eraudio:player-window-height')), savedHeight);
   await restore.press('Enter');
   assert.equal(await minimize.getAttribute('aria-expanded'), 'true');
+  assert.equal(await page.locator('#live-spectrum').isVisible(), true);
   assert.equal(await panel.evaluate((element) => element.offsetHeight), expandedHeight);
   assert.equal(await visualizer.evaluate((element) => element.offsetHeight), expandedSpectrum);
   await minimize.click();
@@ -229,6 +232,7 @@ test(`visualizer minimize preserves the player size and controls in ${browserNam
   await page.setViewportSize({ width: 320, height: 480 });
   await minimize.click();
   assert.equal(await visualizer.evaluate((element) => element.offsetHeight), 38);
+  assert.equal(await page.locator('#live-spectrum').isHidden(), true);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
   await page.locator('#player-resize').scrollIntoViewIfNeeded();
   assert.equal(await page.locator('#player-resize').isVisible(), true);

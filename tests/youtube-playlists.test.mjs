@@ -1807,15 +1807,35 @@ test('visualizer fullscreen keeps the timer and title at the top without interru
   await fullscreen.waitFor({ state: 'visible' });
   const original = await canvas.boundingBox();
 
-  await page.getByRole('button', { name: 'Minimize visualizer' }).click();
-  assert.equal((await canvas.boundingBox()).height, 38);
+  await page.getByRole('button', { name: 'Hide visualizer' }).click();
+  assert.equal(await canvas.isHidden(), true);
+  assert.equal(await fullscreen.isHidden(), true);
   assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
+  await page.evaluate(() => {
+    onPlayerStateChange({ data: YT.PlayerState.PLAYING });
+    window.visualizerTestCounts = { tempo: 0, draws: 0 };
+    const updateTempo = liveTempo.update.bind(liveTempo);
+    liveTempo.update = (...args) => {
+      window.visualizerTestCounts.tempo++;
+      return updateTempo(...args);
+    };
+    const draw = ErAudioSpectrum.prototype.draw;
+    ErAudioSpectrum.prototype.draw = function (...args) {
+      window.visualizerTestCounts.draws++;
+      return draw.apply(this, args);
+    };
+  });
+  await page.waitForFunction(() => window.visualizerTestCounts.tempo >= 2);
+  assert.equal(await page.evaluate(() => window.visualizerTestCounts.draws), 0);
+  await page.getByRole('button', { name: 'Show visualizer' }).click();
+  await page.waitForFunction(() => window.visualizerTestCounts.draws > 0);
+  assert.deepEqual(await canvas.boundingBox(), original);
   await fullscreen.click();
   await page.getByRole('button', { name: 'Exit visualizer fullscreen' }).waitFor();
-  assert.equal(await page.getByRole('button', { name: 'Restore visualizer' }).isHidden(), true);
+  assert.equal(await page.getByRole('button', { name: 'Hide visualizer' }).isHidden(), true);
   assert.ok((await canvas.boundingBox()).height > 38);
   await fullscreen.click();
-  await page.getByRole('button', { name: 'Restore visualizer' }).click();
+  await page.getByRole('button', { name: 'Enter visualizer fullscreen' }).waitFor();
   assert.deepEqual(await canvas.boundingBox(), original);
 
   await fullscreen.click();
