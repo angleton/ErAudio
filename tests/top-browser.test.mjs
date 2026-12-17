@@ -888,6 +888,65 @@ async function openHistory(t, data) {
   return page;
 }
 
+test('playback start offers an optional refresh when a newer build is published', { timeout: 20000 }, async (t) => {
+  const currentBuild = 'a'.repeat(40);
+  let publishedBuild = currentBuild;
+  let versionChecks = 0;
+  const origin = await serve(t, async (req, res) => {
+    if (req.url.startsWith('/version.json?')) {
+      versionChecks += 1;
+      return res.writeHead(200, { 'Content-Type': 'application/json' })
+        .end(JSON.stringify({ buildId: publishedBuild }));
+    }
+    if (req.url === '/ErAudio.json') return res.writeHead(200, { 'Content-Type': 'application/json' }).end('{}');
+    const asset = assets.get(req.url);
+    if (!asset) return res.writeHead(404).end();
+    const [file, type] = asset;
+    let content = await readFile(new URL(`../${file}`, import.meta.url));
+    if (req.url === '/') {
+      content = content.toString().replace('<meta name="eraudio-build" content="">',
+        `<meta name="eraudio-build" content="${currentBuild}">`);
+    }
+    res.writeHead(200, { 'Content-Type': type }).end(content);
+  });
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.route('**/*', (route) => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.goto(origin);
+  await page.locator('#btn-hist').click();
+  assert.equal(await page.locator('meta[name="eraudio-build"]').getAttribute('content'), currentBuild);
+
+  const update = page.locator('#app-update');
+  assert.equal(await update.isHidden(), true);
+  assert.equal(versionChecks, 0);
+  const firstCheck = page.waitForResponse((response) => response.url().includes('/version.json?'));
+  await page.evaluate(() => {
+    window.YT = { PlayerState: { PLAYING: 1, PAUSED: 2 } };
+    onPlayerStateChange({ data: YT.PlayerState.PLAYING });
+  });
+  await firstCheck;
+  assert.equal(await update.isHidden(), true);
+  assert.equal(versionChecks, 1);
+  await page.evaluate(() => onPlayerStateChange({ data: YT.PlayerState.PLAYING }));
+  assert.equal(versionChecks, 1);
+
+  publishedBuild = 'b'.repeat(40);
+  await page.evaluate(() => onPlayerStateChange({ data: YT.PlayerState.PAUSED }));
+  const secondCheck = page.waitForResponse((response) => response.url().includes('/version.json?'));
+  await page.evaluate(() => onPlayerStateChange({ data: YT.PlayerState.PLAYING }));
+  await secondCheck;
+  await update.waitFor({ state: 'visible' });
+  assert.equal(await update.getAttribute('aria-label'),
+    'A newer ErAudio version is available. Refresh to load it.');
+  assert.equal(versionChecks, 2);
+
+  const navigation = page.waitForNavigation();
+  await update.click();
+  await navigation;
+  assert.equal(await update.isHidden(), true);
+});
+
 function waitForHistoryRows(page, expected) {
   return page.waitForFunction((expected) => {
     const rows = [...document.querySelectorAll('#history-list [data-history-location]')].map((button) =>

@@ -1986,6 +1986,9 @@ let listeningHistory = localHistory;
 const { buildSegments, segmentStats, heatBuckets, heatColor, heatGradient } = ErAudioHistory;
 const listenHeat = document.querySelector('#listen-heat');
 const historyWindow = document.querySelector('#history-window');
+const appBuildId = document.querySelector('meta[name="eraudio-build"]')?.content.trim() ?? '';
+const appUpdateButton = document.querySelector('#app-update');
+let appUpdateCheckInFlight = false;
 const historyList = document.querySelector('#history-list');
 const historySearch = document.querySelector('#history-search');
 const historyColumns = document.querySelector('#history-columns');
@@ -3196,8 +3199,30 @@ localHistoryReady.then(() => {
   renderRecentHistory();
 });
 
+async function checkForAppUpdate() {
+  if (!/^[\da-f]{40}$/i.test(appBuildId) || !appUpdateButton.hidden || appUpdateCheckInFlight) return;
+  appUpdateCheckInFlight = true;
+  try {
+    const response = await fetch(`version.json?check=${Date.now()}`, { cache: 'no-store' });
+    if (!response.ok) throw new Error(`Update check failed with HTTP ${response.status}.`);
+    const version = await response.json();
+    if (typeof version?.buildId !== 'string' || !/^[\da-f]{40}$/i.test(version.buildId)) {
+      throw new Error('The published version file has an invalid build ID.');
+    }
+    if (version.buildId !== appBuildId) appUpdateButton.hidden = false;
+  } catch (error) {
+    console.warn('Could not check for an ErAudio update.', error);
+  } finally {
+    appUpdateCheckInFlight = false;
+  }
+}
+
+appUpdateButton.addEventListener('click', () => window.location.reload());
+
 function onPlayerStateChange(event) {
+  const playbackStarted = event.data === YT.PlayerState.PLAYING && !playerIsPlaying;
   playerIsPlaying = event.data === YT.PlayerState.PLAYING;
+  if (playbackStarted) void checkForAppUpdate();
   speedPlaybackError = false;
   updateActualSpeed();
   if (!playerIsPlaying) resetLiveTempo();

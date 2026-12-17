@@ -5,6 +5,7 @@
   <meta http-equiv="Content-Security-Policy" content="base-uri 'none'; object-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="ErAudio is an audio-first YouTube player with playback-speed controls and optional private listening-history sync.">
+  <meta name="eraudio-build" content="">
   <title>ErAudio - Audio-first YouTube Player</title>
   <link rel="stylesheet" href="styles.css">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -24,7 +25,13 @@
     <!-- LISTENING HISTORY WINDOW -->
     <div class="winamp-window playlist-window history-window" id="history-window" hidden>
       <div class="title-bar pane-title">
-        <div class="title-bar-text">ErAudio Listening History</div>
+        <div class="title-bar-text history-title">
+          <span>ErAudio</span>
+          <button class="history-update" id="app-update" type="button"
+            aria-label="A newer ErAudio version is available. Refresh to load it."
+            title="Refresh to load the latest version" hidden>↑</button>
+          <span>Listening History</span>
+        </div>
         <button class="pane-minimize" type="button" data-action="minimize-pane" data-pane-toggle="btn-hist" aria-label="Minimize listening history" title="Minimize listening history">&minus;</button>
       </div>
 

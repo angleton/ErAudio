@@ -343,6 +343,29 @@ body {
   text-shadow: 1px 1px 0 #000000;
 }
 
+.history-title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.history-update:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: #63ed78;
+  font: bold 15px/1 var(--font-mono);
+  cursor: pointer;
+  text-shadow: 0 0 4px #63ed78;
+}
+
+.history-update:not([hidden]):hover {
+  color: #c1ffc9;
+}
+
 .pane-title {
   position: relative;
   padding-inline-end: 26px;
