@@ -959,7 +959,11 @@ test('TOP sorts every column in both directions without changing popularity rank
     data.spans[index].end = seconds;
   }
   const page = await openHistory(t, data);
+  const titleHeader = page.locator('[data-history-sort="title"]');
+  assert.equal(await titleHeader.innerText(), 'TRACK / SEGMENT');
   await page.getByRole('radio', { name: 'VIDEOS', exact: true }).click();
+  assert.equal(await titleHeader.innerText(), 'VIDEOS');
+  assert.equal(await titleHeader.getAttribute('aria-label'), 'VIDEOS');
   assert.equal(await page.getByRole('button', { name: 'TIME', exact: true }).innerText(), 'TIME');
   assert.equal(await page.getByRole('button', { name: 'DURATION', exact: true }).innerText(), 'DURATION');
   const a = [`${ids.a}:0`, '3'];

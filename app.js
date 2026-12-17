@@ -2795,7 +2795,8 @@ function sortedHistoryEntries(entries) {
 }
 
 function updateHistoryColumns(historyView) {
-  const labels = { rank: 'RANK', title: 'TRACK / SEGMENT', listens: historyView === 'videos' ? 'PLAYS' : 'LISTENS',
+  const labels = { rank: 'RANK', title: historyView === 'videos' ? 'VIDEOS' : 'TRACK / SEGMENT',
+    listens: historyView === 'videos' ? 'PLAYS' : 'LISTENS',
     seconds: 'TIME', length: 'DURATION' };
   historyColumns.querySelectorAll('[data-history-sort]').forEach((button) => {
     const active = button.dataset.historySort === historySortMode;
