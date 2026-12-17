@@ -1,5 +1,7 @@
 # ErAudio YouTube Web Player (with Pitchfork High-Granularity Control)
 
+**ErAudio:** /ɛr ˈɔdi.oʊ/ (“air-AW-dee-oh”)
+
 **No installation. No browser extension. No account required to start listening.**
 
 Open [ErAudio](https://ericangleton.com/eraudio/) in your browser for Winamp-inspired YouTube playback, precise speed controls, and private listening statistics. Google sign-in is optional for history sync; live audio visualization and automatic BPM detection require permission to share the ErAudio tab's audio.
@@ -9,8 +11,6 @@ Select the **?** button in the main title bar to open this documentation on GitH
 When a newer published version is available, ErAudio checks when playback starts and shows a green refresh arrow in both the main and Listening History title bars. Select either arrow to refresh; updates are never forced.
 
 **ErAudio’s TOP panel ranks both whole videos and specific segments by time actually played in ErAudio.** See which videos you listen to most and which parts you keep coming back to.
-
-**ErAudio:** /ɛr ˈɔdi.oʊ/ (“air-AW-dee-oh”)
 
 A retro YouTube audio web player interface inspired by the classic **Winamp 2.x skin**, branded as **ErAudio**, and paired with a **Pitchfork**-style playback speed control.
 
