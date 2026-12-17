@@ -1613,8 +1613,21 @@ document.addEventListener('fullscreenchange', () => {
   closeSpectrumSettings();
 });
 
+function isEditableKeyboardTarget(target) {
+  return target instanceof HTMLElement && (target.isContentEditable
+    || target.closest('textarea, [role="textbox"], [role="combobox"], input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="file"])'));
+}
+
 window.addEventListener('keydown', (event) => {
   if (document.fullscreenElement !== spectrumArea) return;
+  if (!event.isComposing && event.code === 'KeyS' && !event.shiftKey
+    && !event.altKey && !event.ctrlKey && !event.metaKey
+    && !isEditableKeyboardTarget(event.target)) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat) tapBpm(liveBpm);
+    return;
+  }
   if (event.key === 'Shift' || (event.key === ' ' && !event.altKey && !event.ctrlKey && !event.metaKey)) return;
   event.preventDefault();
   event.stopPropagation();
@@ -1958,9 +1971,15 @@ document.addEventListener('keydown', (event) => {
     if (!event.repeat) target.click();
     return;
   }
+  const editableTarget = isEditableKeyboardTarget(target);
+  if (event.code === 'KeyS' && !event.shiftKey) {
+    if (editableTarget) return;
+    event.preventDefault();
+    if (!event.repeat) tapBpm(liveBpm);
+    return;
+  }
   if (event.key !== ' ') return;
-  if (target instanceof HTMLElement && (target.isContentEditable
-    || target.closest('textarea, [role="textbox"], [role="combobox"], input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="file"])'))) return;
+  if (editableTarget) return;
   event.preventDefault();
   event.stopPropagation();
   if (event.repeat) return;
