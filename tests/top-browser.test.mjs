@@ -103,6 +103,11 @@ test('the interface fills the viewport while retaining usable controls in smalle
   const page = await browser.newPage({ viewport: { width: 1100, height: 800 } });
   await page.route('**/*', (route) => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   await page.goto(origin);
+  const documentationLink = page.getByRole('link', { name: 'Open ErAudio documentation on GitHub' });
+  assert.equal(await documentationLink.isVisible(), true);
+  assert.equal(await documentationLink.getAttribute('href'), 'https://github.com/angleton/ErAudio#readme');
+  assert.equal(await documentationLink.getAttribute('target'), '_blank');
+  assert.equal(await documentationLink.getAttribute('rel'), 'noopener noreferrer');
 
   const dimensions = () => page.evaluate(() => {
     const rect = (selector) => document.querySelector(selector).getBoundingClientRect();

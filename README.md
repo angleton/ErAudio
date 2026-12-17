@@ -4,6 +4,8 @@
 
 Open [ErAudio](https://ericangleton.com/eraudio/) in your browser for Winamp-inspired YouTube playback, precise speed controls, and private listening statistics. Google sign-in is optional for history sync; live audio visualization and automatic BPM detection require permission to share the ErAudio tab's audio.
 
+Select the **?** button in the main title bar to open this documentation on GitHub.
+
 When a newer published version is available, ErAudio checks when playback starts and shows a green refresh arrow in the Listening History title bar. Select it to refresh; updates are never forced.
 
 **ErAudio’s TOP panel ranks both whole videos and specific segments by time actually played in ErAudio.** See which videos you listen to most and which parts you keep coming back to.

@@ -436,6 +436,31 @@ body {
   color: #ffffff;
 }
 
+.title-bar-help {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--panel-border-light);
+  background: var(--panel-bg);
+  color: var(--accent-gold);
+  font: bold 12px/1 var(--font-mono);
+  text-decoration: none;
+}
+
+.title-bar-help:hover,
+.title-bar-help:focus-visible {
+  background: var(--panel-bg-light);
+  color: #ffffff;
+}
+
+.title-bar-help:focus-visible {
+  outline: 2px solid var(--accent-gold);
+  outline-offset: 2px;
+}
+
 .account-title {
   height: auto;
   min-height: 24px;
