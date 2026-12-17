@@ -923,7 +923,9 @@ test('playback start offers an optional refresh when a newer build is published'
   assert.equal(await page.locator('meta[name="eraudio-build"]').getAttribute('content'), currentBuild);
 
   const update = page.locator('#app-update');
+  const mainUpdate = page.locator('#app-update-main');
   assert.equal(await update.isHidden(), true);
+  assert.equal(await mainUpdate.isHidden(), true);
   assert.equal(versionChecks, 0);
   const firstCheck = page.waitForResponse((response) => response.url().includes('/version.json?'));
   await page.evaluate(() => {
@@ -942,14 +944,18 @@ test('playback start offers an optional refresh when a newer build is published'
   await page.evaluate(() => onPlayerStateChange({ data: YT.PlayerState.PLAYING }));
   await secondCheck;
   await update.waitFor({ state: 'visible' });
+  await mainUpdate.waitFor({ state: 'visible' });
   assert.equal(await update.getAttribute('aria-label'),
+    'A newer ErAudio version is available. Refresh to load it.');
+  assert.equal(await mainUpdate.getAttribute('aria-label'),
     'A newer ErAudio version is available. Refresh to load it.');
   assert.equal(versionChecks, 2);
 
   const navigation = page.waitForNavigation();
-  await update.click();
+  await mainUpdate.click();
   await navigation;
   assert.equal(await update.isHidden(), true);
+  assert.equal(await mainUpdate.isHidden(), true);
 });
 
 function waitForHistoryRows(page, expected) {

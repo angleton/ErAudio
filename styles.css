@@ -349,7 +349,7 @@ body {
   gap: 4px;
 }
 
-.history-update:not([hidden]) {
+.update-available:not([hidden]) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -362,7 +362,7 @@ body {
   text-shadow: 0 0 4px #63ed78;
 }
 
-.history-update:not([hidden]):hover {
+.update-available:not([hidden]):hover {
   color: #c1ffc9;
 }
 
