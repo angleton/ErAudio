@@ -38,9 +38,11 @@ which issues are votable.
 Google sign-in and YouTube verification reuse the existing `GOOGLE_CLIENT_ID`.
 GitHub sign-in uses the **ErAudio vote** GitHub OAuth app (client ID
 `Ov23lief28muv6BFLbKK`, managed in the repository owner's GitHub developer
-settings). Its redirect URI is `https://ericangleton.com/blog/*` with
-wildcard matching enabled so every blog post page is covered; device flow is
-off and expiring user access tokens are on. The Worker uses the GitHub
+settings). Its redirect URI is `https://ericangleton.com/blog/` with
+wildcard matching enabled so blog post paths are covered. GitHub also allows
+matching subdomains when wildcard matching is enabled, so all matching
+subdomains must remain under your control. Device flow is off and expiring
+user access tokens are on. The Worker uses the GitHub
 access token once, to read the account ID and username, and discards it.
 `POST /github-session` exchanges the OAuth code server-side and returns a
 30-day voting session token; the Worker stores only a hash of it.
