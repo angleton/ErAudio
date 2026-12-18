@@ -153,6 +153,12 @@ For a small Windows console experiment, see the [PowerShell audio visualizer](./
 
 ## 🚀 Project Overview & Architecture
 
+### How the pieces fit together
+
+![Diagram: browsers signed in with the same Google account send plays to ErAudio's Cloudflare backend, where a Worker merges them into one D1 database record per account. The same backend also runs blog roadmap voting and GitHub-to-Salesforce issue sync, which never touch listening history. MotherDuck is a separate manual export used for personal charts and is not connected to ErAudio.](architecture-overview.svg)
+
+In plain terms: each browser records your listening on its own. When you sign in with the same Google account, those browsers all read and write **one record** in ErAudio's backend, so TOP and HIST show the same picture everywhere. The same backend also handles blog roadmap voting and keeps GitHub Issues mirrored to a Salesforce tracker, but neither of those touches listening history. MotherDuck is not part of the backend at all: it is an optional, by-hand step where you EXPORT your history as a JSON file and load it in yourself to make charts, as the [blog post](https://ericangleton.com/blog/listening-history-with-motherduck/) did. The diagram is a plain SVG ([architecture-overview.svg](./architecture-overview.svg)), so it can be edited in any text or vector editor.
+
 ### Current Stage: Version 5.0
 * **Standalone UI (`index.html`, `styles.css`, `app.js`):** Pixel-styled HTML5 layout for the ErAudio player, audio playlist, and Pitchfork plugin deck.
   Without a saved size, the main player fills the browser's available height, even with other panes open. Drag its bottom edge to resize it, or focus the resize handle and press **Up** or **Down**. The chosen height is saved in this browser and capped at the browser height. Scroll the page to reach panes above or below the player. In smaller windows, scroll within the player to reach its controls. Pane-button arrows indicate where each pane opens: above, below, or to either side. Browser zoom remains available to adjust the overall size.
@@ -362,5 +368,6 @@ eraudio/
 ├── app.js            # Player, controls, and saved locations
 ├── history.js        # Local listening history (IndexedDB spans and heat maps)
 ├── screenshot-ui.png # Screenshot of the player UI
+├── architecture-overview.svg # Plain-language diagram of history sync and the backend
 └── README.md         # Project documentation & reference images
 ```

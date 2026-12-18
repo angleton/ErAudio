@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 600" width="1000" height="600" role="img" aria-labelledby="title desc">
+  <title id="title">How ErAudio keeps your listening history in one place</title>
+  <desc id="desc">Several browsers signed in with the same Google account send plays to ErAudio's Cloudflare backend, where a Worker merges them into one D1 database record per account. The same backend also serves blog roadmap voting and GitHub-to-Salesforce issue sync, which never touch listening history. MotherDuck is a separate, manual export used for personal charts and is not connected to ErAudio.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#334155"/>
+    </marker>
+    <marker id="arrow-dashed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#92400e"/>
+    </marker>
+    <style>
+      text { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; fill: #0f172a; }
+      .h1 { font-size: 22px; font-weight: 700; }
+      .h2 { font-size: 15px; font-weight: 700; }
+      .h3 { font-size: 13px; font-weight: 700; }
+      .body { font-size: 12px; }
+      .note { font-size: 11.5px; fill: #334155; }
+      .muted { font-size: 11px; fill: #475569; font-style: italic; }
+      .group { fill: #f1f5f9; stroke: #94a3b8; stroke-width: 1.5; rx: 10; }
+      .card { fill: #ffffff; stroke: #64748b; stroke-width: 1.5; rx: 8; }
+      .card-blue { fill: #eff6ff; stroke: #2563eb; stroke-width: 2; rx: 8; }
+      .card-green { fill: #f0fdf4; stroke: #16a34a; stroke-width: 2; rx: 8; }
+      .card-amber { fill: #fffbeb; stroke: #d97706; stroke-width: 2; stroke-dasharray: 6 4; rx: 8; }
+      .arrow { stroke: #334155; stroke-width: 2; fill: none; marker-end: url(#arrow); }
+      .arrow-dashed { stroke: #92400e; stroke-width: 2; fill: none; stroke-dasharray: 6 4; marker-end: url(#arrow-dashed); }
+    </style>
+  </defs>
+
+  <rect width="1000" height="600" fill="#ffffff"/>
+
+  <text class="h1" x="500" y="36" text-anchor="middle">How ErAudio keeps your listening history in one place</text>
+  <text class="body" x="500" y="58" text-anchor="middle">Plays from every browser you sign in to merge into one account record, so TOP shows the same ranking everywhere.</text>
+
+  <!-- Left: your browsers -->
+  <rect class="group" x="30" y="90" width="205" height="310"/>
+  <text class="h2" x="132" y="114" text-anchor="middle">Your browsers</text>
+
+  <rect class="card" x="45" y="130" width="175" height="62"/>
+  <text class="h3" x="132" y="153" text-anchor="middle">Home computer</text>
+  <text class="body" x="132" y="172" text-anchor="middle">ErAudio open in a browser</text>
+
+  <rect class="card" x="45" y="210" width="175" height="62"/>
+  <text class="h3" x="132" y="233" text-anchor="middle">Phone</text>
+  <text class="body" x="132" y="252" text-anchor="middle">ErAudio open in a browser</text>
+
+  <rect class="card" x="45" y="290" width="175" height="62"/>
+  <text class="h3" x="132" y="313" text-anchor="middle">Work laptop</text>
+  <text class="body" x="132" y="332" text-anchor="middle">ErAudio open in a browser</text>
+
+  <text class="note" x="132" y="378" text-anchor="middle">Each one records on its own…</text>
+
+  <!-- Arrows browsers -> backend -->
+  <path class="arrow" d="M 220 161 L 328 161"/>
+  <path class="arrow" d="M 220 241 L 328 241"/>
+  <path class="arrow" d="M 220 321 L 328 321"/>
+  <text class="h3" x="274" y="200" text-anchor="middle">Sign in with</text>
+  <text class="h3" x="274" y="216" text-anchor="middle">the same</text>
+  <text class="h3" x="274" y="232" text-anchor="middle">Google account</text>
+
+  <!-- Center: backend -->
+  <rect class="card-blue" x="330" y="90" width="300" height="310"/>
+  <text class="h2" x="480" y="114" text-anchor="middle">ErAudio's backend (Cloudflare)</text>
+
+  <rect class="card" x="350" y="130" width="260" height="78"/>
+  <text class="h3" x="480" y="152" text-anchor="middle">Worker — the doorman</text>
+  <text class="body" x="480" y="171" text-anchor="middle">Checks your sign-in, then merges</text>
+  <text class="body" x="480" y="188" text-anchor="middle">incoming plays and answers requests</text>
+
+  <path class="arrow" d="M 480 208 L 480 236"/>
+  <text class="muted" x="492" y="226">both ways</text>
+
+  <rect class="card-green" x="350" y="238" width="260" height="118"/>
+  <text class="h3" x="480" y="261" text-anchor="middle">D1 database — one copy per account</text>
+  <text class="body" x="480" y="281" text-anchor="middle">Every play from every signed-in browser,</text>
+  <text class="body" x="480" y="298" text-anchor="middle">combined without double counting.</text>
+  <text class="h3" x="480" y="322" text-anchor="middle" fill="#15803d">The single source of truth</text>
+  <text class="h3" x="480" y="338" text-anchor="middle" fill="#15803d">for TOP and HIST</text>
+
+  <text class="note" x="480" y="378" text-anchor="middle">…but signed in, they all share this one record.</text>
+
+  <!-- Right: other jobs on the same backend -->
+  <text class="h2" x="810" y="114" text-anchor="middle">Also run by the same backend</text>
+  <text class="muted" x="810" y="131" text-anchor="middle">(separate jobs; they never touch listening history)</text>
+
+  <path class="arrow" d="M 630 190 L 648 190"/>
+  <rect class="card" x="650" y="150" width="320" height="86"/>
+  <text class="h3" x="810" y="172" text-anchor="middle">Blog roadmap voting</text>
+  <text class="body" x="810" y="191" text-anchor="middle">Readers press ▲ on GitHub issues in blog posts.</text>
+  <text class="body" x="810" y="208" text-anchor="middle">Signing in with Google, GitHub, or YouTube</text>
+  <text class="body" x="810" y="225" text-anchor="middle">makes a vote count more.</text>
+
+  <path class="arrow" d="M 630 300 L 648 300"/>
+  <rect class="card" x="650" y="256" width="320" height="86"/>
+  <text class="h3" x="810" y="278" text-anchor="middle">GitHub ↔ Salesforce issue sync</text>
+  <text class="body" x="810" y="297" text-anchor="middle">GitHub Issues is the source of truth.</text>
+  <text class="body" x="810" y="314" text-anchor="middle">A Salesforce tracker mirrors them both ways,</text>
+  <text class="body" x="810" y="331" text-anchor="middle">with public read-only access.</text>
+
+  <!-- Bottom-left: signed-out note -->
+  <rect class="card" x="30" y="430" width="300" height="78"/>
+  <text class="h3" x="180" y="452" text-anchor="middle">Not signed in?</text>
+  <text class="body" x="180" y="471" text-anchor="middle">History stays only in that browser.</text>
+  <text class="body" x="180" y="488" text-anchor="middle">Nothing is sent anywhere until you sign in.</text>
+
+  <!-- Bottom: MotherDuck manual export -->
+  <path class="arrow-dashed" d="M 400 400 L 400 456"/>
+  <text class="muted" x="412" y="420">In TOP, press EXPORT to save</text>
+  <text class="muted" x="412" y="434">this record as a JSON file</text>
+
+  <rect class="card-amber" x="330" y="458" width="300" height="92"/>
+  <text class="h3" x="480" y="480" text-anchor="middle">MotherDuck (optional, by hand)</text>
+  <text class="body" x="480" y="500" text-anchor="middle">Load an exported JSON snapshot into MotherDuck</text>
+  <text class="body" x="480" y="517" text-anchor="middle">to make your own charts, like the blog post did.</text>
+  <text class="h3" x="480" y="539" text-anchor="middle" fill="#92400e">Not connected to ErAudio — a one-off copy.</text>
+
+  <!-- Legend -->
+  <path class="arrow" d="M 660 500 L 700 500"/>
+  <text class="body" x="708" y="504">Automatic, as you listen</text>
+  <path class="arrow-dashed" d="M 660 528 L 700 528"/>
+  <text class="body" x="708" y="532">Manual, only when you choose to</text>
+
+  <text class="muted" x="500" y="584" text-anchor="middle">GitHub Pages serves the ErAudio app and blog; Cloudflare provides the sign-in-protected backend that static hosting cannot.</text>
+</svg>
