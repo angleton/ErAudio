@@ -107,6 +107,30 @@ The main player combines YouTube playback and transport controls with a position
 
 The time and scrolling title overlay the full-width [live audio spectrum](#enable-live-audio-levels) above the position bar.
 
+### Playback-position precision spike (#34)
+
+The existing position bar no longer rounds seeks to 1% of a video. Click the
+bar to choose a position, or grab its thumb and drag left/right. The target
+time appears while dragging; release commits one seek without changing
+whether playback is paused or playing. Escape, lost pointer capture, or
+the window losing focus cancels the drag.
+
+Hold **Shift or Ctrl** while dragging to try the precision-scrubbing spike.
+Horizontal movement starts at **10x finer**; moving farther above or below
+the point where you grabbed the bar makes it finer still (40px gives 20x,
+120px gives 40x). Vertical motion alone does not change the target, and
+modifiers can be pressed or released during the drag without a jump.
+An initially modified click starts from the current thumb, not the clicked
+position. Without modifiers, vertical distance has no effect.
+
+Keyboard arrows seek one second, or 0.1 seconds with Shift/Ctrl.
+Page Up/Down use ten times that step; Home/End select the endpoints.
+This is a prototype for evaluating interaction feel, not a guarantee of
+millisecond-accurate YouTube playback: the target readout is the requested
+time, and YouTube may land approximately. Try long mixes and paused/playing
+seeks locally before finalizing the gesture and sensitivity in
+[issue #34](https://github.com/angleton/ErAudio/issues/34).
+
 Use the **−** button beside the title to hide the visualizer; **+** shows it again and restores the previous player height. The timer and title remain visible, and the player remains resizable in either mode. This temporary compact size does not replace the saved expanded player height, and reloading shows the visualizer again. Audio sharing and BPM detection continue while it is hidden.
 
 The main title bar displays **ErAudio**, Google sign-in or the connected account with **SIGN OUT**, optional **CONNECT YOUTUBE** or the YouTube channel name, and **API SETUP**. The optional Pitchfork window, opened with **DJ**, contains playback-speed adjustments, two independent BPM counters, BPM matching, speed ramps, and beat-based nudging. **YT** opens the video list, while **PL** opens detected chapters and timestamps.

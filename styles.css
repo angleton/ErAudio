@@ -775,6 +775,26 @@ body {
 
 .scrubber-track .scrubber {
   display: block;
+  touch-action: none;
+}
+
+.scrubber:focus-visible {
+  outline: 1px solid var(--lcd-green);
+  outline-offset: 3px;
+}
+
+.scrubber-preview {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  z-index: 5;
+  padding: 2px 4px;
+  background: #080f08;
+  color: var(--lcd-green);
+  border: 1px solid #003300;
+  font: 10px var(--font-mono);
+  pointer-events: none;
+  white-space: nowrap;
 }
 
 .listen-heat {

@@ -234,6 +234,138 @@ async function openVideo(page, videoId) {
   await page.getByRole('button', { name: 'OPEN', exact: true }).click();
 }
 
+async function prepareScrubber(t, browserType) {
+  const { page } = await setup(t, undefined, { browserType });
+  await page.setViewportSize({ width: 1400, height: 1000 });
+  await openVideo(page, 'aaaaaaaaaaa');
+  await page.evaluate(() => {
+    const panel = document.querySelector('.main-window');
+    panel.style.width = '600px';
+    panel.style.height = '600px';
+    panel.style.marginLeft = '350px';
+    ytPlayer.duration = 3600;
+    ytPlayer.position = 1800;
+    ytPlayer.state = YT.PlayerState.PAUSED;
+  });
+  const slider = page.locator('#scrubber');
+  await page.waitForFunction(() => document.querySelector('#scrubber').value === '50');
+  const bounds = await slider.boundingBox();
+  return { page, slider, x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2,
+    width: bounds.width - 16 };
+}
+
+for (const [browserName, browserType] of [['Chromium', chromium], ['Firefox', firefox]]) {
+  test(`playback scrubbing avoids percentage snapping and preserves keyboard seeking in ${browserName}`,
+    { timeout: 60000 }, async (t) => {
+      const { page, slider, x, y, width } = await prepareScrubber(t, browserType);
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      assert.equal(Number(await slider.inputValue()), 50, 'grabbing the thumb must not jump');
+      await page.mouse.move(x + 3, y);
+      const target = Number(await slider.inputValue()) / 100 * 3600;
+      assert.ok(Math.abs(target - (1800 + 3 / width * 3600)) < 0.001);
+      assert.ok(Math.abs(target / 36 - Math.round(target / 36)) > 0.01, 'not a 1% step');
+      await page.waitForTimeout(300);
+      assert.equal(Number(await slider.inputValue()) / 100 * 3600, target, 'polling must not override a drag');
+      assert.equal(await page.evaluate(() => playerEvents.filter(([type]) => type === 'seek').length), 0);
+      await page.mouse.up();
+      const seeks = await page.evaluate(() => playerEvents.filter(([type]) => type === 'seek'));
+      assert.equal(seeks.length, 1);
+      assert.ok(Math.abs(seeks[0][1] - target) < 0.001);
+      assert.equal(await page.evaluate(() => ytPlayer.state), 2);
+      assert.equal(await page.locator('#scrubber-preview').isHidden(), true);
+
+      await slider.press('ArrowRight');
+      assert.ok(Math.abs(await page.evaluate(() => ytPlayer.position) - target - 1) < 0.001);
+      await slider.press('Shift+ArrowLeft');
+      await slider.press('Control+ArrowRight');
+      assert.ok(Math.abs(await page.evaluate(() => ytPlayer.position) - target - 1) < 0.001);
+      await slider.press('End');
+      assert.equal(await page.evaluate(() => ytPlayer.position), 3600);
+      await slider.press('Home');
+      assert.equal(await page.evaluate(() => ytPlayer.position), 0);
+
+      await page.mouse.click(x + width * 0.123, y);
+      assert.ok(Math.abs(await page.evaluate(() => ytPlayer.position) - 3600 * 0.623) < 3600 / width,
+        'click target is accurate to one pointer pixel');
+      assert.match(await slider.getAttribute('aria-valuetext'), /\d+:\d+\.\d{3}/);
+    });
+
+  for (const modifier of ['Shift', 'Control']) {
+    test(`${modifier} precision scrubbing changes sensitivity without jumps in ${browserName}`,
+      { timeout: 60000 }, async (t) => {
+        const { page, slider, x, y, width } = await prepareScrubber(t, browserType);
+        await page.evaluate(() => { ytPlayer.state = YT.PlayerState.PLAYING; });
+        await page.keyboard.down(modifier);
+        await page.mouse.move(x + 20, y);
+        await page.mouse.down();
+        assert.equal(Number(await slider.inputValue()), 50, 'modified click starts from current position');
+        await page.mouse.move(x + 40, y);
+        const first = Number(await slider.inputValue()) / 100 * 3600;
+        assert.ok(Math.abs(first - (1800 + 20 / width * 3600 * 0.1)) < 0.001);
+        await page.mouse.move(x + 40, y + 120);
+        assert.equal(Number(await slider.inputValue()) / 100 * 3600, first, 'vertical-only movement is stable');
+        assert.match(await page.locator('#scrubber-preview').textContent(), /40x finer/);
+        await page.mouse.move(x + 60, y + 120);
+        const fine = Number(await slider.inputValue()) / 100 * 3600;
+        assert.ok(Math.abs(fine - first - 20 / width * 3600 * 0.025) < 0.001);
+        await page.mouse.move(x + 60, y - 120);
+        assert.equal(Number(await slider.inputValue()) / 100 * 3600, fine, 'above/below transition is stable');
+        await page.keyboard.up(modifier);
+        await page.mouse.move(x + 60, y);
+        assert.equal(Number(await slider.inputValue()) / 100 * 3600, fine);
+        await page.mouse.move(x + 70, y);
+        const ordinary = Number(await slider.inputValue()) / 100 * 3600;
+        assert.ok(Math.abs(ordinary - fine - 10 / width * 3600) < 0.001);
+        await page.keyboard.down(modifier);
+        await page.mouse.move(x + 70, y + 120);
+        assert.equal(Number(await slider.inputValue()) / 100 * 3600, ordinary);
+        await page.mouse.up();
+        await page.keyboard.up(modifier);
+        const seeks = await page.evaluate(() => playerEvents.filter(([type]) => type === 'seek'));
+        assert.equal(seeks.length, 1);
+        assert.ok(Math.abs(seeks[0][1] - ordinary) < 0.001);
+        assert.equal(await page.evaluate(() => ytPlayer.state), 1, 'seeking preserves playing state');
+      });
+  }
+
+  test(`playback drags cancel safely and clamp endpoints in ${browserName}`, { timeout: 60000 }, async (t) => {
+    const { page, slider, x, y, width } = await prepareScrubber(t, browserType);
+    for (const cancellation of ['Escape', 'pointercancel', 'lostpointercapture', 'blur', 'track-change']) {
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 20, y);
+      await page.evaluate(() => controls.scrubber.dispatchEvent(
+        new PointerEvent('pointercancel', { pointerId: scrubberDrag.pointerId + 1 }),
+      ));
+      assert.equal(await page.evaluate(() => scrubbing), true, 'another pointer must not cancel this drag');
+      if (cancellation === 'Escape') await page.keyboard.press('Escape');
+      else await page.evaluate((type) => {
+        if (type === 'blur') window.dispatchEvent(new Event('blur'));
+        else if (type === 'track-change') playTrack(playingList, playingTrack);
+        else controls.scrubber.dispatchEvent(new PointerEvent(type, { pointerId: scrubberDrag.pointerId }));
+      }, cancellation);
+      await page.mouse.up();
+      assert.equal(await page.evaluate(() => scrubbing), false);
+      assert.equal(await page.locator('#scrubber-preview').isHidden(), true);
+      assert.equal(await page.evaluate(() => playerEvents.filter(([type]) => type === 'seek').length), 0);
+      if (cancellation === 'track-change') await page.evaluate(() => {
+        ytPlayer.position = 1800;
+        ytPlayer.state = YT.PlayerState.PAUSED;
+      });
+      await page.waitForFunction(() => document.querySelector('#scrubber').value === '50');
+    }
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + width, y);
+    assert.equal(Number(await slider.inputValue()), 100);
+    await page.mouse.move(x - width, y);
+    assert.equal(Number(await slider.inputValue()), 0);
+    await page.mouse.up();
+    assert.equal(await page.evaluate(() => ytPlayer.position), 0);
+  });
+}
+
 for (const [browserName, browserType] of [['Chromium', chromium], ['Firefox', firefox]]) {
   test(`Space controls playback and Shift+Space taps BPM in ${browserName}`, { timeout: 20000 }, async (t) => {
     const { page } = await setup(t, undefined, { browserType });

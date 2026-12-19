@@ -182,6 +182,8 @@ let playbackHighlight = null;
 let lastPlayedVideoId = null;
 let lastPlayedWasLocal = false;
 let scrubbing = false;
+let scrubberDrag = null;
+const scrubberPreview = document.querySelector('#scrubber-preview');
 let savedLocations = new Map();
 let savedLocationsReadError = false;
 let savedLocationsRenderKey = '';
@@ -885,6 +887,10 @@ function formatClock(totalSeconds) {
 function updateTimeDisplay(position, duration) {
   displayedPosition = position;
   displayedDuration = duration;
+  const positionText = formatLocationTime(position);
+  if (controls.scrubber.getAttribute('aria-valuetext') !== positionText) {
+    controls.scrubber.setAttribute('aria-valuetext', positionText);
+  }
   const text = showTimeRemaining
     ? (duration > 0 ? `-${formatClock(Math.ceil(duration - position))}` : '--:--')
     : formatClock(position);
@@ -1001,6 +1007,7 @@ function updateActualSpeed() {
 }
 
 function resetTransportDisplay() {
+  cancelScrubberDrag();
   playerIsPlaying = false;
   speedPlaybackError = false;
   updateActualSpeed();
@@ -1784,6 +1791,7 @@ function resetLiveTempo({ forgetBeat = false } = {}) {
 }
 
 function seekPlayback(position) {
+  cancelScrubberDrag();
   resetLiveTempo();
   ytPlayer.seekTo(position, true);
 }
@@ -3243,6 +3251,7 @@ function onPlayerStateChange(event) {
 }
 
 function onPlayerError() {
+  cancelScrubberDrag();
   playerIsPlaying = false;
   speedPlaybackError = true;
   updateActualSpeed();
@@ -3913,6 +3922,113 @@ document.querySelectorAll('[data-control]').forEach((control) => {
     const value = control.dataset.control === 'speed' ? String(currentSpeedRate()) : control.value;
     announceEvent({ type: 'change', name: control.dataset.control, value });
   });
+});
+
+function cancelScrubberDrag(event) {
+  if (!scrubberDrag || (event instanceof PointerEvent && event.pointerId !== scrubberDrag.pointerId)) return;
+  const { pointerId } = scrubberDrag;
+  scrubberDrag = null;
+  scrubbing = false;
+  scrubberPreview.hidden = true;
+  if (controls.scrubber.hasPointerCapture(pointerId)) controls.scrubber.releasePointerCapture(pointerId);
+  const duration = currentDuration();
+  const position = ytReady ? ytPlayer.getCurrentTime() : 0;
+  controls.scrubber.value = duration > 0 ? (position / duration) * 100 : 0;
+  updateTimeDisplay(position, duration);
+  announceEvent({ type: 'cancel', name: 'scrubber' });
+}
+
+function showScrubberPreview(sensitivity) {
+  const target = Number(controls.scrubber.value) / 100 * scrubberDrag.duration;
+  const precision = sensitivity < 1 ? ` | ${Math.round(1 / sensitivity)}x finer` : '';
+  scrubberPreview.textContent = `${formatLocationTime(target)}${precision} | release to seek`;
+  scrubberPreview.hidden = false;
+}
+
+controls.scrubber.addEventListener('pointerdown', (event) => {
+  if (event.button !== 0 || !event.isPrimary || scrubberDrag) return;
+  event.preventDefault();
+  const duration = currentDuration();
+  if (!ytReady || !playingTrack || !(duration > 0)) {
+    announceEvent({ type: 'error', name: 'Load a video with a known duration before seeking.' });
+    return;
+  }
+  controls.scrubber.focus({ preventScroll: true });
+  cancelNudgePreview(true);
+  const bounds = controls.scrubber.getBoundingClientRect();
+  // Allow for the 12px thumb and its borders, keeping grabs on the thumb jump-free.
+  const left = bounds.left + 8;
+  const width = Math.max(1, bounds.width - 16);
+  const current = Number(controls.scrubber.value);
+  const onThumb = Math.abs(event.clientX - (left + current / 100 * width)) <= 8;
+  scrubberDrag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY,
+    width, duration, track: playingTrack };
+  controls.scrubber.setPointerCapture(event.pointerId);
+  if (!onThumb && !event.shiftKey && !event.ctrlKey) {
+    controls.scrubber.value = Math.max(0, Math.min(100, (event.clientX - left) / width * 100));
+  }
+  controls.scrubber.dispatchEvent(new Event('input', { bubbles: true }));
+  showScrubberPreview(event.shiftKey || event.ctrlKey ? 0.1 : 1);
+});
+
+controls.scrubber.addEventListener('pointermove', (event) => {
+  if (!scrubberDrag || event.pointerId !== scrubberDrag.pointerId) return;
+  if (playingTrack !== scrubberDrag.track) {
+    cancelScrubberDrag();
+    return;
+  }
+  const sensitivity = event.shiftKey || event.ctrlKey
+    ? Math.max(0.001, 0.1 / (1 + Math.abs(event.clientY - scrubberDrag.y) / 40)) : 1;
+  // Integrate horizontal deltas: vertical motion and modifier changes alone never jump the target.
+  const delta = (event.clientX - scrubberDrag.x) / scrubberDrag.width * 100 * sensitivity;
+  scrubberDrag.x = event.clientX;
+  controls.scrubber.value = Math.max(0, Math.min(100, Number(controls.scrubber.value) + delta));
+  controls.scrubber.dispatchEvent(new Event('input', { bubbles: true }));
+  showScrubberPreview(sensitivity);
+});
+
+controls.scrubber.addEventListener('pointerup', (event) => {
+  if (!scrubberDrag || event.pointerId !== scrubberDrag.pointerId) return;
+  if (playingTrack !== scrubberDrag.track) {
+    cancelScrubberDrag();
+    return;
+  }
+  scrubberDrag = null;
+  scrubberPreview.hidden = true;
+  controls.scrubber.releasePointerCapture(event.pointerId);
+  controls.scrubber.dispatchEvent(new Event('change', { bubbles: true }));
+});
+controls.scrubber.addEventListener('pointercancel', cancelScrubberDrag);
+controls.scrubber.addEventListener('lostpointercapture', cancelScrubberDrag);
+window.addEventListener('blur', cancelScrubberDrag);
+controls.scrubber.addEventListener('contextmenu', (event) => {
+  if (scrubberDrag) event.preventDefault();
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || !scrubberDrag) return;
+  event.preventDefault();
+  event.stopPropagation();
+  cancelScrubberDrag();
+}, { capture: true });
+
+controls.scrubber.addEventListener('keydown', (event) => {
+  const direction = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1,
+    PageDown: -10, PageUp: 10 }[event.key];
+  if (!direction && event.key !== 'Home' && event.key !== 'End') return;
+  event.preventDefault();
+  if (scrubberDrag) return;
+  const duration = currentDuration();
+  if (!ytReady || !playingTrack || !(duration > 0)) {
+    announceEvent({ type: 'error', name: 'Load a video with a known duration before seeking.' });
+    return;
+  }
+  const step = event.shiftKey || event.ctrlKey ? 0.1 : 1;
+  const position = Number(controls.scrubber.value) / 100 * duration;
+  const target = event.key === 'Home' ? 0 : event.key === 'End' ? duration
+    : Math.max(0, Math.min(duration, position + direction * step));
+  controls.scrubber.value = target / duration * 100;
+  controls.scrubber.dispatchEvent(new Event('input', { bubbles: true }));
+  controls.scrubber.dispatchEvent(new Event('change', { bubbles: true }));
 });
 
 let speedKeyChanged = false;

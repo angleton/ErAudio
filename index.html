@@ -159,7 +159,9 @@
       <div class="scrubber-panel">
         <label class="sr-only" for="scrubber">Track position</label>
         <div class="scrubber-track">
-          <input type="range" class="winamp-slider scrubber" id="scrubber" data-control="scrubber" min="0" max="100" value="0">
+          <input type="range" class="winamp-slider scrubber" id="scrubber" data-control="scrubber" min="0" max="100" step="any" value="0" aria-describedby="scrubber-help" title="Drag to seek. Hold Shift or Ctrl for precision; move above or below the bar for finer control. Escape cancels.">
+          <span class="sr-only" id="scrubber-help">Drag to seek. Hold Shift or Ctrl for precision, then move above or below the bar for finer horizontal control. Release to seek; Escape cancels. Arrow keys seek one second, or one tenth of a second with Shift or Ctrl.</span>
+          <output id="scrubber-preview" class="scrubber-preview" for="scrubber" hidden></output>
           <div class="saved-locations" id="saved-locations" aria-label="Saved playback locations"></div>
           <div class="listen-heat" id="listen-heat" aria-hidden="true"></div>
         </div>
