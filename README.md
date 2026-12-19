@@ -1,12 +1,16 @@
 # ErAudio YouTube Web Player (with Pitchfork High-Granularity Control)
 
+**ErAudio:** /ɛr ˈɔdi.oʊ/ (“air-AW-dee-oh”)
+
 **No installation. No browser extension. No account required to start listening.**
 
 Open [ErAudio](https://ericangleton.com/eraudio/) in your browser for Winamp-inspired YouTube playback, precise speed controls, and private listening statistics. Google sign-in is optional for history sync; live audio visualization and automatic BPM detection require permission to share the ErAudio tab's audio.
 
-**ErAudio’s TOP panel ranks both whole videos and specific segments by time actually played in ErAudio.** See which videos you listen to most and which parts you keep coming back to.
+Select the **?** button in the main title bar to open this documentation on GitHub.
 
-**ErAudio:** /ɛr ˈɔdi.oʊ/ (“air-AW-dee-oh”)
+When a newer published version is available, ErAudio checks when playback starts and shows a green refresh arrow in both the main and Listening History title bars. Select either arrow to refresh; updates are never forced.
+
+**ErAudio’s TOP panel ranks both whole videos and specific segments by time actually played in ErAudio.** See which videos you listen to most and which parts you keep coming back to.
 
 A retro YouTube audio web player interface inspired by the classic **Winamp 2.x skin**, branded as **ErAudio**, and paired with a **Pitchfork**-style playback speed control.
 
@@ -37,6 +41,8 @@ Pasting links works this way. For YouTube API features, configure your own crede
 Read the [ErAudio Privacy Policy](https://ericangleton.com/privacy.html). The source is [`privacy.html`](./privacy.html), and the player links to it from its footer.
 
 Squarespace holds the `ericangleton.com` registration and DNS; GitHub Pages hosts the site. The homepage currently redirects to ErAudio at `/eraudio/`, and the blog is at `/blog/`. Squarespace's apex A records point to GitHub Pages. Preserve email-related DNS records if making future web-hosting changes.
+
+Blog and tracker pages use canonical URLs derived from `site/_data/site.json`. The homepage canonicalizes to `/eraudio/`, both privacy-policy paths canonicalize to `/privacy.html`, and the visualizer previews identify their own URLs as canonical.
 
 The HTML pages include a limited Content Security Policy that blocks base URL changes and embedded objects. It does not restrict scripts or prevent framing. GitHub Pages does not support custom response headers; HSTS and framing protection require a hosting service or proxy that can set HTTP headers.
 
@@ -171,6 +177,12 @@ For a small Windows console experiment, see the [PowerShell audio visualizer](./
 
 ## 🚀 Project Overview & Architecture
 
+### How the pieces fit together
+
+![Diagram: browsers signed in with the same Google account send plays to ErAudio's Cloudflare backend, where a Worker merges them into one D1 database record per account. The same backend also runs blog roadmap voting and GitHub-to-Salesforce issue sync, which never touch listening history. MotherDuck is a separate manual export used for personal charts and is not connected to ErAudio.](architecture-overview.svg)
+
+In plain terms: each browser records your listening on its own. When you sign in with the same Google account, those browsers all read and write **one record** in ErAudio's backend, so TOP and HIST show the same picture everywhere. The same backend also handles blog roadmap voting and keeps GitHub Issues mirrored to a Salesforce tracker, but neither of those touches listening history. MotherDuck is not part of the backend at all: it is an optional, by-hand step where you EXPORT your history as a JSON file and load it in yourself to make charts, as the [blog post](https://ericangleton.com/blog/listening-history-with-motherduck/) did. The diagram is a plain SVG ([architecture-overview.svg](./architecture-overview.svg)), so it can be edited in any text or vector editor.
+
 ### Current Stage: Version 5.0
 * **Standalone UI (`index.html`, `styles.css`, `app.js`):** Pixel-styled HTML5 layout for the ErAudio player, audio playlist, and Pitchfork plugin deck.
   Without a saved size, the main player fills the browser's available height, even with other panes open. Drag its bottom edge to resize it, or focus the resize handle and press **Up** or **Down**. The chosen height is saved in this browser and capped at the browser height. Scroll the page to reach panes above or below the player. In smaller windows, scroll within the player to reach its controls. Pane-button arrows indicate where each pane opens: above, below, or to either side. Browser zoom remains available to adjust the overall size.
@@ -183,8 +195,8 @@ For a small Windows console experiment, see the [PowerShell audio visualizer](./
 * **Time display:** Click the timer to switch between elapsed and remaining video time. Remaining time has a minus sign; `--:--` means the duration is not available. You can also focus the timer and press **Enter**.
 * **Scrolling title:** Click anywhere in the title area to show the beginning. Hold the left mouse button and drag left to see the end, or drag right to move the beginning across the title area instead of stopping at the left edge. Scrolling resumes from where you release it. Right-button dragging starts at the beginning and pauses briefly after release. The title does not affect playback. Right-click the spectrum below it for visualizer settings.
 * **Visualizer playback:** Left-click the visualizer outside the title area to play or pause, or focus its playback control and press **Enter** or **Space**. The timer and audio-sharing button keep their own actions.
-* **Visualizer fullscreen:** Once tab audio is shared, click the fullscreen button at the upper right of the frequency display. The timer and scrolling title stay at the top. Click **×** or press any key, including **Esc**, to return without interrupting playback. Fullscreen also closes if audio sharing stops.
-* **Keyboard shortcuts:** Press **Space** to play or pause, even when an ErAudio button is focused. Press **Shift+Space** to tap the focused DJ BPM button, or the main BPM readout if neither DJ BPM button is focused. Spaces still work normally in editable text fields. Use **Enter** to activate buttons, checkboxes and radio buttons; hold **Enter** for temporary speed controls. The embedded YouTube player handles its own keyboard input.
+* **Visualizer fullscreen:** Once tab audio is shared, click the fullscreen button at the upper right of the frequency display. The timer and scrolling title stay at the top. Click **×** or press any key other than **S** (including **Esc**) to return without interrupting playback; **S** taps the main BPM readout without leaving fullscreen. Fullscreen also closes if audio sharing stops.
+* **Keyboard shortcuts:** Press **Space** to play or pause, even when an ErAudio button is focused. Press **S** to tap the main BPM readout; held repeats are ignored, and it does not trigger while typing or using a modifier shortcut. Press **Shift+Space** to tap the focused DJ BPM button, or the main BPM readout if neither DJ BPM button is focused. Spaces still work normally in editable text fields. Use **Enter** to activate buttons, checkboxes and radio buttons; hold **Enter** for temporary speed controls. The embedded YouTube player handles its own keyboard input.
 * **Listening history:** ErAudio records which parts of each video you actually play, locally in this browser's IndexedDB (no account or network needed). Each record is a span of video seconds, written when playback pauses, seeks, ends, or the video changes. Time spent paused or buffering is not counted, a seek through a part of the video is not a listen (spans under 5 seconds are ignored), and resuming where you left off continues the same span. Because spans are positions in the video, playback speed does not affect them, and chapters or timestamps are only labels applied when the history is read, so they also work for videos that have none or whose markers change. A playback session counts as one play when it records a span of at least 5 seconds. The position bar has a heat strip below it, and each chapter or timestamp in the Chapters window shows a badge such as `x1.5`, the average number of times that section was heard; hotter colors mean more listening. In **TOP**, select **SEGMENTS** or **VIDEOS** to rank passages or whole videos by total listening time, highest first. Time is measured in video time; listen count for segments and play count for whole videos break ties. **EXPORT** and **IMPORT** back up or merge history as a JSON file. **MANAGE HISTORY** explains the deletion scope, offers a backup, and requires typing `DELETE HISTORY` before deletion. The browser may delete site data, so export it if you want to keep it. Tracking is approximate and unavailable if the browser blocks IndexedDB.
   History is associated with the YouTube video ID, so listening to the same video in Local Videos and YouTube playlists contributes to the same TOP entry and heat map. Segment listens count qualifying spans; whole-video plays count playback sessions, so these numbers can differ.
   **TIME PERIOD** filters TOP to all time (the default), today, this week, this month, or this year. Periods follow the browser's local calendar and time zone; the week begins Sunday. Time crossing a period boundary is estimated, and older spans without an end timestamp are assigned to the period when they began. Period-specific video plays count qualifying sessions started during that period. Older history lacks session identifiers, so `≥` marks counts that may be incomplete; all-time counts remain unchanged. The filter does not change the stored history, heat map, or export.
@@ -380,5 +392,6 @@ eraudio/
 ├── app.js            # Player, controls, and saved locations
 ├── history.js        # Local listening history (IndexedDB spans and heat maps)
 ├── screenshot-ui.png # Screenshot of the player UI
+├── architecture-overview.svg # Plain-language diagram of history sync and the backend
 └── README.md         # Project documentation & reference images
 ```

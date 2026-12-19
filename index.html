@@ -5,6 +5,8 @@
   <meta http-equiv="Content-Security-Policy" content="base-uri 'none'; object-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="ErAudio is an audio-first YouTube player with playback-speed controls and optional private listening-history sync.">
+  <link rel="canonical" href="https://ericangleton.com/eraudio/">
+  <meta name="eraudio-build" content="">
   <title>ErAudio - Audio-first YouTube Player</title>
   <link rel="stylesheet" href="styles.css">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -24,7 +26,13 @@
     <!-- LISTENING HISTORY WINDOW -->
     <div class="winamp-window playlist-window history-window" id="history-window" hidden>
       <div class="title-bar pane-title">
-        <div class="title-bar-text">ErAudio Listening History</div>
+        <div class="title-bar-text history-title">
+          <span>ErAudio</span>
+          <button class="update-available" id="app-update" type="button"
+            aria-label="A newer ErAudio version is available. Refresh to load it."
+            title="Refresh to load the latest version" hidden>↑</button>
+          <span>Listening History</span>
+        </div>
         <button class="pane-minimize" type="button" data-action="minimize-pane" data-pane-toggle="btn-hist" aria-label="Minimize listening history" title="Minimize listening history">&minus;</button>
       </div>
 
@@ -92,6 +100,9 @@
       <!-- Title Bar -->
       <div class="title-bar">
         <span class="title-bar-text title-bar-brand tooltip-target" tabindex="0" aria-describedby="brand-pronunciation" data-tooltip="ErAudio: /ɛr ˈɔdi.oʊ/ (“air-AW-dee-oh”)">ErAudio</span>
+        <button class="update-available" id="app-update-main" type="button"
+          aria-label="A newer ErAudio version is available. Refresh to load it."
+          title="Refresh to load the latest version" hidden>↑</button>
         <span class="sr-only" id="brand-pronunciation" role="tooltip">ErAudio: /ɛr ˈɔdi.oʊ/ (“air-AW-dee-oh”)</span>
         <div class="account-controls" id="account-controls" hidden>
           <div id="account-google">
@@ -105,6 +116,9 @@
           <button class="title-bar-text title-bar-login tooltip-target" id="youtube-login" type="button" data-tooltip="Sign in to YouTube" aria-label="Sign in to YouTube"><span id="youtube-login-label">YOUTUBE LOGIN</span></button>
         </div>
         <button class="title-bar-text title-bar-login" id="youtube-settings" type="button">API SETUP</button>
+        <a class="title-bar-help" href="https://github.com/angleton/ErAudio#readme" target="_blank"
+          rel="noopener noreferrer" aria-label="Open ErAudio documentation on GitHub"
+          title="Open ErAudio documentation on GitHub">?</a>
         <div class="connection-hint connection-hint-google" id="google-connection-hint" hidden>
           <div class="connection-hint-content">
             <span>Sign in with Google to sync your listening history.</span>

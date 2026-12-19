@@ -28,20 +28,30 @@ async function get(url, options = {}) {
   return fetch(url, { redirect: 'manual', ...options });
 }
 
-for (const [path, text] of [
-  ['/eraudio/', 'ErAudio'],
-  ['/eraudio/app.js', null],
-  ['/eraudio/styles.css', null],
-  ['/blog/', null],
-  ['/privacy.html', 'Privacy'],
-  ['/salesforce/', 'Salesforce Issue Tracker'],
-  ['/assets/salesforce.js', null],
-  ['/assets/salesforce.css', null],
+for (const [path, text, canonical] of [
+  ['/eraudio/', 'ErAudio', 'https://ericangleton.com/eraudio/'],
+  ['/eraudio/privacy.html', 'Privacy', 'https://ericangleton.com/privacy.html'],
+  ['/eraudio/visualizer/preview.html', 'ErAudio Spectrum Preview', 'https://ericangleton.com/eraudio/visualizer/preview.html'],
+  ['/eraudio/visualizer/carousel-preview.html', 'ErAudio Carousel Preview', 'https://ericangleton.com/eraudio/visualizer/carousel-preview.html'],
+  ['/eraudio/app.js', null, null],
+  ['/eraudio/styles.css', null, null],
+  ['/blog/', null, 'https://ericangleton.com/blog/'],
+  ['/blog/winamp-pitchfork-roots/', null, 'https://ericangleton.com/blog/winamp-pitchfork-roots/'],
+  ['/privacy.html', 'Privacy', 'https://ericangleton.com/privacy.html'],
+  ['/salesforce/', 'Salesforce Issue Tracker', 'https://ericangleton.com/salesforce/'],
+  ['/assets/salesforce.js', null, null],
+  ['/assets/salesforce.css', null, null],
 ]) {
   await check(`${path} returns 200`, async () => {
     const response = await get(`${origin}${path}`);
     assert(response.status === 200, `status ${response.status}`);
-    if (text) assert((await response.text()).includes(text), `missing "${text}"`);
+    if (text || canonical) {
+      const body = await response.text();
+      if (text) assert(body.includes(text), `missing "${text}"`);
+      if (canonical) {
+        assert(body.includes(`<link rel="canonical" href="${canonical}">`), `canonical URL is not ${canonical}`);
+      }
+    }
   });
 }
 
@@ -49,6 +59,8 @@ await check('apex redirects to /eraudio/', async () => {
   const response = await get(`${origin}/`);
   const body = await response.text();
   assert(response.status === 200 && body.includes('url=/eraudio/'), 'homepage does not lead to /eraudio/');
+  assert(body.includes('<link rel="canonical" href="https://ericangleton.com/eraudio/">'),
+    'homepage canonical URL is not the ErAudio player');
 });
 
 await check('http redirects to https', async () => {

@@ -431,6 +431,17 @@ for (const [browserName, browserType] of [['Chromium', chromium], ['Firefox', fi
     assert.equal(await left.locator('.pf-bpm-reading').textContent(), '120');
     assert.equal(await right.locator('.pf-bpm-reading').textContent(), '80');
     assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
+    await page.evaluate(() => { bpmTaps.get('live-bpm').length = 0; });
+    await page.keyboard.down('s');
+    assert.equal(await page.evaluate(() => bpmTaps.get('live-bpm').length), 1);
+    await page.keyboard.down('s');
+    assert.equal(await page.evaluate(() => bpmTaps.get('live-bpm').length), 1);
+    await page.keyboard.up('s');
+    await page.clock.runFor(500);
+    await page.keyboard.press('s');
+    assert.equal(await page.evaluate(() => bpmTaps.get('live-bpm').length), 2);
+    assert.equal(await page.locator('#live-bpm').textContent(), '120 BPM');
+    assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 2);
 
     const checkbox = page.locator('#bpm-left-auto');
     await checkbox.focus();
@@ -456,8 +467,12 @@ for (const [browserName, browserType] of [['Chromium', chromium], ['Firefox', fi
     await input.press('Shift+Space');
     await input.type('second');
     assert.equal(await input.inputValue(), 'first  second');
+    const liveBpmTapCount = await page.evaluate(() => bpmTaps.get('live-bpm').length);
+    await input.press('s');
+    assert.equal(await input.inputValue(), 'first  seconds');
+    assert.equal(await page.evaluate(() => bpmTaps.get('live-bpm').length), liveBpmTapCount);
     assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
-    assert.equal(await page.locator('#live-bpm').textContent(), '100 BPM');
+    assert.equal(await page.locator('#live-bpm').textContent(), '120 BPM');
   });
 }
 
@@ -2011,6 +2026,10 @@ test('visualizer fullscreen keeps the timer and title at the top without interru
   await page.keyboard.press('Shift+Space');
   assert.equal(await page.evaluate(() => bpmTaps.get('live-bpm').length), tapCount + 1);
   assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
+  assert.notEqual(await page.evaluate(() => document.fullscreenElement), null);
+  const fullscreenTapCount = await page.evaluate(() => bpmTaps.get('live-bpm').length);
+  await page.keyboard.press('s');
+  assert.equal(await page.evaluate(() => bpmTaps.get('live-bpm').length), fullscreenTapCount + 1);
   assert.notEqual(await page.evaluate(() => document.fullscreenElement), null);
   await fullscreen.click();
   await page.getByRole('button', { name: 'Enter visualizer fullscreen' }).waitFor();
