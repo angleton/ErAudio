@@ -391,6 +391,7 @@ eraudio/
 ├── styles.css        # Retro ErAudio classic skin stylesheet
 ├── app.js            # Player, controls, and saved locations
 ├── history.js        # Local listening history (IndexedDB spans and heat maps)
+├── assets/desktop/   # Master PNG and multi-size Windows ICO for a future desktop app
 ├── screenshot-ui.png # Screenshot of the player UI
 ├── architecture-overview.svg # Plain-language diagram of history sync and the backend
 └── README.md         # Project documentation & reference images
