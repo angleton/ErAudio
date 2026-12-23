@@ -1,0 +1,130 @@
+# ErAudio Windows desktop prototype
+
+The Rust/Tauri desktop app shares the browser player's interface and code. It
+is a work in progress, not yet a beta release. A YouTube sample has played in a
+local installed test build, and desktop Google sign-in has succeeded. Player
+identity, broader installed-app behavior, and incremental cross-device history
+sync still need verification. Continue using the browser player for normal use.
+
+The existing **VID** pane is always enabled on desktop and cannot be hidden
+with its button. Playback pauses if the player is obscured by a dialog, scrolled
+mostly out of view, or the window is minimized. Starting playback brings the
+video into view; an automatic next track is cued rather than played if the
+player is not sufficiently visible. A local installed test confirmed that
+minimizing pauses playback and restoring leaves it paused. Other visibility
+cases still require installed-app verification, and these safeguards do not
+establish overall YouTube policy compliance. The web player retains its
+optional **VID** toggle.
+
+## Uninstalling and backing up history
+
+The uninstaller's data-deletion option is unchecked by default. Leave it
+unchecked to keep the local WebView profile, including listening history,
+saved locations, and settings, for a later reinstall. Selecting it deletes
+that local data; history already synced to your account is not deleted.
+History that has not synced is only available locally. When keeping the data,
+the interactive uninstaller shows its location under `%LOCALAPPDATA%` and
+explains that reinstalling under the same Windows account can use it again.
+Sign back in to the same ErAudio account to access that account's history.
+This keeps the profile in place; it does not create a separate backup. The
+profile can also contain other personal app data, so consider that on shared
+computers.
+
+The updated uninstaller asks for confirmation before interactive deletion.
+The currently installed uninstaller will not include these messages until this
+version is installed. An explicit `/DELETEAPPDATA` switch in silent or passive
+mode deletes local data without an interactive confirmation.
+
+Before deleting local data, open ErAudio, select **TOP**, and use **EXPORT**
+to save a JSON backup outside the app's data folder. Verify the downloaded
+file before uninstalling. **IMPORT** can restore an exported history later.
+An export covers the currently active history: signed-out local history and
+each signed-in account's history are separate, so export each one you want
+to keep. Saved locations are not included in the listening-history backup.
+To keep them, select each video with saved locations and use the separate
+**EXPORT LOCATIONS** control for that video.
+
+## Development and builds
+
+On Windows with Rust, Node.js, the MSVC C++ build tools, and WebView2 installed,
+run the following from the repository root in an MSVC-enabled PowerShell:
+
+```powershell
+cd desktop
+npm ci
+$env:TAURI_SIGNING_PRIVATE_KEY = Join-Path $env:LOCALAPPDATA 'ErAudio\update-signing\eraudio-updater.key'
+npm run build
+Remove-Item Env:\TAURI_SIGNING_PRIVATE_KEY
+```
+
+For development, run `npm --prefix desktop run dev` from the repository root
+in an MSVC-enabled shell. It serves the bundled frontend through the desktop
+origin rather than Tauri's localhost development server, so desktop
+authentication and capture use the same origin as the installed app.
+
+The release build needs ErAudio's private update-signing key and produces a
+per-user NSIS installer and its signature under
+`desktop\src-tauri\target\release\bundle\nsis\`. It remaps local build paths
+and checks the executable for those paths; do not distribute the installer if
+this check fails. The checked build currently supports only the default target
+and no additional build arguments. Never commit or share the private key; keep
+a secure, recoverable backup. Losing it prevents existing installations from
+accepting updates signed by a replacement. Update signing is separate from
+Windows code signing.
+
+The app writes bounded local JSONL diagnostics to a `logs` folder next to its
+executable; these logs exclude credentials, audio, and listening-history
+details. Logging failures during startup and playback are displayed in the app.
+
+On Windows the prototype requests exclusive access to its WebView2 profile for
+audio isolation. If the profile cannot be opened, startup reports an error
+instead of using a shared profile. An experimental process-loopback capture is
+available only in debug builds. A device-backed test verifies isolation between
+two synthetic audio processes; a manual debug-build check also showed the
+visualizer responding to WebView audio but not an independent test tone. A
+repeatable WebView isolation test is still needed, so capture remains disabled
+in release builds. The desktop app does not fall back to browser screen or tab
+sharing. Debug capture stops if its visualizer stops reading audio for 30
+seconds; it can then be enabled again.
+
+To rerun the process isolation test from the repository root in an MSVC-enabled
+PowerShell, use the following command. It briefly plays two quiet test tones
+through the default Windows audio output:
+
+```powershell
+cargo test --manifest-path desktop\src-tauri\Cargo.toml --lib --locked capture::tests::captures_only_the_selected_process_when_another_process_is_playing -- --ignored
+```
+
+The desktop prototype checks its beta update feed at startup and hourly. It
+downloads and verifies an available update in the background, retaining it in
+memory while the app runs and retrying failed checks. Account-specific
+checkpoints can save paused playback details and listening-history state across
+restarts, but they are not yet connected to installation or playback
+restoration. No automatic update will be applied. The feed will be created when
+the beta is ready. Update errors and downloaded updates appear as a compact
+title-bar status; hover over or keyboard-focus it for details.
+
+## Desktop installer provenance
+
+The manually started **Build and attest desktop installer** GitHub Actions
+workflow builds from `main`, creates a GitHub provenance attestation, and
+uploads the installer as a workflow artifact. It does not publish a release or
+use the private updater-signing key. After downloading an installer from a
+release or workflow run, verify its provenance with:
+
+```powershell
+gh attestation verify 'path\to\ErAudio Desktop_setup.exe' -R angleton/ErAudio --signer-workflow angleton/ErAudio/.github/workflows/desktop-attestation.yml --source-ref refs/heads/main
+```
+
+The workflow generates a desktop version from its GitHub Actions run number and
+attempt (`0.<run>.<attempt>`); the version appears in the artifact and
+installer names. Versions order by run number, then attempt: an old run retried
+later is still older than a newer run. Local builds retain the version in the
+desktop configuration. For a future updater release, download and verify the
+attested workflow artifact, then sign that exact installer locally using
+`npm --prefix desktop exec -- tauri signer sign --app-version <version> --private-key-path <private-key-path> <installer>`
+from the repository root. The signing version must match the generated
+installer version. Publish the unchanged installer and its detached `.sig`;
+rebuilding, Windows code-signing, or otherwise changing the installer after
+attestation invalidates the attestation. Update signing and GitHub provenance
+attestations do not establish that the installer is malware-free.

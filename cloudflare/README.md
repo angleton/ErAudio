@@ -251,6 +251,10 @@ migration is needed for an existing test database. A
 Google account and a real isolated deployment are required to validate the
 actual popup and consent flow; automated tests use mocks.
 
+Keep the `fetch_redirect_error` compatibility flag in [wrangler.toml](wrangler.toml):
+Google token exchanges reject redirects and require this flag with the current
+compatibility date.
+
 ## Configure your own deployment
 
 The repository is already configured for its existing Worker and database.
@@ -282,6 +286,15 @@ unless you intend to set up a separate deployment.
    exact origins allowed to call the Worker and set `GOOGLE_CLIENT_ID` to your
    Google web client ID. Include `http://localhost:8000` if you want to sync
    while running locally.
+   The desktop prototype additionally needs its Google Desktop client ID in
+   `GOOGLE_DESKTOP_CLIENT_ID`, `https://tauri.localhost` in `APP_ORIGINS`, and
+   its Desktop client secret stored as the Worker secret
+   `GOOGLE_DESKTOP_CLIENT_SECRET` using `npx wrangler secret put`. Never place
+   the secret in source, the desktop app, or chat. Desktop authorization uses
+   the system browser and a loopback callback; its refresh token is returned
+   to the desktop app, not stored by the Worker. The existing Worker has the
+   desktop client ID and origin configured, and the secret name is present;
+   the live Google sign-in and history flow still need end-to-end verification.
 5. Apply the initial history schema and pairing schema to the **new** database,
    then deploy the Worker. Run these commands separately from the `cloudflare`
    directory, waiting for each to finish successfully. Replace `eraudio-history`

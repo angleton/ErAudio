@@ -1,0 +1,47 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "ErAudio Desktop",
+  "version": "0.1.0",
+  "identifier": "com.ericangleton.eraudio.desktop",
+  "build": {
+    "beforeDevCommand": "npm run prepare:frontend",
+    "beforeBuildCommand": "npm run prepare:frontend",
+    "frontendDist": "../frontend"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [{
+      "label": "main",
+      "create": false,
+      "title": "ErAudio",
+      "width": 1000,
+      "height": 900,
+      "minWidth": 480,
+      "minHeight": 480,
+      "useHttpsScheme": true
+    }]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDgwOEQyRTIxRjhCMEE0QzcKUldUSHBMRDRJUzZOZ0ZvT2tQQ0pWampmT3QzcGhaUEdhRnVxN2tvRklMUzc3MlJJdlc2OGNsNWsK",
+      "endpoints": ["https://github.com/angleton/ErAudio/releases/download/desktop-beta/latest.json"],
+      "requireSignedVersion": true
+    }
+  },
+  "bundle": {
+    "active": true,
+    "createUpdaterArtifacts": true,
+    "targets": ["nsis"],
+    "icon": ["../../assets/desktop/eraudio.ico"],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["English"],
+        "customLanguageFiles": {
+          "English": "./windows/english.nsh"
+        },
+        "installerHooks": "./windows/hooks.nsh"
+      }
+    }
+  }
+}

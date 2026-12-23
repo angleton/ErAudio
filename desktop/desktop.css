@@ -1,0 +1,24 @@
+#desktop-update-status {
+  flex: none;
+  margin: 0 6px;
+  color: #ffcc00;
+  font: bold 10px var(--font-mono);
+  white-space: nowrap;
+}
+
+#desktop-update-status:focus-visible {
+  outline: 2px solid var(--accent-gold);
+  outline-offset: 2px;
+}
+
+.account-title:has(#desktop-update-status:not([hidden])) #account-controls {
+  flex: 2 1 0;
+}
+
+.account-title:has(#desktop-update-status:not([hidden])) .youtube-control {
+  flex: 1 1 0;
+}
+
+#btn-video[aria-disabled="true"] {
+  cursor: not-allowed;
+}

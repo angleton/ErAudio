@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import worker from '../cloudflare/history-worker.mjs';
 import client from '../history-sync.js';
+import history from '../history.js';
 import { audience, jwk, token, testDatabase } from './history-fixture.mjs';
 
 const origin = 'http://localhost:8000';
@@ -48,7 +49,125 @@ test('exchanges Google codes for verified identity and only returns access token
   tokenReply = { ...tokenReply, scope: 'openid https://www.googleapis.com/auth/youtube.readonly',
     id_token: token('10000001', { aud: 'wrong' }) };
   assert.equal((await worker.fetch(request(), env)).status, 401);
+  tokenReply.id_token = token('10000001', { aud: 'desktop.apps.googleusercontent.com' });
+  assert.equal((await worker.fetch(request(), {
+    ...env, GOOGLE_DESKTOP_CLIENT_ID: 'desktop.apps.googleusercontent.com',
+  })).status, 401);
   assert.equal((await worker.fetch(request(), { ...env, GOOGLE_CLIENT_SECRET: '' })).status, 503);
+});
+
+test('desktop authorization exchanges and refreshes only validated Google credentials', async (t) => {
+  const db = testDatabase();
+  t.after(() => db.close());
+  const desktopOrigin = 'https://tauri.localhost';
+  const desktopAudience = 'desktop.apps.googleusercontent.com';
+  const nonce = 'n'.repeat(43);
+  const verifier = 'v'.repeat(64);
+  const redirectUri = 'http://127.0.0.1:49152/oauth/callback';
+  const env = { APP_ORIGINS: `${origin},${desktopOrigin}`, GOOGLE_CLIENT_ID: audience, HISTORY_DB: db,
+    GOOGLE_DESKTOP_CLIENT_ID: desktopAudience, GOOGLE_DESKTOP_CLIENT_SECRET: 'desktop-test-secret' };
+  let tokenReply = { id_token: token('10000001', { aud: desktopAudience, nonce }),
+    access_token: 'desktop-access', refresh_token: 'desktop-refresh',
+    scope: 'openid email https://www.googleapis.com/auth/youtube.readonly' };
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', (url, init) => {
+    if (String(url) === 'https://www.googleapis.com/oauth2/v3/certs') {
+      return Response.json({ keys: [jwk] }, { headers: { 'Cache-Control': 'max-age=3600' } });
+    }
+    assert.equal(String(url), 'https://oauth2.googleapis.com/token');
+    calls.push(init.body);
+    return Response.json(tokenReply);
+  });
+  const exchange = { code: 'one-time-code', verifier, nonce, redirectUri };
+  const request = (path, body, requestOrigin = desktopOrigin) => new Request(`${endpoint}${path}`, {
+    method: 'POST', headers: { Origin: requestOrigin, 'Content-Type': 'application/json',
+      'X-Requested-With': 'XmlHttpRequest' }, body: JSON.stringify(body),
+  });
+  for (const invalid of [
+    { ...exchange, verifier: 'too-short' },
+    { ...exchange, redirectUri: 'http://localhost:49152/oauth/callback' },
+    { ...exchange, redirectUri: 'http://127.0.0.1:49152/other' },
+    { ...exchange, redirectUri: 'http://127.0.0.1:49152/oauth/callback?extra=1' },
+    { ...exchange, nonce: '' },
+  ]) {
+    assert.equal((await worker.fetch(request('/desktop-google-code', invalid), env)).status, 400);
+  }
+  assert.equal((await worker.fetch(request('/desktop-google-code', exchange, origin), env)).status, 403);
+  assert.equal((await worker.fetch(request('/desktop-google-code', exchange), {
+    ...env, GOOGLE_DESKTOP_CLIENT_SECRET: '',
+  })).status, 503);
+  assert.equal(calls.length, 0);
+
+  const response = await worker.fetch(request('/desktop-google-code', exchange), env);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('Cache-Control'), 'no-store');
+  assert.deepEqual(await response.json(), {
+    credential: tokenReply.id_token, accessToken: 'desktop-access', refreshToken: 'desktop-refresh',
+  });
+  assert.equal(calls[0].get('client_id'), desktopAudience);
+  assert.equal(calls[0].get('client_secret'), 'desktop-test-secret');
+  assert.equal(calls[0].get('code_verifier'), verifier);
+  assert.equal(calls[0].get('redirect_uri'), redirectUri);
+  assert.equal(calls[0].get('grant_type'), 'authorization_code');
+
+  tokenReply = { ...tokenReply, id_token: token('10000001', { aud: desktopAudience, nonce: 'different' }) };
+  assert.equal((await worker.fetch(request('/desktop-google-code', exchange), env)).status, 401);
+  tokenReply = { id_token: token('10000001', { aud: desktopAudience }),
+    access_token: 'new-access', scope: 'openid email' };
+  const refreshed = await worker.fetch(request('/desktop-google-refresh', { refreshToken: 'desktop-refresh' }), env);
+  assert.equal(refreshed.status, 200);
+  assert.deepEqual(await refreshed.json(), {
+    credential: tokenReply.id_token, accessToken: null, refreshToken: null,
+  });
+  assert.equal(calls.at(-1).get('grant_type'), 'refresh_token');
+  assert.equal(calls.at(-1).get('refresh_token'), 'desktop-refresh');
+  tokenReply.id_token = token('10000001', { aud: audience });
+  assert.equal((await worker.fetch(request('/desktop-google-refresh', { refreshToken: 'desktop-refresh' }), env)).status, 401);
+});
+
+test('history accepts only an explicitly configured desktop client alongside the web client', async (t) => {
+  const db = testDatabase();
+  t.after(() => db.close());
+  const desktopAudience = 'desktop.apps.googleusercontent.com';
+  const env = { APP_ORIGINS: origin, GOOGLE_CLIENT_ID: audience, HISTORY_DB: db };
+  let activeConfig = env;
+  t.mock.method(globalThis, 'fetch', (url, init) => {
+    if (String(url) === 'https://www.googleapis.com/oauth2/v3/certs') {
+      return Response.json({ keys: [jwk] }, { headers: { 'Cache-Control': 'max-age=3600' } });
+    }
+    const request = new Request(url, init);
+    request.headers.set('Origin', origin);
+    return worker.fetch(request, activeConfig);
+  });
+  const state = (credential, config) => worker.fetch(new Request(`${endpoint}/state`, {
+    headers: { Origin: origin, Authorization: `Bearer ${credential}` },
+  }), config);
+  const desktopToken = token('10000001', { aud: desktopAudience });
+  assert.equal((await state(desktopToken, env)).status, 401);
+  const configured = { ...env, GOOGLE_DESKTOP_CLIENT_ID: desktopAudience };
+  activeConfig = configured;
+  const web = await state(token('10000001'), configured);
+  const desktop = await state(desktopToken, configured);
+  assert.equal(web.status, 200);
+  assert.equal(desktop.status, 200);
+  assert.equal((await web.json()).account, (await desktop.json()).account);
+  assert.equal((await state(token('10000001', { aud: 'other.apps.googleusercontent.com' }), configured)).status, 401);
+
+  const browser = new client.HistorySync(endpoint, token('10000001'), crypto.randomUUID());
+  const desktopApp = new client.HistorySync(endpoint, desktopToken, crypto.randomUUID());
+  const other = new client.HistorySync(endpoint, token('10000002', { aud: desktopAudience }), crypto.randomUUID());
+  await browser.pull(await browser.state());
+  await browser.upload({ videos: [], spans: [{ videoId, start: 0, end: 10, playedAt: 100 }] });
+  await desktopApp.pull(await desktopApp.state());
+  await desktopApp.upload({ videos: [], spans: [{ videoId, start: 0, end: 20, playedAt: 200 }] });
+  await browser.pull(await browser.state());
+  await desktopApp.pull(await desktopApp.state());
+  await other.pull(await other.state());
+  for (const device of [browser, desktopApp]) {
+    const merged = client.combine(device.rows, { videos: [], spans: [] }, device.device);
+    assert.equal(history.segmentStats(merged.spans, [{ start: 0, end: 60 }])[0].seconds, 30);
+  }
+  assert.equal(other.rows.size, 0);
 });
 
 test('pairing migration preserves existing history and can be reapplied', () => {
@@ -157,6 +276,15 @@ test('allows only configured origins through CORS', async () => {
   }), env);
   assert.equal(rejected.status, 403);
   assert.equal(rejected.headers.get('Access-Control-Allow-Origin'), null);
+  const desktopRequest = () => new Request(`${endpoint}/state`, {
+    method: 'OPTIONS', headers: { Origin: 'https://tauri.localhost' },
+  });
+  assert.equal((await worker.fetch(desktopRequest(), env)).status, 403);
+  const desktop = await worker.fetch(desktopRequest(), {
+    ...env, APP_ORIGINS: `${env.APP_ORIGINS},https://tauri.localhost`,
+  });
+  assert.equal(desktop.status, 204);
+  assert.equal(desktop.headers.get('Access-Control-Allow-Origin'), 'https://tauri.localhost');
 });
 
 test('phone-approved sessions are limited, expire, and cannot be reused after revocation', async (t) => {

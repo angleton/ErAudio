@@ -1,0 +1,13 @@
+{
+  "name": "eraudio-desktop",
+  "private": true,
+  "scripts": {
+    "prepare:frontend": "node scripts/prepare-frontend.mjs",
+    "dev": "tauri dev --no-dev-server",
+    "build": "node scripts/build.mjs",
+    "build:attestable": "node scripts/build.mjs --no-updater-signature"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.0.0"
+  }
+}

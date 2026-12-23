@@ -9,8 +9,33 @@
   const EXPORT_TYPE = 'eraudio-listening-history';
   const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
   const SESSION_ID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
+  const UPDATE_VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
+  const UPDATE_CHECKPOINT_KEY = 'desktopUpdateCheckpoint';
 
   const round = (value) => Math.round(value * 10) / 10;
+
+  function validUpdateVersion(version) {
+    if (typeof version !== 'string' || version.length > 128) return false;
+    const match = UPDATE_VERSION.exec(version);
+    return Boolean(match && !match[4]?.split('.').some((part) => /^\d+$/.test(part) && part.length > 1 && part[0] === '0'));
+  }
+
+  function updatePlaybackSnapshot(playback) {
+    if (playback === null) return null;
+    if (!playback || typeof playback.videoId !== 'string' || !VIDEO_ID.test(playback.videoId)
+      || typeof playback.title !== 'string' || playback.title.length > 1000
+      || typeof playback.duration !== 'string' || playback.duration.length > 32
+      || typeof playback.local !== 'boolean'
+      || !['paused', 'cued'].includes(playback.state)
+      || !Number.isFinite(playback.position) || playback.position < 0
+      || !Number.isFinite(playback.speed) || playback.speed <= 0) {
+      throw new Error('The update playback checkpoint is invalid.');
+    }
+    return {
+      videoId: playback.videoId, title: playback.title, duration: playback.duration, local: playback.local,
+      state: playback.state, position: playback.position, speed: playback.speed,
+    };
+  }
 
   function overlap(span, start, end) {
     return Math.max(0, Math.min(span.end, end) - Math.max(span.start, start));
@@ -185,6 +210,8 @@
       this.current = null;
       this.last = null;
       this.session = null;
+      this.playbackGeneration = 0;
+      this.checkpointGeneration = 0;
       this.onChange = null;
     }
 
@@ -340,6 +367,8 @@
     }
 
     start(videoId, position, getMeta, now) {
+      this.playbackGeneration += 1;
+      this.checkpointGeneration += 1;
       if (videoId !== this.session?.videoId) {
         this.session = { videoId, counted: false, id: crypto.randomUUID(), startedAt: now };
       }
@@ -379,22 +408,162 @@
       }
     }
 
+    async prepareUpdateCheckpoint() {
+      if (!this.available) throw new Error('Listening history storage is unavailable.');
+      if (this.current) throw new Error('Pause playback before preparing an update.');
+      const generation = this.playbackGeneration;
+      const checkpointGeneration = this.checkpointGeneration;
+      await this.queue;
+      if (!this.available) throw new Error('Could not save listening history before the update.');
+      if (this.current || this.playbackGeneration !== generation) {
+        throw new Error('Playback resumed while preparing the update.');
+      }
+      if (this.checkpointGeneration !== checkpointGeneration) {
+        throw new Error('Listening history changed while preparing the update.');
+      }
+      if (!this.session) return { dbName: this.dbName, session: null, last: null };
+      const { videoId, id, startedAt, counted } = this.session;
+      const last = this.last;
+      return {
+        dbName: this.dbName,
+        session: { videoId, id, startedAt, counted },
+        last: last ? {
+          videoId: last.videoId, start: last.start, end: last.end, playedAt: last.playedAt,
+          playedUntil: last.playedUntil, endedAt: last.endedAt,
+          ...(last.id === undefined ? {} : { id: last.id }),
+        } : null,
+      };
+    }
+
+    async restoreUpdateCheckpoint(checkpoint) {
+      if (!this.available) throw new Error('Listening history storage is unavailable.');
+      if (this.current || this.last || this.session) throw new Error('Listening history is already active.');
+      if (!checkpoint || checkpoint.dbName !== this.dbName) throw new Error('The update belongs to a different history account.');
+      const generation = this.checkpointGeneration;
+      const { session, last } = checkpoint;
+      if (session === null && last === null) return;
+      if (!session || typeof session.videoId !== 'string' || !VIDEO_ID.test(session.videoId)
+        || typeof session.id !== 'string' || !SESSION_ID.test(session.id)
+        || !Number.isFinite(session.startedAt) || session.startedAt < 0 || typeof session.counted !== 'boolean'
+        || !last || last.videoId !== session.videoId || !Number.isFinite(last.start) || last.start < 0
+        || !Number.isFinite(last.end) || last.end < last.start
+        || !Number.isFinite(last.playedAt) || last.playedAt < 0
+        || !Number.isFinite(last.playedUntil) || last.playedUntil < last.playedAt
+        || !Number.isFinite(last.endedAt) || last.endedAt < last.playedAt
+        || (last.id !== undefined && (!Number.isSafeInteger(last.id) || last.id < 1))) {
+        throw new Error('The update listening-history checkpoint is invalid.');
+      }
+      await this.enqueue(async () => {
+        const tx = this.db.transaction(['videos', 'spans']);
+        const [video, spans] = await Promise.all([
+          request(tx.objectStore('videos').get(session.videoId)),
+          request(tx.objectStore('spans').index('videoId').getAll(session.videoId)),
+        ]);
+        const sessionSpans = spans.filter((span) => span.sessionId === session.id);
+        const saved = sessionSpans.find((span) => span.id === last.id);
+        if (session.counted !== (sessionSpans.length > 0)
+          || (session.counted && (!video || !(video.plays > 0)))
+          || (last.id === undefined && last.end - last.start >= MIN_SPAN_SECONDS)
+          || (last.id !== undefined && (!saved || saved.start !== round(last.start)
+            || saved.end !== round(last.end) || saved.playedAt !== last.playedAt))) {
+          throw new Error('The saved listening history no longer matches the update checkpoint.');
+        }
+      });
+      if (!this.available || this.current || this.last || this.session || this.checkpointGeneration !== generation) {
+        throw new Error('Listening history changed while restoring the update.');
+      }
+      this.session = { ...session };
+      this.last = { ...last, session: this.session };
+    }
+
+    async saveUpdateCheckpoint(version, playback) {
+      if (!validUpdateVersion(version)) {
+        throw new Error('The update version is invalid.');
+      }
+      const snapshot = updatePlaybackSnapshot(playback);
+      const generation = this.checkpointGeneration;
+      const session = this.session;
+      const last = this.last;
+      const checkpoint = await this.prepareUpdateCheckpoint();
+      if (checkpoint.session && checkpoint.session.videoId !== snapshot?.videoId) {
+        throw new Error('Playback and listening history do not match for the update.');
+      }
+      const changed = () => !this.available || this.current || this.checkpointGeneration !== generation
+        || this.session !== session || this.last !== last;
+      const saved = { id: crypto.randomUUID(), version, playback: snapshot, checkpoint };
+      return this.enqueue(async () => {
+        if (changed()) throw new Error('Listening history changed while saving the update checkpoint.');
+        const tx = this.db.transaction('settings', 'readwrite');
+        const done = transactionDone(tx);
+        tx.objectStore('settings').put(saved, UPDATE_CHECKPOINT_KEY);
+        await done;
+        if (changed()) {
+          const cleanup = this.db.transaction('settings', 'readwrite');
+          const cleanupDone = transactionDone(cleanup);
+          const store = cleanup.objectStore('settings');
+          const existing = await request(store.get(UPDATE_CHECKPOINT_KEY));
+          if (existing?.id === saved.id) store.delete(UPDATE_CHECKPOINT_KEY);
+          await cleanupDone;
+          throw new Error('Listening history changed while saving the update checkpoint.');
+        }
+        return saved.id;
+      });
+    }
+
+    async loadUpdateCheckpoint(version) {
+      if (!validUpdateVersion(version)) {
+        throw new Error('The update version is invalid.');
+      }
+      return this.enqueue(async () => {
+        if (!this.available) throw new Error('Listening history storage is unavailable.');
+        const saved = await request(this.db.transaction('settings').objectStore('settings').get(UPDATE_CHECKPOINT_KEY));
+        if (saved === undefined) return null;
+        if (!saved || typeof saved.id !== 'string' || !SESSION_ID.test(saved.id)
+          || !validUpdateVersion(saved.version)
+          || !saved.checkpoint || saved.checkpoint.dbName !== this.dbName) {
+          throw new Error('The saved update checkpoint is invalid.');
+        }
+        if (saved.version !== version) return null;
+        const playback = updatePlaybackSnapshot(saved.playback);
+        if (saved.checkpoint.session && saved.checkpoint.session.videoId !== playback?.videoId) {
+          throw new Error('Playback and listening history do not match for the update.');
+        }
+        return { id: saved.id, version: saved.version, playback, checkpoint: saved.checkpoint };
+      });
+    }
+
+    async discardUpdateCheckpoint(id) {
+      if (typeof id !== 'string' || !SESSION_ID.test(id)) throw new Error('The update checkpoint ID is invalid.');
+      return this.enqueue(async () => {
+        if (!this.available) throw new Error('Listening history storage is unavailable.');
+        const tx = this.db.transaction('settings', 'readwrite');
+        const done = transactionDone(tx);
+        const store = tx.objectStore('settings');
+        const saved = await request(store.get(UPDATE_CHECKPOINT_KEY));
+        if (saved?.id === id) store.delete(UPDATE_CHECKPOINT_KEY);
+        await done;
+      });
+    }
+
     // Ends the playback session (video finished or stopped) so replaying it counts as a new play.
     endSession() {
+      this.checkpointGeneration += 1;
       this.close();
       this.last = null;
       this.session = null;
     }
 
     clear() {
+      this.checkpointGeneration += 1;
       this.current = null;
       this.last = null;
       this.session = null;
       return this.enqueue(async () => {
         if (!this.available) return;
-        const tx = this.db.transaction(['videos', 'spans'], 'readwrite');
+        const tx = this.db.transaction(['videos', 'spans', 'settings'], 'readwrite');
         tx.objectStore('videos').clear();
         tx.objectStore('spans').clear();
+        tx.objectStore('settings').delete(UPDATE_CHECKPOINT_KEY);
         await transactionDone(tx);
         this.onChange?.(null);
       });

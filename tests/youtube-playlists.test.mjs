@@ -685,17 +685,17 @@ test('beat light keeps its tempo through pauses and speed changes until the trac
   assert.equal(await light.evaluate((element) => element.classList.contains('lit')), true);
 });
 
-test('beat light respects reduced motion and saves an explicit preference', async (t) => {
+test('beat light defaults on with reduced motion and saves an explicit preference', async (t) => {
   const { page } = await setup(t, undefined, { reducedMotion: 'reduce' });
   const light = page.locator('#beat-light');
-  assert.equal(await light.getAttribute('aria-pressed'), 'false');
-  await light.click();
-  assert.equal(await light.getAttribute('aria-pressed'), 'true');
-  await page.reload();
   assert.equal(await light.getAttribute('aria-pressed'), 'true');
   await light.click();
+  assert.equal(await light.getAttribute('aria-pressed'), 'false');
   await page.reload();
   assert.equal(await light.getAttribute('aria-pressed'), 'false');
+  await light.click();
+  await page.reload();
+  assert.equal(await light.getAttribute('aria-pressed'), 'true');
 });
 
 test('beat light uses orange for bar endings and red for phrase endings', async (t) => {
@@ -949,6 +949,19 @@ test('Pitchfork distinguishes requested and actual speed in Chromium', { timeout
   (t) => checkPitchforkSpeed(t, chromium));
 test('Pitchfork distinguishes requested and actual speed in Firefox', { timeout: 20000 },
   (t) => checkPitchforkSpeed(t, firefox));
+
+test('playback reports player identity errors and blocked automatic playback', async (t) => {
+  const { page } = await setup(t);
+  await openVideo(page, 'aaaaaaaaaaa');
+  await page.evaluate(() => playerOptions.events.onError({ data: 153 }));
+  const warning = page.locator('#playback-warning');
+  assert.equal(await warning.isVisible(), true);
+  assert.match(await warning.textContent(), /could not identify this player.*153/i);
+  await page.evaluate(() => playerOptions.events.onAutoplayBlocked());
+  assert.match(await warning.textContent(), /blocked.*press play/i);
+  await page.evaluate(() => playerOptions.events.onStateChange({ data: YT.PlayerState.PLAYING }));
+  assert.equal(await warning.isHidden(), true);
+});
 
 async function checkProportionalSpeedSteps(t, browserType) {
   const { permanent, temporary } = JSON.parse(await readFile(new URL('../ErAudio.json', import.meta.url), 'utf8'));
@@ -2242,16 +2255,16 @@ test('the track title handles both mouse buttons without toggling playback', { t
   await page.waitForFunction(() => getComputedStyle(document.querySelector('#track-title')).animationName === 'marquee');
 });
 
-test('VID reveals the same player in a border-only responsive pane without interrupting audio', async (t) => {
+test('VID starts visible and hiding it pauses the same player until playback is requested', async (t) => {
   const { page } = await setup(t);
   assert.equal(await page.getByRole('button', { name: 'VID', exact: true }).count(), 1);
   const toggle = page.locator('#btn-video');
   const pane = page.locator('#video-window');
   const frame = page.locator('#yt-player');
-  assert.equal(await pane.getAttribute('aria-hidden'), 'true');
-  assert.equal(await pane.evaluate((element) => element.hidden && element.inert), true);
-  assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
-  assert.equal(await page.getByRole('region', { name: 'Video', exact: true }).count(), 0);
+  assert.equal(await pane.getAttribute('aria-hidden'), 'false');
+  assert.equal(await pane.evaluate((element) => element.hidden || element.inert), false);
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.getByRole('region', { name: 'Video', exact: true }).count(), 1);
   await openVideo(page, 'aaaaaaaaaaa');
   await page.evaluate(() => {
     ytPlayer.position = 42;
@@ -2261,7 +2274,6 @@ test('VID reveals the same player in a border-only responsive pane without inter
 
   for (const width of [800, 320]) {
     await page.setViewportSize({ width, height: 800 });
-    await toggle.click();
     assert.equal(await pane.evaluate((element) => !element.hidden && !element.inert), true);
     assert.equal(await pane.getAttribute('aria-hidden'), 'false');
     assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
@@ -2276,10 +2288,18 @@ test('VID reveals the same player in a border-only responsive pane without inter
     await toggle.click();
     assert.equal(await pane.evaluate((element) => element.hidden && element.inert), true);
     assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
-    assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
+    assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 2);
     assert.equal(await page.evaluate(() => ytPlayer.getCurrentTime()), 42);
     assert.equal(await frame.evaluate((element) => element === window.originalPlayerFrame), true);
     assert.deepEqual(await page.evaluate(() => window.playerEvents), events);
+    await toggle.click();
+    assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 2);
+    await toggle.click();
+    await page.locator('.transport-btn[data-action="play"]').click();
+    assert.equal(await pane.evaluate((element) => !element.hidden && !element.inert), true);
+    assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
+    assert.equal(await page.evaluate(() => ytPlayer.getCurrentTime()), 42);
   }
   assert.equal(await page.evaluate(() => window.playerOptions.playerVars.controls), 1);
   await page.getByRole('button', { name: 'DJ', exact: true }).click();
@@ -2293,7 +2313,6 @@ test('VID reveals the same player in a border-only responsive pane without inter
 test('native video playback changes update the main player and visualizer controls', async (t) => {
   const { page } = await setup(t);
   await openVideo(page, 'aaaaaaaaaaa');
-  await page.locator('#btn-video').click();
   for (const [state, label] of [[1, 'Pause'], [2, 'Play'], [1, 'Pause']]) {
     await page.evaluate((state) => {
       ytPlayer.state = state;
@@ -2304,6 +2323,22 @@ test('native video playback changes update the main player and visualizer contro
     assert.equal(await page.locator('[data-action="pause"]').first().getAttribute('aria-pressed'), String(state === 2));
     assert.equal(await page.locator('#video-window').evaluate((pane) => pane.hidden), false);
   }
+});
+
+test('a late playback event or automatic next track cannot play while VID is hidden', async (t) => {
+  const { page } = await setup(t);
+  await openVideo(page, 'aaaaaaaaaaa');
+  await page.locator('#btn-video').click();
+  await page.evaluate(() => {
+    ytPlayer.state = 1;
+    window.playerOptions.events.onStateChange({ data: 1 });
+  });
+  assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 2);
+  await page.evaluate(() => playTrack(null, { videoId: 'bbbbbbbbbbb', title: 'Next', duration: '--:--' },
+    undefined, { automatic: true }));
+  assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 5);
+  assert.deepEqual((await page.evaluate(() => window.playerEvents)).at(-1), ['cue', 'bbbbbbbbbbb']);
+  assert.equal(await page.locator('#video-window').evaluate((element) => element.hidden), true);
 });
 
 test('optional panes minimize independently and reopen from the main player', { timeout: 20000 }, async (t) => {

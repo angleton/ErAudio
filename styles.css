@@ -309,7 +309,7 @@ body {
   border: 0;
 }
 
-/* Keep the same iframe rendered so hiding video does not interrupt audio. */
+/* Keep the same iframe rendered to preserve the paused player's state. */
 .video-window[hidden] {
   display: block;
   position: fixed;
@@ -617,6 +617,11 @@ body {
 
 .main-window.visualizer-minimized:not(.panel-sized) {
   height: auto;
+}
+
+.playback-warning {
+  color: #ffcc00;
+  font: 12px var(--font-mono);
 }
 
 /* LCD DISPLAY PANEL */

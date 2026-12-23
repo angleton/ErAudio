@@ -6,8 +6,8 @@ permalink: /blog/index.html
 ---
 <section>
   <h1 class="page-title">Blog</h1>
-  {% if collections.posts.length %}
-  {% for post in collections.posts | reverse %}
+  {% if collections.blogPosts.length %}
+  {% for post in collections.blogPosts %}
   <article class="post">
     <h2><a href="{{ post.url }}">{{ post.data.title }}</a></h2>
     <p class="post-date">Posted on <time datetime="{{ post.date | dateIso }}">{{ post.date | dateDisplay }}</time></p>

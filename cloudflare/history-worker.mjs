@@ -63,7 +63,7 @@ async function verifyYoutubeChannel(accessToken, audience) {
   return { id: channel.id, title };
 }
 
-async function authenticate(header, audience, db) {
+async function authenticate(header, audiences, db, { nonce } = {}) {
   const token = /^Bearer ([\w.-]+)$/.exec(header || '')?.[1];
   if (!token || token.length > 8192) return null;
   const paired = pairToken.exec(token);
@@ -85,7 +85,8 @@ async function authenticate(header, audience, db) {
   }
   if (alg !== 'RS256' || typeof kid !== 'string' || !claims
     || !['https://accounts.google.com', 'accounts.google.com'].includes(claims.iss)
-    || claims.aud !== audience || typeof claims.sub !== 'string' || !/^[\w-]{1,255}$/.test(claims.sub)
+    || !audiences.includes(claims.aud) || (nonce !== undefined && claims.nonce !== nonce)
+    || typeof claims.sub !== 'string' || !/^[\w-]{1,255}$/.test(claims.sub)
     || !Number.isSafeInteger(claims.exp) || claims.exp <= Date.now() / 1000) return null;
   if (Date.now() >= keysUntil) {
     const response = await fetch(googleKeysUrl);
@@ -200,7 +201,7 @@ export default {
           let youtubeChannel = null, youtubeTitle = null, githubId = null, githubLogin = null;
           if (google !== undefined) {
             if (typeof google !== 'string') return reply({ error: 'Invalid vote.' }, 400);
-            const identity = await authenticate(`Bearer ${google}`, env.GOOGLE_CLIENT_ID, db);
+            const identity = await authenticate(`Bearer ${google}`, [env.GOOGLE_CLIENT_ID], db);
             if (!identity) return reply({ error: 'Google sign-in could not be verified.' }, 401);
             googleAccount = identity.account;
             googleEmail = identity.email || null;
@@ -342,13 +343,70 @@ export default {
         const tokens = await response.json();
         if (!tokens || typeof tokens.id_token !== 'string' || typeof tokens.access_token !== 'string' || !tokens.access_token
           || typeof tokens.scope !== 'string'
-          || !await authenticate(`Bearer ${tokens.id_token}`, env.GOOGLE_CLIENT_ID, env.HISTORY_DB)) {
+          || !await authenticate(`Bearer ${tokens.id_token}`, [env.GOOGLE_CLIENT_ID], env.HISTORY_DB)) {
           return reply({ error: 'Google did not return a valid sign-in.' }, 401);
         }
         return reply({ credential: tokens.id_token,
           accessToken: tokens.scope.split(/\s+/).includes(youtubeScope) ? tokens.access_token : null });
       }
-      const identity = await authenticate(request.headers.get('Authorization'), env.GOOGLE_CLIENT_ID, env.HISTORY_DB);
+      if (request.method === 'POST' && ['/desktop-google-code', '/desktop-google-refresh'].includes(url.pathname)) {
+        if (origin !== 'https://tauri.localhost') return reply({ error: 'Desktop authorization is not available from this origin.' }, 403);
+        if (!env.GOOGLE_DESKTOP_CLIENT_ID || !env.GOOGLE_DESKTOP_CLIENT_SECRET) {
+          return reply({ error: 'Desktop sign-in is not configured.' }, 503);
+        }
+        if (request.headers.get('X-Requested-With') !== 'XmlHttpRequest'
+          || !request.headers.get('Content-Type')?.toLowerCase().startsWith('application/json')) {
+          return reply({ error: 'Invalid authorization request.' }, 400);
+        }
+        const body = await readJson(request, 8192);
+        if (body === undefined) return reply({ error: 'Authorization request is too large.' }, 413);
+        if (!body) return reply({ error: 'Invalid authorization request.' }, 400);
+        const exchanging = url.pathname === '/desktop-google-code';
+        let parameters;
+        if (exchanging) {
+          let redirect;
+          try { redirect = new URL(body.redirectUri); } catch { return reply({ error: 'Invalid desktop redirect.' }, 400); }
+          if (typeof body.code !== 'string' || !body.code || body.code.length > 4096
+            || typeof body.verifier !== 'string' || !/^[A-Za-z0-9._~-]{43,128}$/.test(body.verifier)
+            || typeof body.nonce !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(body.nonce)
+            || redirect.protocol !== 'http:' || redirect.hostname !== '127.0.0.1'
+            || !redirect.port || Number(redirect.port) < 1024 || redirect.pathname !== '/oauth/callback'
+            || redirect.username || redirect.password || redirect.search || redirect.hash
+            || redirect.href !== body.redirectUri) {
+            return reply({ error: 'Invalid desktop authorization request.' }, 400);
+          }
+          parameters = { grant_type: 'authorization_code', code: body.code,
+            code_verifier: body.verifier, redirect_uri: body.redirectUri };
+        } else {
+          if (typeof body.refreshToken !== 'string' || !body.refreshToken || body.refreshToken.length > 4096) {
+            return reply({ error: 'Invalid desktop refresh request.' }, 400);
+          }
+          parameters = { grant_type: 'refresh_token', refresh_token: body.refreshToken };
+        }
+        const response = await fetch(googleTokenUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({ ...parameters, client_id: env.GOOGLE_DESKTOP_CLIENT_ID,
+            client_secret: env.GOOGLE_DESKTOP_CLIENT_SECRET }),
+          redirect: 'error', signal: AbortSignal.timeout(15000),
+        });
+        if (!response.ok) return reply({ error: 'Desktop Google authorization could not be completed.' }, 401);
+        const tokens = await response.json();
+        if (!tokens || typeof tokens.id_token !== 'string' || !tokens.id_token.includes('.')
+          || typeof tokens.access_token !== 'string' || !tokens.access_token
+          || typeof tokens.scope !== 'string'
+          || (tokens.refresh_token !== undefined && (typeof tokens.refresh_token !== 'string' || !tokens.refresh_token))
+          || !await authenticate(`Bearer ${tokens.id_token}`, [env.GOOGLE_DESKTOP_CLIENT_ID], env.HISTORY_DB,
+            exchanging ? { nonce: body.nonce } : {})) {
+          return reply({ error: 'Google did not return a valid desktop sign-in.' }, 401);
+        }
+        return reply({ credential: tokens.id_token,
+          accessToken: tokens.scope.split(/\s+/).includes(youtubeScope) ? tokens.access_token : null,
+          refreshToken: tokens.refresh_token ?? null });
+      }
+      const audiences = [env.GOOGLE_CLIENT_ID];
+      if (env.GOOGLE_DESKTOP_CLIENT_ID) audiences.push(env.GOOGLE_DESKTOP_CLIENT_ID);
+      const identity = await authenticate(request.headers.get('Authorization'), audiences, env.HISTORY_DB);
       if (!identity) return reply({ error: 'Sign in with Google again.' }, 401);
       const { account, email } = identity;
       const db = env.HISTORY_DB;

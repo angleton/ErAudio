@@ -5,6 +5,8 @@ module.exports = function (eleventyConfig) {
     dateStyle: 'long',
     timeZone: 'UTC',
   }).format(date));
+  eleventyConfig.addCollection('blogPosts', (collection) => collection.getFilteredByTag('posts')
+    .sort((a, b) => Number(b.data.pinned === true) - Number(a.data.pinned === true) || b.date - a.date));
 
   return {
     dir: {

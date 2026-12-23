@@ -1,10 +1,14 @@
-# ErAudio YouTube Web Player (with Pitchfork High-Granularity Control)
+<h1><img src="./assets/desktop/eraudio.png" alt="" width="68" height="68" align="absmiddle"> <img src="./assets/brand/e.svg" alt="E" height="38" align="absmiddle">r<img src="./assets/brand/a.svg" alt="A" height="38" align="absmiddle">udio</h1>
+
+**YouTube Web Player with Pitchfork High-Granularity Control**
 
 **ErAudio:** /ɛr ˈɔdi.oʊ/ (“air-AW-dee-oh”)
 
 **No installation. No browser extension. No account required to start listening.**
 
 Open [ErAudio](https://ericangleton.com/eraudio/) in your browser for Winamp-inspired YouTube playback, precise speed controls, and private listening statistics. Google sign-in is optional for history sync; live audio visualization and automatic BPM detection require permission to share the ErAudio tab's audio.
+
+An optional Windows desktop app is in development. Once its core features and installer are verified, a beta installer will be available from [GitHub Releases](https://github.com/angleton/ErAudio/releases).
 
 Select the **?** button in the main title bar to open this documentation on GitHub.
 
@@ -21,20 +25,32 @@ A retro YouTube audio web player interface inspired by the classic **Winamp 2.x 
 1. **Open the player:** <https://ericangleton.com/eraudio/>
 2. **Start listening:** Click **Open** and enter a YouTube link or video ID; no account needed. On later visits, the last video that played is selected and cued without playing automatically. Press **Play** to start it from the beginning. Previously added videos are still available in **YT**. The selection is stored in this browser; clearing site data removes it. Videos played from YouTube playlists or history are restored individually, not with their original playlist queue.
 3. **Optional account features:** **Sign in with Google** in the main window connects **TOP** and **HIST** sync without requesting YouTube access. To browse your YouTube playlists, separately select **CONNECT YOUTUBE** and authorize read-only access. Google may show an unverified-app warning for YouTube access until that permission is verified. The app supplies a public Google client ID; **API SETUP** accepts a YouTube Data API key for public video information. See [YouTube API setup](#youtube-api-setup) and [listening history sync](#private-listening-history-sync).
-4. **Show more windows:** **YT** opens the Videos window, **VID** shows the current video, **PL** opens detected chapters and timestamps, **DJ** opens the speed control, and **TOP** opens your listening history above the main player, ranked by total listening time. Use the **−** button in an optional pane’s top-right corner to hide it, and its main-player button to reopen it. The border-only video pane has no title bar; use **VID** again to hide it without stopping audio.
+4. **Show more windows:** **YT** opens the Videos window, **VID** shows the current video, **PL** opens detected chapters and timestamps, **DJ** opens the speed control, and **TOP** opens your listening history above the main player, ranked by total listening time. Use the **−** button in an optional pane’s top-right corner to hide it, and its main-player button to reopen it. The border-only video pane starts open and has no title bar. In the browser, **VID** hides it and pauses playback; pressing Play opens it and resumes playback.
 5. **See live audio levels:** Follow [Enable live audio levels](#enable-live-audio-levels) to share audio from the ErAudio tab.
 
 > If Google warns that an app is unverified, review the app identity and requested permissions before proceeding. Don't continue if you don't recognize or trust the app. Google identity connects history sync; read-only YouTube account access is optional.
 
 Use the Google button in its connection hint to sign in, or select anywhere on the YouTube hint to connect YouTube. The **×** button dismisses each hint instead. Dismissal lasts for the current page visit; disconnected features show their hints again on a later visit. On narrow screens, the YouTube hint appears after the Google hint is dismissed or sign-in completes.
 
-### Prefer to download it?
+### Prefer to run the web player locally?
 
 1. On this page, click the green **Code** button, then **Download ZIP**, and unzip it.
 2. Open a terminal in the unzipped folder and run `py -m http.server 8000` (Windows; needs [Python](https://www.python.org/downloads/)).
 3. Visit <http://localhost:8000> in your browser.
 
 Pasting links works this way. For YouTube API features, configure your own credentials and authorize `http://localhost:8000` as described below.
+
+## Windows desktop prototype
+
+The optional Rust/Tauri desktop app shares the browser player's interface and code. It is a work in progress, not yet a beta release; installed-app behavior and history sync still need verification, and isolated audio capture remains disabled in release builds. Continue using the browser player for normal use.
+
+On desktop, **VID** is always enabled and cannot be hidden. Playback pauses if the player is obscured, mostly offscreen, or the window is minimized. These safeguards still need installed-app verification and do not establish overall YouTube policy compliance. The web player's **VID** toggle remains optional.
+
+See the [desktop guide](./desktop/README.md) for development, build, and installer details. The beta installer will appear on [GitHub Releases](https://github.com/angleton/ErAudio/releases) when ready.
+
+## Security scanning
+
+GitHub CodeQL scans the default branch and pull requests, and Dependabot alerts and security updates are enabled. The Dependabot configuration also checks GitHub Actions for version updates weekly; npm and Cargo version-only update pull requests are disabled.
 
 ## Privacy and website hosting
 
@@ -76,6 +92,12 @@ date: 2026-06-02
 description: A short summary for the blog index.
 ---
 ```
+
+Add `draft: true` to keep a post out of the generated site and blog lists.
+To publish it, remove that line (or change it to `draft: false`) and set the
+date to its publication date. Add `pinned: true` to place a published post
+above the other posts on the blog index; pinned posts are ordered by date.
+Drafts remain part of the repository, so do not put secrets in them.
 
 Posts can offer weighted roadmap voting on linked ErAudio GitHub issues. See
 [Blog issue voting](./cloudflare/README.md#blog-issue-voting) for how it
@@ -141,7 +163,7 @@ Use the **−** button beside the title to hide the visualizer; **+** shows it a
 
 The main title bar displays **ErAudio**, Google sign-in or the connected account with **SIGN OUT**, optional **CONNECT YOUTUBE** or the YouTube channel name, and **API SETUP**. The optional Pitchfork window, opened with **DJ**, contains playback-speed adjustments, two independent BPM counters, BPM matching, speed ramps, and beat-based nudging. **YT** opens the video list, while **PL** opens detected chapters and timestamps.
 
-The interface remains audio-first: **VID** optionally reveals the same embedded YouTube player in a video pane with a thin beveled border and no ErAudio toolbar or title bar. The video fills the pane; YouTube handles letterboxing for different video aspect ratios. The pane starts hidden, and showing or hiding it does not reload the player or restart playback. Single-left-click the video picture to pause or resume through YouTube's native player; ErAudio's playback indicators follow the player state. Clicks on native controls keep their normal function. YouTube's native auto-hiding overlay includes playback controls, Settings (including Quality when available), and CC for videos with captions. YouTube controls which options appear and their styling; ErAudio cannot show only Quality and CC or customize the overlay's transparency.
+The embedded YouTube player appears in a video pane with a thin beveled border and no ErAudio toolbar or title bar. The video fills the pane; YouTube handles letterboxing for different video aspect ratios. The pane starts open. In the browser, hiding it pauses playback without reloading the player; showing it again leaves playback paused, and pressing Play opens it if needed and resumes. Single-left-click the video picture to pause or resume through YouTube's native player; ErAudio's playback indicators follow the player state. Clicks on native controls keep their normal function. YouTube's native auto-hiding overlay includes playback controls, Settings (including Quality when available), and CC for videos with captions. YouTube controls which options appear and their styling; ErAudio cannot show only Quality and CC or customize the overlay's transparency.
 
 ![ErAudio player showing saved locations, Pitchfork controls, videos, and chapters](screenshot-ui.png)
 <br>

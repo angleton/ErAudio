@@ -112,6 +112,8 @@ let combinedSignInFallback = false;
 let accountLoginHint = '';
 let accountSignInAllowed = true;
 let accountPrompted = false;
+let desktopSignIn = null;
+let desktopReconnect = null;
 let youtubeAccessToken = '';
 let youtubeAuthGeneration = 0;
 let playlistSession = 0;
@@ -157,6 +159,7 @@ const favoriteLists = [
 ];
 
 const trackTitleDisplay = document.querySelector('#track-title');
+const playbackWarning = document.querySelector('#playback-warning');
 const videoWindow = document.querySelector('#video-window');
 const playButton = document.querySelector('.transport-btn[data-action="play"]');
 const visualizerPlayButton = document.querySelector('#visualizer-play');
@@ -663,6 +666,10 @@ function requestAccountReconnect() {
   if (!accountClientId || accountPrompted || !accountSignInAllowed
     || historySync?.token || historySync?.paired || sharedPairDialog.open
     || !readReconnectPreference(accountReconnectKey)) return;
+  if (desktopReconnect) {
+    void desktopReconnect();
+    return;
+  }
   const identity = window.google?.accounts?.id;
   if (!identity) return;
   accountPrompted = true;
@@ -756,6 +763,11 @@ function requestYouTubeLogin({ silent = false } = {}) {
     loginNotice.hidden = true;
     document.dispatchEvent(new CustomEvent('eraudio:youtube-login-request'));
     announceEvent({ type: 'login', name: 'YouTube' });
+  }
+
+  if (desktopSignIn) {
+    if (!silent) void desktopSignIn(true);
+    return;
   }
 
   if (location.protocol === 'file:') {
@@ -1006,7 +1018,8 @@ function updateActualSpeed() {
   if (speedActual.textContent !== text) speedActual.textContent = text;
 }
 
-function resetTransportDisplay() {
+function resetTransportDisplay({ preserveWarning = false } = {}) {
+  if (!preserveWarning) playbackWarning.hidden = true;
   cancelScrubberDrag();
   playerIsPlaying = false;
   speedPlaybackError = false;
@@ -1352,27 +1365,93 @@ function refreshPlaybackHighlight(state) {
   setPlaybackHighlight({ videoId, position: ytPlayer.getCurrentTime() });
 }
 
+function desktopPlayerVisible() {
+  if (!window.ErAudioDesktop?.requiresVisiblePlayer) return true;
+  if (document.hidden || videoWindow.hidden || videoWindow.inert) return false;
+  if (document.querySelector('dialog[open]')) return false;
+  if (document.fullscreenElement && !videoWindow.contains(document.fullscreenElement)
+    && !document.fullscreenElement.contains(videoWindow)) return false;
+  const player = videoWindow.querySelector('#yt-player');
+  const rect = player.getBoundingClientRect();
+  const width = Math.max(0, Math.min(rect.right, innerWidth) - Math.max(rect.left, 0));
+  const height = Math.max(0, Math.min(rect.bottom, innerHeight) - Math.max(rect.top, 0));
+  return rect.width >= 200 && rect.height >= 200 && width * height > rect.width * rect.height / 2;
+}
+
+function requireVisiblePlayer({ reveal = false } = {}) {
+  if (!window.ErAudioDesktop?.requiresVisiblePlayer) {
+    if (reveal && videoWindow.hidden) document.querySelector('#btn-video').click();
+    if (!videoWindow.hidden) return true;
+    playbackWarning.textContent = 'Show the YouTube player to continue playback.';
+    playbackWarning.hidden = false;
+    return false;
+  }
+  if (reveal && !document.hidden) {
+    if (videoWindow.hidden) document.querySelector('#btn-video').click();
+    videoWindow.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+  }
+  if (desktopPlayerVisible()) return true;
+  playbackWarning.textContent = 'Show the YouTube player to continue playback.';
+  playbackWarning.hidden = false;
+  return false;
+}
+
+function pauseHiddenPlayback(message) {
+  const state = ytReady && ytPlayer ? ytPlayer.getPlayerState() : null;
+  if (!pendingPlayerPlayback && (!ytReady || !ytPlayer
+    || (state !== YT.PlayerState.PLAYING && state !== YT.PlayerState.BUFFERING))) return;
+  pendingPlayerPlayback = false;
+  if (ytReady && ytPlayer) {
+    cancelNudgePreview(true);
+    ytPlayer.pauseVideo();
+  }
+  playbackWarning.textContent = message;
+  playbackWarning.hidden = false;
+}
+
+function pauseDesktopHiddenPlayer() {
+  if (!window.ErAudioDesktop?.requiresVisiblePlayer || desktopPlayerVisible()) return;
+  pauseHiddenPlayback('Playback paused because the YouTube player is not visible.');
+}
+
+if (window.ErAudioDesktop?.requiresVisiblePlayer) {
+  document.addEventListener('visibilitychange', pauseDesktopHiddenPlayer);
+  document.addEventListener('fullscreenchange', pauseDesktopHiddenPlayer);
+  window.addEventListener('scroll', pauseDesktopHiddenPlayer, true);
+  window.addEventListener('resize', pauseDesktopHiddenPlayer);
+  const dialogs = document.querySelectorAll('dialog');
+  const dialogObserver = new MutationObserver(pauseDesktopHiddenPlayer);
+  dialogs.forEach((dialog) => dialogObserver.observe(dialog, { attributes: true, attributeFilter: ['open'] }));
+  window.addEventListener('eraudio-window-minimized', () => {
+    pauseHiddenPlayback('Playback paused because the desktop window was minimized.');
+  });
+}
+
 function seekToMarker(index) {
   const entry = currentMarkerEntries()[index];
   if (!entry || !ytReady || (playingTrack.markers.duration && entry.start >= playingTrack.markers.duration)) return;
+  if (!requireVisiblePlayer({ reveal: true })) return;
   cancelNudgePreview(true);
   seekPlayback(entry.start);
   ytPlayer.playVideo();
 }
 
-function playTrack(list, track, startSeconds) {
+function playTrack(list, track, startSeconds, { automatic = false } = {}) {
+  const canPlay = requireVisiblePlayer({ reveal: !automatic });
+  if (!canPlay && !automatic) return;
   cancelNudgePreview(true);
   if (track !== playingTrack) stopSpeedRamp();
   listeningHistory.endSession();
   playingList = list;
   playingTrack = track;
-  pendingPlayerPlayback = true;
+  pendingPlayerPlayback = canPlay;
   updateNowPlaying();
   ensureMarkers(track);
-  resetTransportDisplay();
+  resetTransportDisplay({ preserveWarning: !canPlay });
   if (ytReady) {
-    ytPlayer.loadVideoById(startSeconds === undefined
-      ? track.videoId : { videoId: track.videoId, startSeconds });
+    const video = startSeconds === undefined ? track.videoId : { videoId: track.videoId, startSeconds };
+    if (canPlay) ytPlayer.loadVideoById(video);
+    else ytPlayer.cueVideoById(video);
   }
   if (list && currentListId === list.id) renderFavoritesList(list.id);
 }
@@ -1426,7 +1505,7 @@ function removeVideos(list, shouldRemove) {
   updateNowPlaying();
 }
 
-function stepTrack(step, { wrap = true } = {}) {
+function stepTrack(step, { wrap = true, automatic = false } = {}) {
   const tracks = playingList?.tracks || [];
   const index = tracks.indexOf(playingTrack);
   if (index < 0 || !tracks.length) return false;
@@ -1435,7 +1514,7 @@ function stepTrack(step, { wrap = true } = {}) {
     if (!wrap) return false;
     nextIndex = (nextIndex + tracks.length) % tracks.length;
   }
-  playTrack(playingList, tracks[nextIndex]);
+  playTrack(playingList, tracks[nextIndex], undefined, { automatic });
   return true;
 }
 
@@ -1505,10 +1584,11 @@ let spectrumBandCount = Number.isInteger(storedSpectrumBands)
   ? storedSpectrumBands
   : Number(spectrumBandInput.value);
 let spectrumPeaksEnabled = readStoredValue(spectrumPeaksStorageKey) !== 'false';
-const tabCaptureAvailable = window.isSecureContext && location.origin !== 'null'
+const tabCaptureAvailable = !window.ErAudioDesktop && window.isSecureContext && location.origin !== 'null'
   && typeof navigator.mediaDevices?.getDisplayMedia === 'function'
   && typeof navigator.mediaDevices?.setCaptureHandleConfig === 'function'
   && typeof window.AudioContext === 'function';
+let desktopCaptureAvailable = false;
 let liveLevelAutoPrompted = false;
 let liveLevelsPaused = false;
 let playerIsPlaying = false;
@@ -1814,7 +1894,30 @@ document.addEventListener('visibilitychange', () => resetLiveTempo());
 liveLevelButton.disabled = !tabCaptureAvailable;
 liveLevelButton.addEventListener('click', requestLiveLevels);
 if (!tabCaptureAvailable) {
-  liveLevelStatus.textContent = 'The visualizer and BPM need tab audio sharing. Use a supported desktop browser on HTTPS or localhost.';
+  if (window.ErAudioDesktop) {
+    liveLevelStatus.textContent = 'Desktop audio capture is not available yet. The visualizer and automatic BPM are unavailable.';
+    liveLevelButton.hidden = true;
+    document.querySelector('#live-level-details').hidden = true;
+    if (window.ErAudioDesktop.audioCaptureSupported && typeof window.AudioContext === 'function'
+      && typeof window.AudioWorkletNode === 'function') {
+      window.ErAudioDesktop.audioCaptureSupported().then((supported) => {
+        if (!supported) return;
+        desktopCaptureAvailable = true;
+        liveLevelButton.disabled = false;
+        liveLevelButton.hidden = false;
+        liveLevelButton.textContent = 'ENABLE DESKTOP AUDIO VISUALIZER';
+        liveLevelStatus.textContent = 'Enable the visualizer and BPM using audio from the ErAudio desktop player.';
+        const details = document.querySelector('#live-level-details');
+        details.textContent = 'ErAudio analyzes its own player audio locally. The visualizer does not record or upload anything.';
+        details.hidden = false;
+      }).catch((error) => {
+        console.error('Could not check desktop audio capture support.', error);
+        liveLevelStatus.textContent = 'Could not check desktop audio capture support. Playback still works.';
+      });
+    }
+  } else {
+    liveLevelStatus.textContent = 'The visualizer and BPM need tab audio sharing. Use a supported desktop browser on HTTPS or localhost.';
+  }
 }
 
 async function requestLiveLevels() {
@@ -1826,15 +1929,33 @@ async function requestLiveLevels() {
   let context;
   let drawing;
   let frame;
+  let pumpTimer;
   let stopped = false;
   let pickerPending = true;
+  let stopDesktopCapture;
+  const desktopCapture = desktopCaptureAvailable ? window.ErAudioDesktop : null;
+
+  function stopDesktopAudio() {
+    return desktopCapture.stopAudioCapture().then(() => true, (error) => {
+      console.error('Could not stop desktop audio capture.', error);
+      liveLevelStatus.textContent = 'Could not stop desktop audio capture. Restart ErAudio before trying again.';
+      return false;
+    });
+  }
 
   function stop(message) {
     if (stopped) return;
     stopped = true;
     window.removeEventListener('pagehide', onPageHide);
     if (frame !== undefined) cancelAnimationFrame(frame);
+    if (pumpTimer !== undefined) clearTimeout(pumpTimer);
     capture?.getTracks().forEach((track) => track.stop());
+    if (desktopCapture) {
+      stopDesktopCapture = stopDesktopAudio();
+      stopDesktopCapture.then((success) => {
+        if (success && !pickerPending) liveLevelButton.disabled = false;
+      });
+    }
     if (context && context.state !== 'closed') {
       context.close().catch((error) => console.warn('Could not close the live level audio context.', error));
     }
@@ -1845,57 +1966,101 @@ async function requestLiveLevels() {
     liveLevelSetup.hidden = false;
     visualizerFullscreenButton.hidden = true;
     setVisualizerFullscreen(false);
-    if (!pickerPending) liveLevelButton.disabled = false;
+    if (!pickerPending && !desktopCapture) liveLevelButton.disabled = false;
   }
 
-  const stoppedMessage = 'Tab audio sharing stopped. Use Share Tab Audio for Visualizer to restore the visualizer and BPM.';
+  const stoppedMessage = desktopCapture
+    ? 'Desktop audio capture stopped. Enable the desktop visualizer to restore the visualizer and BPM.'
+    : 'Tab audio sharing stopped. Use Share Tab Audio for Visualizer to restore the visualizer and BPM.';
   const onPageHide = () => stop(stoppedMessage);
   window.addEventListener('pagehide', onPageHide);
-  liveLevelStatus.textContent = 'Waiting for tab audio sharing to enable the visualizer and BPM.';
+  liveLevelStatus.textContent = desktopCapture
+    ? 'Starting isolated desktop audio capture.'
+    : 'Waiting for tab audio sharing to enable the visualizer and BPM.';
 
   try {
-    // The per-page handle rejects other sources, including other ErAudio tabs.
-    const handle = crypto.randomUUID();
-    mediaDevices.setCaptureHandleConfig({ handle, permittedOrigins: [location.origin] });
-    let capturedHandle;
-    try {
-      capture = await mediaDevices.getDisplayMedia({
-        video: { displaySurface: 'browser' },
-        audio: { suppressLocalAudioPlayback: false },
-        preferCurrentTab: true,
-        selfBrowserSurface: 'include',
-        monitorTypeSurfaces: 'exclude',
-        systemAudio: 'exclude',
-        windowAudio: 'exclude',
-        surfaceSwitching: 'exclude',
+    let source;
+    if (desktopCapture) {
+      await desktopCapture.startAudioCapture();
+      if (stopped) {
+        const firstStopSucceeded = await stopDesktopCapture;
+        const finalStopSucceeded = await stopDesktopAudio();
+        pickerPending = false;
+        if (firstStopSucceeded && finalStopSucceeded) liveLevelButton.disabled = false;
+        return;
+      }
+      pickerPending = false;
+      context = new AudioContext({ sampleRate: 48000 });
+      if (context.sampleRate !== 48000) throw new Error('The desktop audio sample rate is unavailable.');
+      await context.audioWorklet.addModule('desktop-audio-worklet.js');
+      if (stopped) return;
+      source = new AudioWorkletNode(context, 'eraudio-desktop-audio', {
+        numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2],
       });
-      capturedHandle = capture.getVideoTracks()[0]?.getCaptureHandle?.()?.handle;
-    } finally {
-      mediaDevices.setCaptureHandleConfig({});
-    }
-    pickerPending = false;
-    if (stopped) {
-      capture.getTracks().forEach((track) => track.stop());
-      liveLevelButton.disabled = false;
-      return;
-    }
-    if (capturedHandle !== handle) {
-      stop('The visualizer and BPM need audio from this ErAudio tab. Use Share Tab Audio for Visualizer to try again.');
-      return;
-    }
-    capture.getVideoTracks().forEach((track) => track.stop());
-    const [audio] = capture.getAudioTracks();
-    if (!audio || audio.readyState === 'ended') {
-      stop('No tab audio was shared. Use Share Tab Audio for Visualizer and turn on audio sharing in the picker to enable the visualizer and BPM.');
-      return;
-    }
-    audio.addEventListener('ended', () => stop(stoppedMessage), { once: true });
+      const muted = context.createGain();
+      muted.gain.value = 0;
+      source.connect(muted);
+      muted.connect(context.destination);
+      const pump = async () => {
+        try {
+          const bytes = await desktopCapture.readAudioCapture(4096);
+          if (stopped) return;
+          if (!(bytes instanceof ArrayBuffer) || bytes.byteLength % 8 !== 0) {
+            throw new Error('Desktop audio returned an invalid buffer.');
+          }
+          if (bytes.byteLength) source.port.postMessage(bytes, [bytes]);
+          pumpTimer = setTimeout(pump, 20);
+        } catch (error) {
+          if (stopped) return;
+          console.error('Could not read desktop audio capture.', error);
+          stop('Desktop audio capture stopped unexpectedly. Playback still works; enable the desktop visualizer to try again.');
+        }
+      };
+      void pump();
+    } else {
+      // The per-page handle rejects other sources, including other ErAudio tabs.
+      const handle = crypto.randomUUID();
+      mediaDevices.setCaptureHandleConfig({ handle, permittedOrigins: [location.origin] });
+      let capturedHandle;
+      try {
+        capture = await mediaDevices.getDisplayMedia({
+          video: { displaySurface: 'browser' },
+          audio: { suppressLocalAudioPlayback: false },
+          preferCurrentTab: true,
+          selfBrowserSurface: 'include',
+          monitorTypeSurfaces: 'exclude',
+          systemAudio: 'exclude',
+          windowAudio: 'exclude',
+          surfaceSwitching: 'exclude',
+        });
+        capturedHandle = capture.getVideoTracks()[0]?.getCaptureHandle?.()?.handle;
+      } finally {
+        mediaDevices.setCaptureHandleConfig({});
+      }
+      pickerPending = false;
+      if (stopped) {
+        capture.getTracks().forEach((track) => track.stop());
+        liveLevelButton.disabled = false;
+        return;
+      }
+      if (capturedHandle !== handle) {
+        stop('The visualizer and BPM need audio from this ErAudio tab. Use Share Tab Audio for Visualizer to try again.');
+        return;
+      }
+      capture.getVideoTracks().forEach((track) => track.stop());
+      const [audio] = capture.getAudioTracks();
+      if (!audio || audio.readyState === 'ended') {
+        stop('No tab audio was shared. Use Share Tab Audio for Visualizer and turn on audio sharing in the picker to enable the visualizer and BPM.');
+        return;
+      }
+      audio.addEventListener('ended', () => stop(stoppedMessage), { once: true });
 
-    context = new AudioContext();
+      context = new AudioContext();
+      source = context.createMediaStreamSource(new MediaStream([audio]));
+    }
     const analyzer = context.createAnalyser();
     analyzer.fftSize = 32768;
     analyzer.smoothingTimeConstant = 0;
-    const source = context.createMediaStreamSource(new MediaStream([audio]));
     source.connect(analyzer);
     // Keep beat transients sharp without changing the spectrum's larger FFT.
     const tempoAnalyzer = context.createAnalyser();
@@ -1933,16 +2098,26 @@ async function requestLiveLevels() {
     drawSpectrum(startTime);
     visualizerFullscreenButton.hidden = visualizerFullscreenButton.disabled;
   } catch (error) {
-    pickerPending = false;
     if (stopped) {
       capture?.getTracks().forEach((track) => track.stop());
-      liveLevelButton.disabled = false;
+      if (desktopCapture) {
+        const firstStopSucceeded = await stopDesktopCapture;
+        const finalStopSucceeded = await stopDesktopAudio();
+        pickerPending = false;
+        if (firstStopSucceeded && finalStopSucceeded) liveLevelButton.disabled = false;
+      } else {
+        pickerPending = false;
+        liveLevelButton.disabled = false;
+      }
       return;
     }
+    pickerPending = false;
     const denied = error.name === 'NotAllowedError';
     if (!denied) console.warn('Could not start the live level meter.', error);
-    const reason = denied ? 'tab sharing was not allowed' : 'could not start tab audio';
-    stop(`The visualizer and BPM are unavailable: ${reason}. Playback still works; use Share Tab Audio for Visualizer to try again.`);
+    const reason = desktopCapture ? 'could not start isolated desktop audio'
+      : denied ? 'tab sharing was not allowed' : 'could not start tab audio';
+    const action = desktopCapture ? 'enable the desktop visualizer' : 'use Share Tab Audio for Visualizer';
+    stop(`The visualizer and BPM are unavailable: ${reason}. Playback still works; ${action} to try again.`);
   }
 }
 
@@ -1954,6 +2129,7 @@ function togglePlayback() {
     if (ytReady) {
       if (wasPlaying) ytPlayer.pauseVideo();
       else {
+        if (!requireVisiblePlayer({ reveal: true })) return;
         if (!liveLevelAutoPrompted) requestLiveLevels();
         ytPlayer.playVideo();
       }
@@ -2349,7 +2525,7 @@ function setupHistorySync(config) {
     return;
   }
   historyPairActions.hidden = false;
-  combinedGoogleSignIn = config.combinedGoogleSignIn === true;
+  combinedGoogleSignIn = !window.ErAudioDesktop?.googleSignIn && config.combinedGoogleSignIn === true;
   accountClientId = config.googleClientId;
   accountControls.hidden = false;
   accountControls.closest('.title-bar').classList.add('account-title');
@@ -2403,6 +2579,88 @@ function setupHistorySync(config) {
       accountSignOut.disabled = false;
       if (historySync?.token) syncHistory();
     }
+  }
+  if (window.ErAudioDesktop?.googleSignIn) {
+    let desktopAuthBusy = false;
+    const acceptTokens = async (tokens, commit) => {
+      if (!tokens || typeof tokens.credential !== 'string' || !tokens.credential
+        || (tokens.accessToken !== null && (typeof tokens.accessToken !== 'string' || !tokens.accessToken))) {
+        throw new Error('Desktop sign-in returned an invalid response.');
+      }
+      const device = await localHistoryReady.then((ready) => {
+        if (!ready) throw new Error('Listening history storage is unavailable.');
+        return localHistory.getDeviceId();
+      });
+      const candidate = new ErAudioHistorySync.HistorySync(endpoint, tokens.credential, device);
+      const state = await candidate.state();
+      if (state.paired || (historySync && historySync.account !== state.account)) {
+        throw new Error('Sign out before switching to a different Google account.');
+      }
+      if (commit) await window.ErAudioDesktop.googleCommit();
+      if (historySync?.token) {
+        historySync.token = tokens.credential;
+      } else if (!await signIn({ credential: tokens.credential })) {
+        throw new Error('Could not connect private history.');
+      }
+      accountLoginHint = historySync.email;
+      accountPrompted = false;
+      saveReconnectPreference(accountReconnectKey, true);
+      if (tokens.accessToken && readReconnectPreference(youtubeReconnectKey())) {
+        await activateYouTubeAccess(tokens.accessToken, youtubeAuthGeneration);
+      }
+    };
+    desktopSignIn = async (youtube = false) => {
+      if (desktopAuthBusy || historySyncBusy || historySync?.paired || sharedPairDialog.open) return;
+      const remember = window.confirm('Stay signed in on this Windows account after closing ErAudio?\n\nChoose OK only on a trusted computer. Choose Cancel to sign in for this session only.');
+      desktopAuthBusy = true;
+      historySharedStart.disabled = true;
+      accountSignOut.disabled = true;
+      try {
+        accountSignInAllowed = true;
+        const tokens = await window.ErAudioDesktop.googleSignIn(youtube, remember);
+        await acceptTokens(tokens, true);
+        if (youtube) {
+          saveReconnectPreference(youtubeReconnectKey(), Boolean(tokens.accessToken));
+          if (tokens.accessToken && !youtubeAccessToken) {
+            await activateYouTubeAccess(tokens.accessToken, youtubeAuthGeneration);
+          } else if (!tokens.accessToken) {
+            showLoginError('YouTube permission was not granted. TOP remains connected.');
+          }
+        }
+      } catch (error) {
+        console.error('Desktop Google sign-in failed:', error);
+        showLoginError(`Desktop Google sign-in could not be completed: ${error.message || error}`);
+      } finally {
+        desktopAuthBusy = false;
+        historySharedStart.disabled = false;
+        accountSignOut.disabled = historySyncBusy;
+      }
+    };
+    desktopReconnect = async () => {
+      if (desktopAuthBusy || historySyncBusy || historySync?.token || historySync?.paired || sharedPairDialog.open) return;
+      desktopAuthBusy = true;
+      try {
+        const tokens = await window.ErAudioDesktop.googleRefresh();
+        if (tokens && accountSignInAllowed && !historySync?.paired && !sharedPairDialog.open) {
+          await acceptTokens(tokens, false);
+        }
+      } catch (error) {
+        console.warn('Desktop Google reconnection failed:', error);
+        showHistorySync('Could not reconnect Google sign-in. Select Sign in with Google to try again.');
+      } finally {
+        desktopAuthBusy = false;
+      }
+    };
+    for (const container of [accountGoogleButton, document.querySelector('#google-hint-sign-in')]) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'title-bar-text title-bar-login';
+      button.textContent = 'Sign in with Google';
+      button.addEventListener('click', () => { void desktopSignIn(); });
+      container.replaceChildren(button);
+    }
+    updateConnectionHints();
+    if (accountSignInAllowed && readReconnectPreference(accountReconnectKey)) void desktopReconnect();
   }
   let pairingGeneration = 0;
   historySharedStart.addEventListener('click', async () => {
@@ -2646,6 +2904,7 @@ function setupHistorySync(config) {
     }
     requestAccountReconnect();
   };
+  if (desktopSignIn) return;
   if (window.google?.accounts?.id) renderSignIn();
   else {
     if (document.readyState === 'complete') renderSignIn();
@@ -2657,6 +2916,15 @@ async function signOutAccount() {
   if (!historySync || historySyncBusy) return;
   const sync = historySync;
   let revoked = true;
+  let desktopSignOutError = false;
+  accountSignInAllowed = false;
+  accountSignOut.disabled = true;
+  if (window.ErAudioDesktop?.googleSignOut && !sync.paired) {
+    try { await window.ErAudioDesktop.googleSignOut(); } catch (error) {
+      desktopSignOutError = true;
+      console.error('Could not remove saved desktop sign-in:', error);
+    }
+  }
   if (sync.paired && sync.token) {
     listeningHistory.endSession();
     await syncHistory();
@@ -2676,10 +2944,15 @@ async function signOutAccount() {
   changeHistoryStore(localHistory);
   window.google?.accounts?.id?.cancel();
   window.google?.accounts?.id?.disableAutoSelect();
-  showHistorySync(sync.paired
+  showHistorySync(desktopSignOutError
+    ? 'Signed out locally, but Windows could not remove the saved sign-in. Remove it from Windows Credential Manager.'
+    : sync.paired
     ? revoked ? 'Shared session ended. A local history copy and unsynced listens remain on this computer.'
       : 'Signed out locally, but the shared session could not be revoked. Revoke it from your trusted device; local history remains here.'
     : 'Signed out. New listens are saved only in this browser.');
+  if (desktopSignOutError) {
+    showLoginError('Windows could not remove the saved Google sign-in. Remove the ErAudio Desktop Google entry from Windows Credential Manager.');
+  }
 }
 accountSignOut.addEventListener('click', signOutAccount);
 window.addEventListener('online', syncHistory);
@@ -2849,6 +3122,7 @@ function playHistoryEntry({ videoId, start, title }) {
   }
   historyMessage.textContent = '';
   if (playingTrack?.videoId === videoId && ytPlayer.getVideoData?.()?.video_id === videoId) {
+    if (!requireVisiblePlayer({ reveal: true })) return;
     cancelNudgePreview(true);
     seekPlayback(start);
     ytPlayer.playVideo();
@@ -3251,6 +3525,13 @@ async function checkForAppUpdate() {
 appUpdateButtons.forEach((button) => button.addEventListener('click', () => window.location.reload()));
 
 function onPlayerStateChange(event) {
+  if (event.data === YT.PlayerState.PLAYING && !requireVisiblePlayer()) {
+    pendingPlayerPlayback = false;
+    ytPlayer.pauseVideo();
+    return;
+  }
+  if (event.data === YT.PlayerState.PLAYING) pendingPlayerPlayback = false;
+  window.ErAudioDesktop?.playbackState(event.data);
   const playbackStarted = event.data === YT.PlayerState.PLAYING && !playerIsPlaying;
   playerIsPlaying = event.data === YT.PlayerState.PLAYING;
   if (playbackStarted) void checkForAppUpdate();
@@ -3282,6 +3563,7 @@ function onPlayerStateChange(event) {
   if (!playingTrack) return;
   if (handleNudgeStateChange(event.data)) return;
   if (event.data === YT.PlayerState.PLAYING) {
+    playbackWarning.hidden = true;
     applyControl('speed', currentSpeedRate());
     const duration = ytPlayer.getDuration();
     if (duration > 0 && playingTrack.duration === '--:--') {
@@ -3295,11 +3577,12 @@ function onPlayerStateChange(event) {
     refreshHeat();
   } else if (event.data === YT.PlayerState.ENDED) {
     listeningHistory.endSession();
-    if (!stepTrack(1, { wrap: false })) resetTransportDisplay();
+    if (!stepTrack(1, { wrap: false, automatic: true })) resetTransportDisplay();
   }
 }
 
-function onPlayerError() {
+function onPlayerError(event) {
+  window.ErAudioDesktop?.playbackError();
   cancelScrubberDrag();
   playerIsPlaying = false;
   speedPlaybackError = true;
@@ -3312,7 +3595,12 @@ function onPlayerError() {
     cancelNudgePreview(true);
     nudgeError('The nudge preview failed because the video could not be played.');
   }
-  announceEvent({ type: 'error', name: 'This video cannot be played (it may be private or not embeddable)' });
+  const reason = event?.data === 153
+    ? 'YouTube could not identify this player (error 153). Playback is unavailable.'
+    : 'This video cannot be played (it may be private or not embeddable)';
+  playbackWarning.textContent = reason;
+  playbackWarning.hidden = false;
+  announceEvent({ type: 'error', name: reason });
   trackTitleDisplay.textContent = `Unable to play: ${playingTrack?.title || 'video'}`;
 }
 
@@ -3327,8 +3615,11 @@ function initYouTubePlayer() {
           ytReady = true;
           ytPlayer.setVolume(Number(controls.volume.value));
           if (playingTrack) {
-            if (pendingPlayerPlayback) ytPlayer.loadVideoById(playingTrack.videoId);
-            else ytPlayer.cueVideoById(playingTrack.videoId);
+            if (pendingPlayerPlayback && requireVisiblePlayer()) ytPlayer.loadVideoById(playingTrack.videoId);
+            else {
+              pendingPlayerPlayback = false;
+              ytPlayer.cueVideoById(playingTrack.videoId);
+            }
           }
         },
         onStateChange: onPlayerStateChange,
@@ -3343,9 +3634,15 @@ function initYouTubePlayer() {
         },
         onError: onPlayerError,
         onAutoplayBlocked: () => {
-          if (!nudgePreview) return;
-          cancelNudgePreview(true);
-          nudgeError('The browser blocked the nudge preview. Check playback permissions and try again.');
+          if (nudgePreview) {
+            cancelNudgePreview(true);
+            nudgeError('The browser blocked the nudge preview. Check playback permissions and try again.');
+          } else {
+            const reason = 'Automatic playback was blocked. Press Play to continue.';
+            playbackWarning.textContent = reason;
+            playbackWarning.hidden = false;
+            announceEvent({ type: 'error', name: reason });
+          }
         },
       },
     });
@@ -4252,7 +4549,9 @@ document.addEventListener('click', (event) => {
   if (button.dataset.action === 'play') togglePlayback();
   if (button.dataset.action === 'pause' && ytReady && playingTrack) {
     cancelNudgePreview(true);
-    if (ytPlayer.getPlayerState() === YT.PlayerState.PAUSED) ytPlayer.playVideo();
+    if (ytPlayer.getPlayerState() === YT.PlayerState.PAUSED) {
+      if (requireVisiblePlayer({ reveal: true })) ytPlayer.playVideo();
+    }
     else ytPlayer.pauseVideo();
   }
   if (button.dataset.action === 'stop') stopPlayback();
@@ -4268,6 +4567,7 @@ document.addEventListener('click', (event) => {
   if (minimizing || button.dataset.action?.startsWith('toggle-')) {
     const toggle = minimizing ? document.getElementById(button.dataset.paneToggle) : button;
     const pane = document.getElementById(toggle.getAttribute('aria-controls'));
+    if (pane === videoWindow && !pane.hidden && window.ErAudioDesktop?.requiresVisiblePlayer) return;
     const isActive = !minimizing && pane.hidden;
     toggle.classList.toggle('active', isActive);
     toggle.setAttribute('aria-pressed', String(isActive));
@@ -4275,6 +4575,7 @@ document.addEventListener('click', (event) => {
     if (pane === videoWindow) {
       pane.inert = !isActive;
       pane.setAttribute('aria-hidden', String(!isActive));
+      if (!isActive) pauseHiddenPlayback('Playback paused because the YouTube player is hidden.');
     }
     if (minimizing) toggle.focus();
     if (pane === historyWindow && isActive) {
@@ -4900,6 +5201,11 @@ document.addEventListener('visibilitychange', () => {
 
 function startNudgePreview(preview) {
   if (nudgePreview !== preview) return;
+  if (!requireVisiblePlayer({ reveal: true })) {
+    cancelNudgePreview(true);
+    nudgeError('Show the YouTube player to use the nudge preview.');
+    return;
+  }
   preview.phase = 'starting';
   ytPlayer.seekTo(preview.target, true);
   ytPlayer.playVideo();

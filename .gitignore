@@ -8,3 +8,8 @@ node_modules/
 dist/
 # Third-party Winamp skins for local testing; never commit or publish them.
 skins/
+/desktop/frontend/
+/desktop/node_modules/
+/desktop/core/target/
+/desktop/src-tauri/target/
+/desktop/src-tauri/gen/

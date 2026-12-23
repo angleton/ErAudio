@@ -34,6 +34,326 @@ const assets = new Map([
   ['/styles.css', ['styles.css', 'text/css']],
 ]);
 
+test('desktop keeps VID enabled and pauses playback when the player is not visible', async (t) => {
+  const origin = await serve(t, async (req, res) => {
+    if (req.url === '/ErAudio.json') return res.writeHead(200, { 'Content-Type': 'application/json' })
+      .end(JSON.stringify({ historySync: { endpoint: origin, googleClientId: 'test.apps.googleusercontent.com' } }));
+    if (req.url === '/web') {
+      return res.writeHead(200, { 'Content-Type': 'text/html' })
+        .end(await readFile(new URL('../index.html', import.meta.url), 'utf8'));
+    }
+    if (req.url === '/') {
+      const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+      return res.writeHead(200, { 'Content-Type': 'text/html' }).end(html.replace(
+        '<script src="app.js" defer></script>',
+        '<link rel="stylesheet" href="desktop.css"><script src="desktop.js" defer></script><script src="app.js" defer></script>',
+      ));
+    }
+    const asset = {
+      '/desktop.css': ['desktop/desktop.css', 'text/css'],
+      '/desktop.js': ['desktop/desktop.js', 'text/javascript'],
+    }[req.url] || assets.get(req.url);
+    if (!asset) return res.writeHead(404).end();
+    const [file, type] = asset;
+    res.writeHead(200, { 'Content-Type': type }).end(await readFile(new URL(`../${file}`, import.meta.url)));
+  });
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1000, height: 900 } });
+  await page.route('**/*', (route) => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.addInitScript(() => {
+    window.confirm = () => false;
+    window.__TAURI__ = { core: { invoke: async (command) => {
+      if (command === 'desktop_google_sign_in') throw new Error('test sign-in failure');
+      return command === 'desktop_check_updates' ? '0.1.1-beta.2' : undefined;
+    } } };
+  });
+  await page.goto(origin);
+  const updateStatus = page.locator('#desktop-update-status');
+  assert.equal(await updateStatus.textContent(), 'UPD READY');
+  assert.match(await updateStatus.getAttribute('aria-label'), /update 0\.1\.1-beta\.2/i);
+  assert.equal(await updateStatus.evaluate((element) => element.parentElement.matches('.main-window > .title-bar')
+    && element.previousElementSibling.id === 'account-controls'), true);
+  await page.locator('#account-google-button button').click();
+  await page.waitForFunction(() => document.querySelector('#login-notice-message').textContent.includes('test sign-in failure'));
+  assert.equal(await page.locator('.main-window > #login-notice').isVisible(), true);
+
+  await updateStatus.hover();
+  assert.equal(await updateStatus.evaluate((element) => getComputedStyle(element, '::after').visibility), 'visible');
+  await page.keyboard.press('Tab');
+  await updateStatus.focus();
+  assert.equal(await updateStatus.evaluate((element) => getComputedStyle(element, '::after').visibility), 'visible');
+  await page.evaluate(() => {
+    document.querySelector('#account-controls').hidden = false;
+    const account = document.querySelector('#account-label');
+    account.hidden = false;
+    account.textContent = 'a-long-account-name@example.com';
+    document.querySelector('#account-google-button').hidden = true;
+    document.querySelector('#account-sign-out').hidden = false;
+    document.querySelector('#youtube-login-label').textContent = 'A long YouTube channel name';
+  });
+  for (const width of [480, 1000]) {
+    await page.setViewportSize({ width, height: 900 });
+    const titleLayout = await page.evaluate(() => {
+      const selectors = ['.title-bar-brand', '#account-label', '#account-sign-out', '#desktop-update-status',
+        '#youtube-login', '#youtube-settings', '.title-bar-help'];
+      const title = document.querySelector('.main-window > .title-bar').getBoundingClientRect();
+      const status = document.querySelector('#desktop-update-status');
+      const statusRect = status.getBoundingClientRect();
+      const tooltipStyle = getComputedStyle(status, '::after');
+      const tooltipWidth = parseFloat(tooltipStyle.width) + parseFloat(tooltipStyle.paddingLeft)
+        + parseFloat(tooltipStyle.paddingRight) + parseFloat(tooltipStyle.borderLeftWidth)
+        + parseFloat(tooltipStyle.borderRightWidth);
+      return { title: { left: title.left, right: title.right, height: title.height },
+        tooltip: { left: statusRect.left + statusRect.width / 2 - tooltipWidth / 2,
+          right: statusRect.left + statusRect.width / 2 + tooltipWidth / 2 },
+        items: selectors.map((selector) => {
+          const rect = document.querySelector(selector).getBoundingClientRect();
+          return { selector, left: rect.left, right: rect.right, width: rect.width };
+        }) };
+    });
+    assert.ok(titleLayout.title.height <= 25, JSON.stringify(titleLayout));
+    assert.ok(titleLayout.tooltip.left >= titleLayout.title.left && titleLayout.tooltip.right <= titleLayout.title.right,
+      'update details should fit within the main window');
+    for (const [index, item] of titleLayout.items.entries()) {
+      assert.ok(item.width > 0 && item.left >= titleLayout.title.left && item.right <= titleLayout.title.right,
+        `${item.selector} should remain visible within the title bar`);
+      if (index) assert.ok(item.left >= titleLayout.items[index - 1].right,
+        `${item.selector} should not overlap ${titleLayout.items[index - 1].selector}`);
+    }
+  }
+  await page.evaluate(() => {
+    document.querySelector('#account-label').hidden = true;
+    document.querySelector('#account-sign-out').hidden = true;
+    document.querySelector('#account-google-button').hidden = false;
+    document.querySelector('#youtube-login-label').textContent = 'CONNECT YOUTUBE';
+  });
+  await page.setViewportSize({ width: 480, height: 900 });
+  const signedOutLayout = await page.evaluate(() => {
+    const title = document.querySelector('.main-window > .title-bar').getBoundingClientRect();
+    const selectors = ['#account-google-button button', '#desktop-update-status', '#youtube-login', '#youtube-settings'];
+    const items = selectors.map((selector) => {
+      const element = document.querySelector(selector);
+      const rect = element.getBoundingClientRect();
+      const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      return { selector, left: rect.left, right: rect.right, usable: hit === element || element.contains(hit) };
+    });
+    return { height: title.height, items };
+  });
+  assert.ok(signedOutLayout.height <= 25, JSON.stringify(signedOutLayout));
+  for (const [index, item] of signedOutLayout.items.entries()) {
+    assert.ok(item.usable, `${item.selector} should remain reachable`);
+    if (index) assert.ok(item.left >= signedOutLayout.items[index - 1].right,
+      `${item.selector} should not overlap ${signedOutLayout.items[index - 1].selector}`);
+  }
+  await page.setViewportSize({ width: 1000, height: 900 });
+
+  const toggle = page.locator('#btn-video');
+  const video = page.locator('#video-window');
+  assert.equal(await toggle.isVisible(), true);
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+  assert.equal(await toggle.getAttribute('aria-disabled'), 'true');
+  assert.match(await toggle.getAttribute('data-tooltip'), /always enabled/i);
+  assert.equal(await video.getAttribute('aria-hidden'), 'false');
+  assert.equal(await video.evaluate((element) => element.hidden || element.inert), false);
+  assert.equal(await video.evaluate((element) => element.previousElementSibling.matches('.main-window')), true);
+  await page.evaluate(() => {
+    window.YT = { PlayerState: { PLAYING: 1, PAUSED: 2, BUFFERING: 3 } };
+    window.desktopPlayerTest = { state: 2, plays: 0, pauses: 0, loads: [], cues: [] };
+    ytReady = true;
+    liveLevelAutoPrompted = true;
+    playingTrack = { videoId: 'abcdefghijk' };
+    ytPlayer = {
+      getPlayerState: () => window.desktopPlayerTest.state,
+      playVideo() { window.desktopPlayerTest.state = 1; window.desktopPlayerTest.plays++; },
+      pauseVideo() { window.desktopPlayerTest.state = 2; window.desktopPlayerTest.pauses++; },
+      loadVideoById(id) { window.desktopPlayerTest.loads.push(id); },
+      cueVideoById(id) { window.desktopPlayerTest.cues.push(id); },
+    };
+  });
+  const toggleBox = await toggle.boundingBox();
+  await page.mouse.click(toggleBox.x + toggleBox.width / 2, toggleBox.y + toggleBox.height / 2);
+  await toggle.focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+  assert.equal(await video.evaluate((element) => element.hidden || element.inert), false);
+  await page.evaluate(() => togglePlayback());
+  assert.equal(await page.evaluate(() => window.desktopPlayerTest.plays), 1);
+  await page.evaluate(() => document.querySelector('#btn-video').click());
+  assert.equal(await page.evaluate(() => window.desktopPlayerTest.state), 1);
+  const visibilityThreshold = await page.evaluate(() => {
+    const player = document.querySelector('#yt-player');
+    const original = player.getBoundingClientRect.bind(player);
+    player.getBoundingClientRect = () => ({
+      left: 0, right: 400, top: 0, bottom: 200, width: 400, height: 200,
+    });
+    const visible = desktopPlayerVisible();
+    player.getBoundingClientRect = () => ({
+      left: -200, right: 200, top: 0, bottom: 200, width: 400, height: 200,
+    });
+    const halfVisible = desktopPlayerVisible();
+    player.getBoundingClientRect = () => ({
+      left: -199, right: 201, top: 0, bottom: 200, width: 400, height: 200,
+    });
+    const overHalfVisible = desktopPlayerVisible();
+    player.getBoundingClientRect = original;
+    return { visible, halfVisible, overHalfVisible };
+  });
+  assert.deepEqual(visibilityThreshold, { visible: true, halfVisible: false, overHalfVisible: true });
+  await page.evaluate(() => window.dispatchEvent(new Event('eraudio-window-minimized')));
+  assert.equal(await page.evaluate(() => window.desktopPlayerTest.pauses), 1);
+  await page.evaluate(() => togglePlayback());
+  assert.equal(await page.evaluate(() => window.desktopPlayerTest.plays), 2);
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    delete document.hidden;
+  });
+  assert.equal(await page.evaluate(() => window.desktopPlayerTest.state), 2);
+  await page.evaluate(() => togglePlayback());
+  await page.evaluate(() => document.querySelector('#history-manage-dialog').showModal());
+  await page.waitForFunction(() => window.desktopPlayerTest.state === 2);
+  await page.evaluate(() => document.querySelector('#history-manage-dialog').close());
+  await page.evaluate(() => togglePlayback());
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForFunction(() => window.desktopPlayerTest.state === 2);
+  await page.evaluate(() => {
+    playTrack(null, { videoId: 'lmnopqrstuv', title: 'Next', duration: '--:--' }, undefined, { automatic: true });
+  });
+  assert.deepEqual(await page.evaluate(() => window.desktopPlayerTest.loads), []);
+  assert.deepEqual(await page.evaluate(() => window.desktopPlayerTest.cues), ['lmnopqrstuv']);
+  assert.equal(await page.locator('#playback-warning').isHidden(), false);
+  assert.match(await page.locator('#playback-warning').textContent(), /show the youtube player/i);
+
+  const browserPage = await browser.newPage();
+  await browserPage.route('**/*', (route) => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await browserPage.goto(`${origin}/web`);
+  assert.equal(await browserPage.locator('#btn-video').getAttribute('aria-pressed'), 'true');
+  assert.equal(await browserPage.locator('#video-window').evaluate((element) => element.hidden || element.inert), false);
+});
+
+test('unsupported desktop audio capture explains the unavailable visualizer without suggesting tab sharing', async (t) => {
+  const origin = await serve(t, async (req, res) => {
+    if (req.url === '/ErAudio.json') return res.writeHead(200, { 'Content-Type': 'application/json' }).end('{}');
+    const asset = assets.get(req.url);
+    if (!asset) return res.writeHead(404).end();
+    const [file, type] = asset;
+    res.writeHead(200, { 'Content-Type': type }).end(await readFile(new URL(`../${file}`, import.meta.url)));
+  });
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.route('**/*', (route) => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.addInitScript(() => {
+    window.captureRequests = 0;
+    Object.defineProperty(navigator, 'mediaDevices', { value: {
+      setCaptureHandleConfig() {},
+      getDisplayMedia() { window.captureRequests++; return new Promise(() => {}); },
+    } });
+    window.ErAudioDesktop = { playbackState() {}, playbackError() {} };
+  });
+  await page.goto(origin);
+  assert.match(await page.locator('#live-level-status').textContent(), /Desktop audio capture is not available yet/);
+  assert.equal(await page.locator('#live-level-share').isVisible(), false);
+  assert.equal(await page.locator('#live-level-details').isVisible(), false);
+  await page.evaluate(() => {
+    window.YT = { PlayerState: { PLAYING: 1 } };
+    ytReady = true;
+    playingTrack = { videoId: 'abcdefghijk' };
+    ytPlayer = { getPlayerState: () => 2, playVideo() { window.playbackStarted = true; } };
+  });
+  await page.locator('#visualizer-play').click();
+  assert.equal(await page.evaluate(() => window.playbackStarted), true);
+  assert.equal(await page.evaluate(() => window.captureRequests), 0);
+
+  const browserPage = await browser.newPage();
+  await browserPage.route('**/*', (route) => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await browserPage.addInitScript(() => Object.defineProperty(navigator, 'mediaDevices', { value: {} }));
+  await browserPage.goto(origin);
+  assert.match(await browserPage.locator('#live-level-status').textContent(), /Use a supported desktop browser/);
+  assert.equal(await browserPage.locator('#live-level-share').isVisible(), true);
+  assert.equal(await browserPage.locator('#live-level-details').isVisible(), true);
+});
+
+test('desktop visualizer uses only the native audio bridge and stops capture on page exit', async (t) => {
+  const origin = await serve(t, async (req, res) => {
+    if (req.url === '/ErAudio.json') return res.writeHead(200, { 'Content-Type': 'application/json' }).end('{}');
+    const asset = assets.get(req.url);
+    if (!asset) return res.writeHead(404).end();
+    const [file, type] = asset;
+    res.writeHead(200, { 'Content-Type': type }).end(await readFile(new URL(`../${file}`, import.meta.url)));
+  });
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.route('**/*', (route) => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.addInitScript(() => {
+    window.desktopCapture = { starts: 0, stops: 0, reads: 0, frames: 0, tabRequests: 0 };
+    Object.defineProperty(navigator, 'mediaDevices', { value: {
+      getDisplayMedia() { window.desktopCapture.tabRequests++; throw new Error('Unexpected tab sharing'); },
+    } });
+    window.ErAudioDesktop = {
+      playbackState() {}, playbackError() {},
+      async audioCaptureSupported() { return true; },
+      async startAudioCapture() { window.desktopCapture.starts++; },
+      async stopAudioCapture() {
+        window.desktopCapture.stops++;
+        if (window.desktopCapture.holdStop) await new Promise((resolve) => { window.releaseCaptureStop = resolve; });
+      },
+      async readAudioCapture() {
+        window.desktopCapture.reads++;
+        if (window.desktopCapture.failRead) throw new Error('Capture failed');
+        return new Float32Array([0.25, -0.25]).buffer;
+      },
+    };
+    window.AudioContext = class {
+      constructor() {
+        this.sampleRate = 48000;
+        this.state = 'running';
+        this.destination = {};
+        this.audioWorklet = { addModule: async () => {} };
+      }
+      createGain() { return { gain: { value: 1 }, connect() {} }; }
+      createAnalyser() {
+        return { fftSize: 0, connect() {}, get frequencyBinCount() { return this.fftSize / 2; },
+          getFloatFrequencyData(bins) { bins.fill(-80); } };
+      }
+      async resume() {}
+      async close() { this.state = 'closed'; }
+    };
+    window.AudioWorkletNode = class {
+      constructor() {
+        this.port = { postMessage: (data) => { window.desktopCapture.frames += data.byteLength / 8; } };
+      }
+      connect() {}
+    };
+  });
+  await page.goto(origin);
+  const enable = page.locator('#live-level-share');
+  await enable.waitFor({ state: 'visible' });
+  await enable.click();
+  await page.waitForFunction(() => window.desktopCapture.frames > 0);
+  assert.equal(await page.locator('#live-level-setup').isHidden(), true);
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+  await page.waitForFunction(() => window.desktopCapture.stops > 0);
+  const state = await page.evaluate(() => window.desktopCapture);
+  assert.equal(state.starts, 1);
+  assert.equal(state.stops, 1);
+  assert.equal(state.tabRequests, 0);
+  assert.ok(state.reads >= 1);
+  await page.evaluate(() => {
+    window.desktopCapture.failRead = true;
+    window.desktopCapture.holdStop = true;
+  });
+  await enable.click();
+  await page.waitForFunction(() => window.desktopCapture.stops === 2);
+  assert.match(await page.locator('#live-level-status').textContent(), /stopped unexpectedly/i);
+  assert.equal(await enable.isDisabled(), true);
+  await page.evaluate(() => window.releaseCaptureStop());
+  await page.waitForFunction(() => !document.querySelector('#live-level-share').disabled);
+  assert.equal(await page.evaluate(() => window.desktopCapture.tabRequests), 0);
+});
+
 test('beat-light switch shows its state and preserves BPM detection', { timeout: 20000 }, async (t) => {
   const origin = await serve(t, async (req, res) => {
     if (req.url === '/ErAudio.json') return res.writeHead(200, { 'Content-Type': 'application/json' }).end('{}');
@@ -635,11 +955,13 @@ test('starts idle and persists video additions and context-menu removals', { tim
   await tapAt('bpm-right', 7000);
   await tapAt('bpm-right', 7750);
   assert.equal(await mainBpm.textContent(), '80 BPM');
+  assert.equal(await leftAuto.isChecked(), false);
+  assert.equal(await rightAuto.isChecked(), false);
   assert.equal(await page.locator('#bpm-left .pf-bpm-reading').textContent(), '120');
   await page.clock.runFor(2999);
   assert.equal(await mainBpm.textContent(), '80 BPM');
   await page.clock.runFor(1);
-  assert.equal(await mainBpm.textContent(), '135 BPM');
+  assert.equal(await mainBpm.textContent(), '-- BPM');
   assert.equal(await page.locator('#bpm-right').innerText(), '80\nMANUAL');
   await page.clock.fastForward(7001);
   assert.equal(await page.locator('#bpm-right').innerText(), '80\nMANUAL');
@@ -671,6 +993,8 @@ test('starts idle and persists video additions and context-menu removals', { tim
   assert.equal(await page.locator('#bpm-right').innerText(), '135\nAUTO');
   assert.equal(await page.locator('#bpm-left').innerText(), '120\nMANUAL');
   assert.equal(await page.locator('#bpm-right').evaluate((button) => button === document.activeElement), true);
+  await page.evaluate(() => showLiveTempo(135));
+  assert.equal(await mainBpm.textContent(), '135 BPM');
 
   await page.locator('#bpm-left').click({ button: 'right' });
   const leftMenu = page.getByRole('menu', { name: 'Left BPM counter' });
@@ -1708,6 +2032,101 @@ test('combined authorization connects the browser to the real history Worker', {
   assert.equal(await page.evaluate(() => youtubeAccessToken), '');
   assert.equal(await page.getByRole('button', { name: 'CONNECT YOUTUBE', exact: true }).isVisible(), true);
   assert.match(await page.locator('#login-notice-message').innerText(), /TOP is connected/);
+});
+
+test('desktop sign-in asks about persistence and keeps history tied to the selected account', { timeout: 20000 }, async (t) => {
+  const db = testDatabase();
+  t.after(() => db.close());
+  const desktopAudience = 'desktop.apps.googleusercontent.com';
+  const env = { GOOGLE_CLIENT_ID: audience, GOOGLE_DESKTOP_CLIENT_ID: desktopAudience, HISTORY_DB: db };
+  const endpoint = await serve(t, async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const request = new Request(new URL(req.url, endpoint), {
+      method: req.method, headers: req.headers, body: chunks.length ? Buffer.concat(chunks) : undefined,
+    });
+    const response = await worker.fetch(request, env);
+    res.writeHead(response.status, Object.fromEntries(response.headers))
+      .end(Buffer.from(await response.arrayBuffer()));
+  });
+  const origin = await serve(t, async (req, res) => {
+    const { pathname } = new URL(req.url, origin);
+    if (pathname === '/ErAudio.json') return res.writeHead(200, { 'Content-Type': 'application/json' })
+      .end(JSON.stringify({ historySync: { endpoint, googleClientId: audience } }));
+    const asset = assets.get(pathname);
+    if (!asset) return res.writeHead(404).end();
+    const [file, type] = asset;
+    res.writeHead(200, { 'Content-Type': type }).end(await readFile(new URL(`../${file}`, import.meta.url)));
+  });
+  env.APP_ORIGINS = origin;
+  t.mock.method(globalThis, 'fetch', (url) => {
+    assert.equal(url, 'https://www.googleapis.com/oauth2/v3/certs');
+    return Response.json({ keys: [jwk] }, { headers: { 'Cache-Control': 'max-age=3600' } });
+  });
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.addInitScript(({ first, other }) => {
+    window.desktopAuthTest = { calls: [], next: first, remember: false, failSignOut: false };
+    window.confirm = () => window.desktopAuthTest.remember;
+    window.ErAudioDesktop = {
+      playbackState() {}, playbackError() {},
+      async googleSignIn(youtube, remember) {
+        window.desktopAuthTest.calls.push(['signIn', youtube, remember]);
+        window.desktopAuthTest.pendingRemember = remember;
+        return { credential: youtube ? other : window.desktopAuthTest.next, accessToken: youtube ? 'youtube-test' : null };
+      },
+      async googleCommit() {
+        window.desktopAuthTest.calls.push(['commit']);
+        if (window.desktopAuthTest.pendingRemember) localStorage.setItem('test:desktop-saved', 'true');
+        else localStorage.removeItem('test:desktop-saved');
+      },
+      async googleRefresh() {
+        window.desktopAuthTest.calls.push(['refresh']);
+        return localStorage.getItem('test:desktop-saved') ? { credential: first, accessToken: null } : null;
+      },
+      async googleSignOut() {
+        window.desktopAuthTest.calls.push(['signOut']);
+        if (window.desktopAuthTest.failSignOut) throw new Error('test vault failure');
+        localStorage.removeItem('test:desktop-saved');
+      },
+    };
+  }, {
+    first: token('10000001', { aud: desktopAudience }),
+    other: token('10000002', { aud: desktopAudience }),
+  });
+  await page.route('**/*', (route) => {
+    const url = new URL(route.request().url());
+    return [origin, endpoint].includes(url.origin) ? route.continue() : route.abort();
+  });
+  await page.goto(origin);
+  const signIn = page.locator('#account-google-button').getByRole('button', { name: 'Sign in with Google' });
+  await signIn.click();
+  await page.waitForFunction(() => historySync?.token && !historySyncBusy);
+  assert.deepEqual(await page.evaluate(() => window.desktopAuthTest.calls.slice(0, 2)), [
+    ['signIn', false, false], ['commit'],
+  ]);
+  const account = await page.evaluate(() => historySync.account);
+  await page.locator('#youtube-login').click();
+  await page.waitForFunction(() => document.querySelector('#login-notice-message').textContent.includes('different Google account'));
+  assert.equal(await page.evaluate(() => historySync.account), account);
+  assert.equal(await page.evaluate(() => window.desktopAuthTest.calls.filter(([name]) => name === 'commit').length), 1);
+  assert.equal(await page.evaluate(() => youtubeAccessToken), '');
+  await page.evaluate(() => { window.desktopAuthTest.failSignOut = true; });
+  await page.locator('#account-sign-out:enabled').click();
+  await page.waitForFunction(() => !historySync);
+  assert.match(await page.locator('#history-sync-status').textContent(), /could not remove the saved sign-in/i);
+  assert.match(await page.locator('#login-notice-message').textContent(), /Credential Manager/i);
+  await page.evaluate(() => { window.desktopAuthTest.failSignOut = false; window.desktopAuthTest.remember = true; });
+  await signIn.click();
+  await page.waitForFunction(() => historySync?.token && !historySyncBusy);
+  assert.deepEqual(await page.evaluate(() => window.desktopAuthTest.calls.at(-2)), ['signIn', false, true]);
+  await page.reload();
+  await page.waitForFunction(() => historySync?.token && !historySyncBusy);
+  assert.deepEqual(await page.evaluate(() => window.desktopAuthTest.calls), [['refresh']]);
+  await page.locator('#account-sign-out:enabled').click();
+  await page.waitForFunction(() => !historySync);
+  assert.equal(await page.evaluate(() => localStorage.getItem('test:desktop-saved')), null);
 });
 
 test('TOP and HIST converge in both directions across Chromium and Firefox', { timeout: 45000 }, async (t) => {
