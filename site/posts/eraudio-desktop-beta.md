@@ -10,6 +10,8 @@ ErAudio began as a browser-based YouTube player inspired by Winamp and Pitchfork
 
 The next step is an optional Windows desktop beta. It has been a much more interesting project than simply putting a window around the website. A surprising amount of the work went into a deceptively simple question: how do you build an audio-first player while respecting YouTube's requirements for showing the video?
 
+What followed was a long day of building, testing, changing course, and testing again. We worked through video visibility, sign-in, audio isolation, preservation of listening history, and the practical details of distributing a Windows installer. Some problems have working answers; others are deliberately left as beta limitations rather than disguised as finished features.
+
 ## Why a desktop version?
 
 The web player already does a lot of what I want. But a desktop version opens the door to a different kind of integration with Windows, while keeping the familiar ErAudio experience. I did not want that to come at the cost of the browser version or turn it into a separate product that has to be maintained twice.
@@ -44,6 +46,8 @@ I wanted listening time in the browser and on the desktop to combine under the s
 
 For a persistent sign-in, the design uses Windows Credential Manager. A session-only sign-in keeps the relevant native credentials in memory instead. Desktop Google sign-in has succeeded in an installed test, but the full cross-device history journey still needs end-to-end verification.
 
+Getting that first sign-in working took more than opening a browser. At one point the development app was running from a localhost origin that the history service did not accept; we changed development to use the same desktop origin as the installed app. A separate Cloudflare runtime compatibility setting was behind an HTTP 503 during the Google token exchange. After those fixes, an installed desktop sign-in succeeded. That success was encouraging, but it does not by itself prove every synchronization and recovery scenario.
+
 Signing out should not silently delete listening history, and uninstalling should not make it unexpectedly disappear. The desktop uninstaller keeps local history by default, explains where it remains, and requires a deliberate choice and confirmation to delete it. In an isolated test, a synthetic history survived an uninstall and reappeared after reinstalling. Keeping that data on the computer is not the same as making a separate backup, so ErAudio also offers history export.
 
 ## Updates should respect what is playing
@@ -58,12 +62,18 @@ Update signing also led to a practical lesson about keys: the private signing ke
 
 We built a per-user Windows installer and exercised a prototype with a YouTube sample, but that is not the same as proving a release is ready. Some of the most useful testing came from looking at the installer itself. One inspection found a local Windows username embedded in a build path that an earlier check had missed. We adjusted the build-path remapping and checked the rebuilt output more carefully. It was a reminder that privacy review has to include the artifacts people actually download, not only the source files.
 
-The project also enabled GitHub source and dependency scanning, and prepared a workflow to produce build provenance attestations. The plan is to verify the exact installer that will be distributed, rather than rebuild or modify it after attestation. An attestation helps establish where an artifact came from; it is not a guarantee that the software is free of malware or defects.
+The project also enabled GitHub source and dependency scanning and created a workflow to produce build provenance attestations. The draft beta's exact installer was built by that workflow and its attestation was verified; rebuilding or modifying it afterward would invalidate that provenance. An attestation helps establish where an artifact came from; it is not a guarantee that the software is free of malware or defects. The installer is not Windows code-signed, so Windows may display an unknown-publisher warning.
 
 We have been testing behavior from the user's side, too: browser journeys, Rust behavior-driven scenarios, update verification, and listening-history continuity. A couple of browser test failures turned out to be stale expectations rather than broken BPM behavior. Separately, the automatic BPM detector can still choose half or double the tempo a listener expects; that is being tracked in [issue #36](https://github.com/angleton/ErAudio/issues/36).
 
+## Keeping the work visible
+
+The day ended with some housekeeping, too. We updated the [desktop beta issue](https://github.com/angleton/ErAudio/issues/15) to reflect the actual prototype and its remaining work, then reconciled the public [Salesforce issue tracker](https://ericangleton.com/salesforce/) with GitHub. The tracker had been looking at a different Salesforce object from the one holding the existing issues. We corrected the public view and tested it; the [tracker changes](https://github.com/angleton/ErAudio/commit/32d845a5834e4d41f622cd46ec10d5a5c1ef869a) are in the repository. GitHub remains the source of truth, and the Salesforce mirror is updated manually while automatic synchronization is disabled.
+
+We also updated the website build dependencies to resolve the outstanding dependency alerts. None of that makes the desktop application complete, but it makes the remaining work easier to see.
+
 ## What comes next
 
-The beta is a starting point, not the finish line. Remaining work includes isolated desktop audio capture, safe update installation and restoration, cross-device history verification, and more testing of the actual installer and installed app. The YouTube visibility changes also need continued testing and policy review.
+The beta is a starting point, not the finish line. Remaining work includes isolated desktop audio capture, safe update installation and restoration, cross-device history verification, and more testing of the actual installer and installed app. The YouTube visibility changes also need continued testing and policy review. In particular, the work on visible playback is not a claim that every YouTube requirement has been verified or that YouTube has approved the application.
 
 The plan is to publish the [first ErAudio Desktop beta](https://github.com/angleton/ErAudio/releases/tag/desktop-beta-1) on GitHub, with a [Windows x64 installer](https://github.com/angleton/ErAudio/releases/download/desktop-beta-1/ErAudio-Desktop-beta-1-x64-setup.exe) available directly from the release. It will be both my first solo beta and my first GitHub release, which makes this milestone especially exciting. In the meantime, the [browser player](https://ericangleton.com/eraudio/) remains available without an installation or account.

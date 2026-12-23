@@ -1,8 +1,8 @@
 <h1><img src="./assets/desktop/eraudio.png" alt="" width="68" height="68" align="absmiddle"> <img src="./assets/brand/e.svg" alt="E" height="38" align="absmiddle">r<img src="./assets/brand/a.svg" alt="A" height="38" align="absmiddle">udio</h1>
 
-**YouTube Web Player with Pitchfork High-Granularity Control**
-
 **ErAudio:** /ɛr ˈɔdi.oʊ/ (“air-AW-dee-oh”)
+
+**YouTube Web Player with Pitchfork High-Granularity Control**
 
 **No installation. No browser extension. No account required to start listening.**
 

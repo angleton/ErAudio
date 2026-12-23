@@ -46,8 +46,35 @@ To keep them, select each video with saved locations and use the separate
 
 ## Development and builds
 
-On Windows with Rust, Node.js, the MSVC C++ build tools, and WebView2 installed,
-run the following from the repository root in an MSVC-enabled PowerShell:
+To run the desktop app from source on Windows, even when it is not installed,
+you need Rust, Node.js, the MSVC C++ build tools, and WebView2. From the
+repository root, install the desktop dependencies once:
+
+```powershell
+npm --prefix desktop ci
+```
+
+Then start the app from PowerShell. For example, with the repository at
+`C:\ErAudio` and Visual Studio 18 Build Tools installed at the path shown:
+
+```powershell
+& $env:ComSpec /c 'call "C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Auxiliary\Build\vcvars64.bat" >nul && cd /d C:\ErAudio\desktop && npm run dev'
+```
+
+Adjust both paths for your installation. With this form, keep the MSVC setup
+and `npm run dev` in the same command: the child process's environment changes
+do not carry over to PowerShell. Leave the terminal open while using the app;
+press **Ctrl+C** there to stop the development process.
+
+The `dev` script uses `tauri dev --no-dev-server`. This serves the bundled
+frontend through the desktop origin rather than Tauri's localhost development
+server, so desktop authentication and capture use the same origin as the
+installed app. Close any running desktop instance before starting another.
+The development app uses the same local profile as the installed app, including
+its listening history.
+
+To build a signed release installer, run the following from the repository
+root in an MSVC-enabled PowerShell:
 
 ```powershell
 cd desktop
@@ -56,11 +83,6 @@ $env:TAURI_SIGNING_PRIVATE_KEY = Join-Path $env:LOCALAPPDATA 'ErAudio\update-sig
 npm run build
 Remove-Item Env:\TAURI_SIGNING_PRIVATE_KEY
 ```
-
-For development, run `npm --prefix desktop run dev` from the repository root
-in an MSVC-enabled shell. It serves the bundled frontend through the desktop
-origin rather than Tauri's localhost development server, so desktop
-authentication and capture use the same origin as the installed app.
 
 The release build needs ErAudio's private update-signing key and produces a
 per-user NSIS installer and its signature under
