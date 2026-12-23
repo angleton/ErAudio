@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 600" width="1000" height="600" role="img" aria-labelledby="title desc">
   <title id="title">How ErAudio keeps your listening history in one place</title>
-  <desc id="desc">Several browsers signed in with the same Google account send plays to ErAudio's Cloudflare backend, where a Worker merges them into one D1 database record per account. The same backend also serves blog roadmap voting and GitHub-to-Salesforce issue sync, which never touch listening history. MotherDuck is a separate, manual export used for personal charts and is not connected to ErAudio.</desc>
+  <desc id="desc">Several browsers signed in with the same Google account send plays to ErAudio's Cloudflare backend, where a Worker merges them into one D1 database record per account. The backend also serves blog roadmap voting. A Salesforce issue mirror is refreshed manually from GitHub while automatic sync is disabled. Neither touches listening history. MotherDuck is a separate, manual export used for personal charts and is not connected to ErAudio.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
       <path d="M 0 0 L 10 5 L 0 10 z" fill="#334155"/>
@@ -78,9 +78,9 @@
 
   <text class="note" x="480" y="378" text-anchor="middle">…but signed in, they all share this one record.</text>
 
-  <!-- Right: other jobs on the same backend -->
-  <text class="h2" x="810" y="114" text-anchor="middle">Also run by the same backend</text>
-  <text class="muted" x="810" y="131" text-anchor="middle">(separate jobs; they never touch listening history)</text>
+  <!-- Right: other services -->
+  <text class="h2" x="810" y="114" text-anchor="middle">Other services</text>
+  <text class="muted" x="810" y="131" text-anchor="middle">(separate from listening history)</text>
 
   <path class="arrow" d="M 630 190 L 648 190"/>
   <rect class="card" x="650" y="150" width="320" height="86"/>
@@ -89,12 +89,11 @@
   <text class="body" x="810" y="208" text-anchor="middle">Signing in with Google, GitHub, or YouTube</text>
   <text class="body" x="810" y="225" text-anchor="middle">makes a vote count more.</text>
 
-  <path class="arrow" d="M 630 300 L 648 300"/>
   <rect class="card" x="650" y="256" width="320" height="86"/>
-  <text class="h3" x="810" y="278" text-anchor="middle">GitHub ↔ Salesforce issue sync</text>
+  <text class="h3" x="810" y="278" text-anchor="middle">Salesforce issue tracker</text>
   <text class="body" x="810" y="297" text-anchor="middle">GitHub Issues is the source of truth.</text>
-  <text class="body" x="810" y="314" text-anchor="middle">A Salesforce tracker mirrors them both ways,</text>
-  <text class="body" x="810" y="331" text-anchor="middle">with public read-only access.</text>
+  <text class="body" x="810" y="314" text-anchor="middle">The public mirror is refreshed manually;</text>
+  <text class="body" x="810" y="331" text-anchor="middle">automatic synchronization is disabled.</text>
 
   <!-- Bottom-left: signed-out note -->
   <rect class="card" x="30" y="430" width="300" height="78"/>

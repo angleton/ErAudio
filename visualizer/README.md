@@ -63,4 +63,4 @@ node --test tests\spectrum.test.cjs tests\spectrum-preview.test.mjs
 node --test --test-name-pattern "live spectrum" tests\top-browser.test.mjs
 ```
 
-The first command checks peak behavior, band changes, and the offline preview. The second checks that the player uses the renderer and stops sampling on pause. If Playwright or Chromium is missing, see the setup commands in the [main README](../README.md#private-listening-history-sync).
+The first command checks peak behavior, band changes, and the offline preview. The second checks that the player uses the renderer and stops sampling on pause. If Playwright or Chromium is missing, see the setup commands in the [development guide](../docs/development.md#automate-worker-deployments-with-github-actions).

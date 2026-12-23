@@ -121,7 +121,7 @@ profile and site origin. Use history and location exports for backups.
 ## Use the existing sync service
 
 1. Open ErAudio over HTTPS, or run it locally at `http://localhost:8000`
-   using the [local server instructions](../README.md#option-2-use-a-local-http-server).
+   using the [local server instructions](../docs/development.md#option-2-use-a-local-http-server).
 2. In the main window, select **Sign in with Google**.
    Google identity connects **TOP** and **HIST** without YouTube permission.
    Select **CONNECT YOUTUBE** separately if you want account playlists.
@@ -331,6 +331,6 @@ unless you intend to set up a separate deployment.
 
 The client ID is public, but Cloudflare API tokens are secrets: never commit
 them. The browser must use the authenticated Worker rather than access D1
-directly. See the [main README](../README.md#automate-worker-deployments-with-github-actions)
+directly. See the [development guide](../docs/development.md#automate-worker-deployments-with-github-actions)
 for automated Worker deployment and local sync tests. The GitHub Actions
 deployment does not create the database or apply the schema.
