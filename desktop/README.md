@@ -10,15 +10,18 @@ browser player for normal use.
 Get the [beta release and notes](https://github.com/angleton/ErAudio/releases/tag/desktop-beta-1)
 or download the [Windows x64 installer](https://github.com/angleton/ErAudio/releases/download/desktop-beta-1/ErAudio-Desktop-beta-1-x64-setup.exe).
 
-The existing **VID** pane is always enabled on desktop and cannot be hidden
-with its button. Playback pauses if the player is obscured by a dialog, scrolled
-mostly out of view, or the window is minimized. Starting playback brings the
+The **VID** button moves the video between its pane and a draggable floating
+player without pausing. It starts at 480×270 when space permits; minimize
+reduces it to 200×200, and maximize returns it to the pane. Closing it pauses
+playback. Visualizer fullscreen keeps the floating video visible. Playback
+pauses and temporarily hides the player while a modal dialog is open. The video
+floats automatically if its pane scrolls mostly out of view. Playback pauses if
+the player cannot be kept visible or the window is minimized. Starting playback brings the
 video into view; an automatic next track is cued rather than played if the
 player is not sufficiently visible. A local installed test confirmed that
 minimizing pauses playback and restoring leaves it paused. Other visibility
 cases still require installed-app verification, and these safeguards do not
-establish overall YouTube policy compliance. The web player retains its
-optional **VID** toggle.
+establish overall YouTube policy compliance.
 
 ## Uninstalling and backing up history
 

@@ -54,8 +54,7 @@ test('desktop starts with the YouTube player visible and records allowed events'
   desktop.window.ErAudioDesktop.playbackState(-1);
   desktop.window.ErAudioDesktop.playbackError();
   assert.equal(desktop.toggle.clicks, 0);
-  assert.equal(desktop.toggle['aria-disabled'], 'true');
-  assert.match(desktop.toggle.dataset.tooltip, /always enabled/i);
+  assert.equal(desktop.toggle['aria-disabled'], undefined);
   assert.equal(desktop.titleBar.next, desktop.loginNotice);
   assert.deepEqual(calls.map(([command, args]) => [command, args === undefined ? args : JSON.parse(JSON.stringify(args))]), [
     ['desktop_frontend_ready', undefined],

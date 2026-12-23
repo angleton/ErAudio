@@ -34,7 +34,7 @@ const assets = new Map([
   ['/styles.css', ['styles.css', 'text/css']],
 ]);
 
-test('desktop keeps VID enabled and pauses playback when the player is not visible', async (t) => {
+test('desktop floats VID and pauses playback when the player is not visible', async (t) => {
   const origin = await serve(t, async (req, res) => {
     if (req.url === '/ErAudio.json') return res.writeHead(200, { 'Content-Type': 'application/json' })
       .end(JSON.stringify({ historySync: { endpoint: origin, googleClientId: 'test.apps.googleusercontent.com' } }));
@@ -152,8 +152,7 @@ test('desktop keeps VID enabled and pauses playback when the player is not visib
   const video = page.locator('#video-window');
   assert.equal(await toggle.isVisible(), true);
   assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
-  assert.equal(await toggle.getAttribute('aria-disabled'), 'true');
-  assert.match(await toggle.getAttribute('data-tooltip'), /always enabled/i);
+  assert.equal(await toggle.getAttribute('aria-disabled'), null);
   assert.equal(await video.getAttribute('aria-hidden'), 'false');
   assert.equal(await video.evaluate((element) => element.hidden || element.inert), false);
   assert.equal(await video.evaluate((element) => element.previousElementSibling.matches('.main-window')), true);
@@ -181,21 +180,45 @@ test('desktop keeps VID enabled and pauses playback when the player is not visib
   assert.equal(await page.evaluate(() => window.desktopPlayerTest.plays), 1);
   await page.evaluate(() => document.querySelector('#btn-video').click());
   assert.equal(await page.evaluate(() => window.desktopPlayerTest.state), 1);
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
+  assert.equal(await video.evaluate((element) => element.classList.contains('video-floating')), true);
+  assert.equal(await video.evaluate((element) => element.classList.contains('video-expanded')), true);
+  assert.equal(await page.evaluate(() => playerVisible()), true);
+  await page.locator('#video-minimize').click();
+  assert.equal(await video.evaluate((element) => element.classList.contains('video-expanded')), false);
+  assert.equal(await page.evaluate(() => window.desktopPlayerTest.state), 1);
+  await page.locator('#video-expand').click();
+  await page.waitForTimeout(100);
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.evaluate(() => playerVisible()), true);
+  assert.equal(await page.evaluate(() => window.desktopPlayerTest.state), 1);
+  await page.evaluate(() => document.querySelector('#btn-video').click());
+  await page.evaluate(() => window.dispatchEvent(new Event('eraudio-window-minimized')));
+  assert.equal(await page.evaluate(() => window.desktopPlayerTest.state), 2);
+  await page.evaluate(() => togglePlayback());
+  assert.equal(await page.evaluate(() => window.desktopPlayerTest.state), 1);
+  await page.locator('#video-close').click();
+  assert.equal(await page.evaluate(() => window.desktopPlayerTest.state), 2);
+  assert.equal(await video.evaluate((element) => element.hidden), true);
+  await page.evaluate(() => togglePlayback());
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.evaluate(() => window.desktopPlayerTest.state), 1);
+  await page.evaluate(() => { window.desktopPlayerTest.plays = 1; window.desktopPlayerTest.pauses = 0; });
   const visibilityThreshold = await page.evaluate(() => {
     const player = document.querySelector('#yt-player');
     const original = player.getBoundingClientRect.bind(player);
     player.getBoundingClientRect = () => ({
       left: 0, right: 400, top: 0, bottom: 200, width: 400, height: 200,
     });
-    const visible = desktopPlayerVisible();
+    const visible = playerVisible();
     player.getBoundingClientRect = () => ({
       left: -200, right: 200, top: 0, bottom: 200, width: 400, height: 200,
     });
-    const halfVisible = desktopPlayerVisible();
+    const halfVisible = playerVisible();
     player.getBoundingClientRect = () => ({
       left: -199, right: 201, top: 0, bottom: 200, width: 400, height: 200,
     });
-    const overHalfVisible = desktopPlayerVisible();
+    const overHalfVisible = playerVisible();
     player.getBoundingClientRect = original;
     return { visible, halfVisible, overHalfVisible };
   });
@@ -216,10 +239,17 @@ test('desktop keeps VID enabled and pauses playback when the player is not visib
   await page.evaluate(() => document.querySelector('#history-manage-dialog').close());
   await page.evaluate(() => togglePlayback());
   await page.evaluate(() => window.scrollTo(0, 0));
-  await page.waitForFunction(() => window.desktopPlayerTest.state === 2);
+  await page.waitForFunction(() => document.querySelector('#video-window').classList.contains('video-floating'));
+  assert.equal(await page.evaluate(() => window.desktopPlayerTest.state), 1);
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  assert.equal(await page.evaluate(() => window.desktopPlayerTest.state), 2);
   await page.evaluate(() => {
     playTrack(null, { videoId: 'lmnopqrstuv', title: 'Next', duration: '--:--' }, undefined, { automatic: true });
   });
+  await page.evaluate(() => { delete document.hidden; });
   assert.deepEqual(await page.evaluate(() => window.desktopPlayerTest.loads), []);
   assert.deepEqual(await page.evaluate(() => window.desktopPlayerTest.cues), ['lmnopqrstuv']);
   assert.equal(await page.locator('#playback-warning').isHidden(), false);
@@ -1254,6 +1284,7 @@ test('playback start offers an optional refresh when a newer build is published'
   const firstCheck = page.waitForResponse((response) => response.url().includes('/version.json?'));
   await page.evaluate(() => {
     window.YT = { PlayerState: { PLAYING: 1, PAUSED: 2 } };
+    setVideoMode('large');
     onPlayerStateChange({ data: YT.PlayerState.PLAYING });
   });
   await firstCheck;

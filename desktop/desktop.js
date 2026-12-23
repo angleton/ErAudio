@@ -72,10 +72,6 @@
   document.querySelector('.main-window > .title-bar').after(document.querySelector('#login-notice'));
 
   window.addEventListener('DOMContentLoaded', () => {
-    const videoButton = document.querySelector('#btn-video');
-    videoButton.setAttribute('aria-disabled', 'true');
-    videoButton.setAttribute('aria-description', 'Video is always enabled in the desktop app.');
-    videoButton.dataset.tooltip = 'Video is always enabled in the desktop app';
     invoke('desktop_frontend_ready').catch(warn);
     void checkForUpdates();
     window.setInterval(checkForUpdates, 60 * 60 * 1000);

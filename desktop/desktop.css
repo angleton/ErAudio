@@ -18,7 +18,3 @@
 .account-title:has(#desktop-update-status:not([hidden])) .youtube-control {
   flex: 1 1 0;
 }
-
-#btn-video[aria-disabled="true"] {
-  cursor: not-allowed;
-}

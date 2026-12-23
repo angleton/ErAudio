@@ -234,6 +234,15 @@ async function openVideo(page, videoId) {
   await page.getByRole('button', { name: 'OPEN', exact: true }).click();
 }
 
+async function showVisualizerWithFloatingVideo(page) {
+  await page.locator('#visualizer-play').scrollIntoViewIfNeeded();
+  await page.waitForFunction(() => document.querySelector('#video-window').classList.contains('video-floating'));
+  await page.evaluate(() => {
+    setVideoMode('small');
+    positionFloatingVideo(0, 0);
+  });
+}
+
 async function prepareScrubber(t, browserType) {
   const { page } = await setup(t, undefined, { browserType });
   await page.setViewportSize({ width: 1400, height: 1000 });
@@ -246,6 +255,8 @@ async function prepareScrubber(t, browserType) {
     ytPlayer.duration = 3600;
     ytPlayer.position = 1800;
     ytPlayer.state = YT.PlayerState.PAUSED;
+    setVideoMode('large');
+    positionFloatingVideo(0, 0);
   });
   const slider = page.locator('#scrubber');
   await page.waitForFunction(() => document.querySelector('#scrubber').value === '50');
@@ -471,7 +482,7 @@ for (const [browserName, browserType] of [['Chromium', chromium], ['Firefox', fi
     await input.press('s');
     assert.equal(await input.inputValue(), 'first  seconds');
     assert.equal(await page.evaluate(() => bpmTaps.get('live-bpm').length), liveBpmTapCount);
-    assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
+    assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 2);
     assert.equal(await page.locator('#live-bpm').textContent(), '120 BPM');
   });
 }
@@ -1889,6 +1900,9 @@ test('timer and title overlay the spectrum without losing playback controls', { 
 test('right-clicking the visualizer toggles its interactive frequency settings', { timeout: 20000 }, async (t) => {
   const { page } = await setup(t);
   await openVideo(page, 'aaaaaaaaaaa');
+  await page.locator('#live-spectrum').scrollIntoViewIfNeeded();
+  await page.waitForFunction(() => document.querySelector('#video-window').classList.contains('video-floating'));
+  await page.evaluate(() => positionFloatingVideo((innerWidth - videoWindow.offsetWidth) / 2, 0));
   const canvas = await page.locator('#live-spectrum').boundingBox();
   const settings = page.locator('#spectrum-settings');
   const left = { x: canvas.x + 5, y: canvas.y + canvas.height - 5 };
@@ -1935,7 +1949,7 @@ test('right-clicking the visualizer toggles its interactive frequency settings',
   assert.equal(await settings.isVisible(), true);
 });
 
-test('visualizer fullscreen keeps the timer and title at the top without interrupting playback', { timeout: 20000 }, async (t) => {
+test('visualizer fullscreen keeps the timer and title at the top without interrupting playback', { timeout: 45000 }, async (t) => {
   const { page } = await setup(t, () => {
     let handle;
     Object.defineProperty(navigator, 'mediaDevices', {
@@ -1965,6 +1979,20 @@ test('visualizer fullscreen keeps the timer and title at the top without interru
   assert.equal(await page.evaluate(() => document.fullscreenElement), null);
   await page.getByRole('button', { name: 'SHARE TAB AUDIO FOR VISUALIZER' }).click();
   await fullscreen.waitFor({ state: 'visible' });
+
+  await page.locator('#btn-video').click();
+  await page.evaluate(() => ytPlayer.playVideo());
+  await fullscreen.scrollIntoViewIfNeeded();
+  await page.evaluate(() => positionFloatingVideo(0, innerHeight));
+  await fullscreen.click();
+  await page.getByRole('button', { name: 'Exit visualizer fullscreen' }).waitFor();
+  assert.equal(await page.locator('#video-window').isVisible(), true);
+  assert.equal(await page.evaluate(() => playerVisible()), true);
+  assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
+  await fullscreen.click();
+  await page.getByRole('button', { name: 'Enter visualizer fullscreen' }).waitFor();
+  await page.evaluate(() => positionFloatingVideo(0, innerHeight));
+  await page.evaluate(() => onPlayerStateChange({ data: YT.PlayerState.PLAYING }));
   const original = await canvas.boundingBox();
 
   await page.getByRole('button', { name: 'Hide visualizer' }).click();
@@ -2049,6 +2077,23 @@ test('visualizer fullscreen keeps the timer and title at the top without interru
 
   await fullscreen.click();
   await page.getByRole('button', { name: 'Exit visualizer fullscreen' }).waitFor();
+  await page.evaluate(() => { window.fullscreenPlayerFrame = document.querySelector('#yt-player'); });
+  await page.locator('#video-expand').click();
+  await page.waitForFunction(() => document.fullscreenElement === null);
+  assert.equal(await page.locator('#btn-video').getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.locator('#yt-player').evaluate((element) => element === window.fullscreenPlayerFrame), true);
+  assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
+  await fullscreen.click();
+  await page.getByRole('button', { name: 'Exit visualizer fullscreen' }).waitFor();
+  assert.equal(await page.locator('#video-window').isVisible(), true);
+  assert.equal(await page.evaluate(() => playerVisible()), true);
+  assert.equal(await page.locator('#yt-player').evaluate((element) => element === window.fullscreenPlayerFrame), true);
+  await page.evaluate(() => ytPlayer.playVideo());
+  await page.locator('#video-close').click();
+  assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 2);
+  await page.locator('#visualizer-play').click({ position: { x: 50, y: 200 } });
+  assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
+  assert.equal(await page.evaluate(() => playerVisible()), true);
   await page.evaluate(() => window.endTestAudioSharing());
   await page.waitForFunction(() => document.fullscreenElement === null);
   assert.equal(await fullscreen.isHidden(), true);
@@ -2057,6 +2102,7 @@ test('visualizer fullscreen keeps the timer and title at the top without interru
 test('the visualizer uses the transport play and pause actions', { timeout: 20000 }, async (t) => {
   const { page } = await setup(t);
   await openVideo(page, 'aaaaaaaaaaa');
+  await showVisualizerWithFloatingVideo(page);
   const syncPlayerUi = () => page.evaluate(() => onPlayerStateChange({ data: ytPlayer.getPlayerState() }));
   await syncPlayerUi();
 
@@ -2114,6 +2160,7 @@ test('Shift-drag draws temporary live spectra without toggling playback', { time
     };
   });
   await openVideo(page, 'aaaaaaaaaaa');
+  await showVisualizerWithFloatingVideo(page);
   const surface = page.locator('#visualizer-play');
   const box = await surface.boundingBox();
   const x = box.x + box.width * 0.3;
@@ -2170,6 +2217,7 @@ test('Shift-drag draws temporary live spectra without toggling playback', { time
 test('the track title handles both mouse buttons without toggling playback', { timeout: 20000 }, async (t) => {
   const { page } = await setup(t);
   await openVideo(page, 'aaaaaaaaaaa');
+  await showVisualizerWithFloatingVideo(page);
   await page.waitForFunction(() => playingTrack?.title === 'Local video');
   const trackTitle = page.locator('#track-title');
   await trackTitle.evaluate((element) => { element.textContent = 'A long video title with more text to reveal. '.repeat(10); });
@@ -2255,8 +2303,8 @@ test('the track title handles both mouse buttons without toggling playback', { t
   await page.waitForFunction(() => getComputedStyle(document.querySelector('#track-title')).animationName === 'marquee');
 });
 
-test('VID starts visible and hiding it pauses the same player until playback is requested', async (t) => {
-  const { page } = await setup(t);
+for (const browserType of [chromium, firefox]) test(`VID floats the same playing video in ${browserType.name()}`, async (t) => {
+  const { page } = await setup(t, undefined, { browserType });
   assert.equal(await page.getByRole('button', { name: 'VID', exact: true }).count(), 1);
   const toggle = page.locator('#btn-video');
   const pane = page.locator('#video-window');
@@ -2278,7 +2326,7 @@ test('VID starts visible and hiding it pauses the same player until playback is 
     assert.equal(await pane.getAttribute('aria-hidden'), 'false');
     assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
     assert.equal(await page.getByRole('region', { name: 'Video', exact: true }).count(), 1);
-    assert.equal(await pane.locator('.title-bar, button').count(), 0);
+    assert.equal(await page.locator('#video-floating-title').isHidden(), true);
     const paneBox = await pane.boundingBox();
     const frameBox = await frame.boundingBox();
     assert.ok(Math.abs(frameBox.width - (paneBox.width - 2)) < 1);
@@ -2286,15 +2334,36 @@ test('VID starts visible and hiding it pauses the same player until playback is 
     assert.ok(frameBox.width >= 200 && frameBox.height >= 200);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await toggle.click();
-    assert.equal(await pane.evaluate((element) => element.hidden && element.inert), true);
+    assert.equal(await pane.evaluate((element) => !element.hidden && !element.inert), true);
     assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
-    assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 2);
+    assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
     assert.equal(await page.evaluate(() => ytPlayer.getCurrentTime()), 42);
     assert.equal(await frame.evaluate((element) => element === window.originalPlayerFrame), true);
     assert.deepEqual(await page.evaluate(() => window.playerEvents), events);
+    const largeFrame = await frame.boundingBox();
+    assert.equal(largeFrame.width, Math.min(480, width - 2));
+    assert.equal(largeFrame.height, 270);
+    const closeBox = await page.locator('#video-close').boundingBox();
+    assert.ok(closeBox.y + closeBox.height <= largeFrame.y, 'controls must not cover the player');
+    await page.locator('#video-minimize').click();
+    const smallFrame = await frame.boundingBox();
+    assert.equal(smallFrame.width, 200);
+    assert.equal(smallFrame.height, 200);
+    assert.equal(await page.locator('#video-minimize').isDisabled(), true);
+    assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
+    assert.equal(await frame.evaluate((element) => element === window.originalPlayerFrame), true);
+    await page.locator('#video-expand').click();
+    assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
     await toggle.click();
+    await page.locator('#video-expand').click();
+    assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
+    await toggle.click();
+    await page.locator('#video-close').click();
+    assert.equal(await pane.evaluate((element) => element.hidden && element.inert), true);
     assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 2);
-    await toggle.click();
+    assert.equal(await page.evaluate(() => ytPlayer.getCurrentTime()), 42);
     await page.locator('.transport-btn[data-action="play"]').click();
     assert.equal(await pane.evaluate((element) => !element.hidden && !element.inert), true);
     assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
@@ -2308,6 +2377,114 @@ test('VID starts visible and hiding it pauses the same player until playback is 
   await toggle.press('Space');
   await toggle.press('Space');
   assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 2);
+});
+
+test('the floating video moves by its surrounding title bar without intercepting the player', async (t) => {
+  const { page } = await setup(t);
+  await page.setViewportSize({ width: 800, height: 800 });
+  await openVideo(page, 'aaaaaaaaaaa');
+  await page.locator('#btn-video').click();
+  const pane = page.locator('#video-window');
+  const title = page.locator('#video-floating-title');
+  const frame = page.locator('#yt-player');
+  const start = await pane.boundingBox();
+  const titleBox = await title.boundingBox();
+  await page.mouse.move(titleBox.x + 30, titleBox.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(20, titleBox.y + 80);
+  await page.mouse.up();
+  const moved = await pane.boundingBox();
+  assert.ok(moved.x < start.x - 100);
+  assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
+  await title.focus();
+  await page.keyboard.press('ArrowRight');
+  assert.equal((await pane.boundingBox()).x, moved.x + 10);
+  const frameBox = await frame.boundingBox();
+  assert.equal(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.id,
+    { x: frameBox.x + 10, y: frameBox.y + 10 }), 'yt-player');
+  await page.setViewportSize({ width: 320, height: 300 });
+  await page.waitForFunction(() => {
+    const rect = document.querySelector('#video-window').getBoundingClientRect();
+    return rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight;
+  });
+  const resized = await pane.boundingBox();
+  assert.ok(resized.x >= 0 && resized.x + resized.width <= 320);
+  assert.ok(resized.y >= 0 && resized.y + resized.height <= 300);
+  assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
+});
+
+test('web playback pauses when the player is not visible and dialogs never cover it', async (t) => {
+  const { page } = await setup(t);
+  await openVideo(page, 'aaaaaaaaaaa');
+  await page.evaluate(() => {
+    window.originalPlayerFrame = document.querySelector('#yt-player');
+    window.scrollTo(0, 0);
+  });
+  await page.waitForFunction(() => document.querySelector('#video-window').classList.contains('video-floating'));
+  assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 2);
+  await page.evaluate(() => {
+    playTrack(null, { videoId: 'bbbbbbbbbbb', title: 'Next', duration: '--:--' },
+      undefined, { automatic: true });
+  });
+  assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 5);
+  assert.deepEqual((await page.evaluate(() => window.playerEvents)).at(-1), ['cue', 'bbbbbbbbbbb']);
+  await page.evaluate(() => {
+    delete document.hidden;
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 5);
+  await page.evaluate(() => {
+    ytPlayer.playVideo();
+    showInputDialog('open');
+  });
+  assert.equal(await page.locator('#open-dialog').isVisible(), true);
+  assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 2);
+  assert.equal(await page.locator('#video-window').evaluate((element) => element.hidden && element.inert), true);
+  await page.getByRole('button', { name: 'CANCEL', exact: true }).click();
+  await page.waitForFunction(() => !document.querySelector('#video-window').hidden);
+  assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 2);
+  assert.equal(await page.locator('#yt-player').evaluate((element) => element === window.originalPlayerFrame), true);
+  await page.evaluate(() => showInputDialog('open'));
+  await page.getByLabel('VIDEO URL OR ID').fill('ccccccccccc');
+  await page.getByRole('button', { name: 'OPEN', exact: true }).click();
+  assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
+  assert.equal(await page.evaluate(() => ytPlayer.getVideoData().video_id), 'ccccccccccc');
+});
+
+test('floating video and app menus do not overlap', async (t) => {
+  const { page } = await setup(t);
+  await page.setViewportSize({ width: 800, height: 800 });
+  await openVideo(page, 'aaaaaaaaaaa');
+  await page.evaluate(() => {
+    document.querySelector('#btn-video').click();
+    ytPlayer.playVideo();
+    positionFloatingVideo(300, 200);
+    openSpectrumSettings(400, 250);
+  });
+  assert.equal(await page.locator('#spectrum-settings').isVisible(), true);
+  const boxes = await Promise.all([
+    page.locator('#video-window').boundingBox(),
+    page.locator('#spectrum-settings').boundingBox(),
+  ]);
+  const [video, menu] = boxes;
+  assert.ok(menu.x + menu.width <= video.x || menu.x >= video.x + video.width
+    || menu.y + menu.height <= video.y || menu.y >= video.y + video.height);
+  assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
+  await page.evaluate(() => closeSpectrumSettings());
+  await page.locator('#video-minimize').click();
+  await page.setViewportSize({ width: 320, height: 226 });
+  await page.waitForFunction(() => {
+    const rect = document.querySelector('#video-window').getBoundingClientRect();
+    return rect.right <= innerWidth && rect.bottom <= innerHeight;
+  });
+  await page.evaluate(() => openSpectrumSettings(100, 100));
+  assert.equal(await page.locator('#spectrum-settings').isHidden(), true);
+  assert.match(await page.locator('#playback-warning').textContent(), /move or minimize/i);
 });
 
 test('native video playback changes update the main player and visualizer controls', async (t) => {
@@ -2329,6 +2506,7 @@ test('a late playback event or automatic next track cannot play while VID is hid
   const { page } = await setup(t);
   await openVideo(page, 'aaaaaaaaaaa');
   await page.locator('#btn-video').click();
+  await page.locator('#video-close').click();
   await page.evaluate(() => {
     ytPlayer.state = 1;
     window.playerOptions.events.onStateChange({ data: 1 });
@@ -2469,6 +2647,8 @@ test('play and cue requests before the player is ready retain their intended beh
 test('last played storage failures are reported without interrupting playback', { timeout: 20000 }, async (t) => {
   const { page } = await setup(t);
   await openVideo(page, 'aaaaaaaaaaa');
+  await page.waitForFunction(() => playerVisible());
+  await page.waitForFunction(() => playingTrack?.title === 'Local video');
   await page.evaluate(() => {
     const setItem = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {

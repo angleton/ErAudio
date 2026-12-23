@@ -816,7 +816,7 @@ function showCredentialsDialog(purpose = 'settings') {
     ? 'Combined sign-in uses the configured history client ID. The API key can load public chapters without signing in.'
     : 'Use CONNECT YOUTUBE after Google sign-in to authorize playlist access, or YOUTUBE LOGIN on a deployment without history sync. The API key can load public chapters without signing in.';
   credentialsError.textContent = '';
-  credentialsDialog.showModal();
+  showPlayerSafeDialog(credentialsDialog);
   (purpose === 'login' ? clientIdInput : apiKeyInput).focus();
 }
 
@@ -1365,8 +1365,103 @@ function refreshPlaybackHighlight(state) {
   setPlaybackHighlight({ videoId, position: ytPlayer.getCurrentTime() });
 }
 
-function desktopPlayerVisible() {
-  if (!window.ErAudioDesktop?.requiresVisiblePlayer) return true;
+const videoToggle = document.querySelector('#btn-video');
+const videoFloatingTitle = document.querySelector('#video-floating-title');
+const videoMinimize = document.querySelector('#video-minimize');
+const videoExpand = document.querySelector('#video-expand');
+const videoClose = document.querySelector('#video-close');
+let videoMode = 'pane';
+let videoDrag = null;
+let videoHiddenForDialog = false;
+let videoModeBeforeFullscreen = null;
+
+function positionFloatingVideo(left, top) {
+  const rect = videoWindow.getBoundingClientRect();
+  videoWindow.style.left = `${Math.max(0, Math.min(left, innerWidth - rect.width))}px`;
+  videoWindow.style.top = `${Math.max(0, Math.min(top, innerHeight - rect.height))}px`;
+}
+
+function setVideoMode(mode) {
+  const floating = mode === 'small' || mode === 'large';
+  const wasFloating = videoMode === 'small' || videoMode === 'large';
+  const startingFloat = floating && !wasFloating;
+  const visualizer = startingFloat ? document.querySelector('.spectrum-area').getBoundingClientRect() : null;
+  videoMode = mode;
+  videoWindow.hidden = mode === 'closed';
+  videoWindow.inert = mode === 'closed';
+  videoWindow.setAttribute('aria-hidden', String(mode === 'closed'));
+  videoWindow.classList.toggle('video-floating', floating);
+  videoWindow.classList.toggle('video-expanded', mode === 'large');
+  videoFloatingTitle.hidden = !floating;
+  videoToggle.classList.toggle('active', mode === 'pane');
+  videoToggle.setAttribute('aria-pressed', String(mode === 'pane'));
+  videoToggle.dataset.tooltip = mode === 'pane'
+    ? 'Move the video to a floating player (below)' : 'Return the video to its pane (below)';
+  videoMinimize.disabled = mode === 'small';
+  if (floating) {
+    const rect = videoWindow.getBoundingClientRect();
+    positionFloatingVideo(startingFloat ? visualizer.right - rect.width : rect.left,
+      startingFloat ? visualizer.top + 40 : rect.top);
+  } else {
+    videoWindow.style.removeProperty('left');
+    videoWindow.style.removeProperty('top');
+    if (mode === 'pane' && wasFloating && !document.hidden && !document.fullscreenElement) {
+      videoWindow.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+    }
+  }
+}
+
+videoMinimize.addEventListener('click', (event) => {
+  event.stopPropagation();
+  setVideoMode('small');
+});
+
+videoExpand.addEventListener('click', async (event) => {
+  event.stopPropagation();
+  if (document.fullscreenElement === document.querySelector('.winamp-container')) {
+    await setVisualizerFullscreen(false);
+    if (document.fullscreenElement) return;
+  }
+  setVideoMode('pane');
+  videoToggle.focus({ preventScroll: true });
+});
+
+videoClose.addEventListener('click', (event) => {
+  event.stopPropagation();
+  pauseHiddenPlayback('Playback paused because the YouTube player was closed.');
+  setVideoMode('closed');
+  videoToggle.focus();
+});
+
+videoWindow.addEventListener('pointerdown', (event) => {
+  if (!videoWindow.classList.contains('video-floating') || event.button !== 0
+    || event.target.closest('button')
+    || (event.target !== videoWindow && !videoFloatingTitle.contains(event.target))) return;
+  const rect = videoWindow.getBoundingClientRect();
+  videoDrag = { pointerId: event.pointerId, x: event.clientX - rect.left, y: event.clientY - rect.top };
+  videoWindow.setPointerCapture(event.pointerId);
+  event.preventDefault();
+});
+videoWindow.addEventListener('pointermove', (event) => {
+  if (videoDrag?.pointerId === event.pointerId) positionFloatingVideo(event.clientX - videoDrag.x, event.clientY - videoDrag.y);
+});
+videoWindow.addEventListener('lostpointercapture', () => { videoDrag = null; });
+videoFloatingTitle.addEventListener('keydown', (event) => {
+  if (event.target !== videoFloatingTitle) return;
+  const direction = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+  if (!direction) return;
+  event.preventDefault();
+  const rect = videoWindow.getBoundingClientRect();
+  const step = event.shiftKey ? 50 : 10;
+  positionFloatingVideo(rect.left + direction[0] * step, rect.top + direction[1] * step);
+});
+window.addEventListener('resize', () => {
+  if (!videoWindow.classList.contains('video-floating')) return;
+  const rect = videoWindow.getBoundingClientRect();
+  positionFloatingVideo(rect.left, rect.top);
+});
+
+function playerVisible() {
   if (document.hidden || videoWindow.hidden || videoWindow.inert) return false;
   if (document.querySelector('dialog[open]')) return false;
   if (document.fullscreenElement && !videoWindow.contains(document.fullscreenElement)
@@ -1379,18 +1474,17 @@ function desktopPlayerVisible() {
 }
 
 function requireVisiblePlayer({ reveal = false } = {}) {
-  if (!window.ErAudioDesktop?.requiresVisiblePlayer) {
-    if (reveal && videoWindow.hidden) document.querySelector('#btn-video').click();
-    if (!videoWindow.hidden) return true;
-    playbackWarning.textContent = 'Show the YouTube player to continue playback.';
-    playbackWarning.hidden = false;
-    return false;
+  restoreVideoAfterDialog();
+  if (reveal && !document.hidden && !document.querySelector('dialog[open]')) {
+    if (videoWindow.hidden) {
+      if (document.fullscreenElement === document.querySelector('.winamp-container')) setVideoMode('large');
+      else videoToggle.click();
+    }
+    if (!videoWindow.classList.contains('video-floating')) {
+      videoWindow.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+    }
   }
-  if (reveal && !document.hidden) {
-    if (videoWindow.hidden) document.querySelector('#btn-video').click();
-    videoWindow.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
-  }
-  if (desktopPlayerVisible()) return true;
+  if (playerVisible()) return true;
   playbackWarning.textContent = 'Show the YouTube player to continue playback.';
   playbackWarning.hidden = false;
   return false;
@@ -1409,19 +1503,79 @@ function pauseHiddenPlayback(message) {
   playbackWarning.hidden = false;
 }
 
-function pauseDesktopHiddenPlayer() {
-  if (!window.ErAudioDesktop?.requiresVisiblePlayer || desktopPlayerVisible()) return;
+function pauseInvisiblePlayer() {
+  if (playerVisible()) return;
   pauseHiddenPlayback('Playback paused because the YouTube player is not visible.');
 }
 
+function handlePlayerViewportChange() {
+  const state = ytReady && ytPlayer ? ytPlayer.getPlayerState() : null;
+  const playing = ytReady && ytPlayer && (state === YT.PlayerState.PLAYING || state === YT.PlayerState.BUFFERING);
+  if (!playerVisible() && !document.hidden && !document.fullscreenElement
+    && !document.querySelector('dialog[open]') && videoMode === 'pane'
+    && (pendingPlayerPlayback || playing)) {
+    setVideoMode('large');
+  }
+  pauseInvisiblePlayer();
+}
+
+function restoreVideoAfterDialog() {
+  if (!videoHiddenForDialog || document.querySelector('dialog[open]')) return;
+  videoHiddenForDialog = false;
+  videoWindow.hidden = false;
+  videoWindow.inert = false;
+  videoWindow.setAttribute('aria-hidden', 'false');
+}
+
+function showPlayerSafeDialog(dialog) {
+  if (!videoWindow.hidden) {
+    pauseHiddenPlayback('Playback paused while the dialog is open.');
+    videoHiddenForDialog = true;
+    videoWindow.hidden = true;
+    videoWindow.inert = true;
+    videoWindow.setAttribute('aria-hidden', 'true');
+  }
+  try {
+    dialog.showModal();
+  } catch (error) {
+    restoreVideoAfterDialog();
+    throw error;
+  }
+}
+
+function positionPopupAwayFromVideo(popup, x, y) {
+  const rect = popup.getBoundingClientRect();
+  const maxLeft = Math.max(0, innerWidth - rect.width);
+  const maxTop = Math.max(0, innerHeight - rect.height);
+  const player = videoWindow.getBoundingClientRect();
+  const candidates = [[x, y], [player.left - rect.width, y], [player.right, y],
+    [x, player.top - rect.height], [x, player.bottom]];
+  for (const [left, top] of candidates) {
+    const px = Math.max(0, Math.min(left, maxLeft));
+    const py = Math.max(0, Math.min(top, maxTop));
+    if (videoWindow.hidden || px + rect.width <= player.left || px >= player.right
+      || py + rect.height <= player.top || py >= player.bottom) {
+      popup.style.left = `${px}px`;
+      popup.style.top = `${py}px`;
+      return true;
+    }
+  }
+  playbackWarning.textContent = 'Move or minimize the video, or enlarge the window, to open this menu.';
+  playbackWarning.hidden = false;
+  return false;
+}
+
+document.querySelectorAll('dialog').forEach((dialog) => {
+  dialog.addEventListener('close', restoreVideoAfterDialog);
+});
+const dialogObserver = new MutationObserver(pauseInvisiblePlayer);
+document.querySelectorAll('dialog').forEach((dialog) => {
+  dialogObserver.observe(dialog, { attributes: true, attributeFilter: ['open'] });
+});
+document.addEventListener('visibilitychange', pauseInvisiblePlayer);
+window.addEventListener('scroll', handlePlayerViewportChange, true);
+window.addEventListener('resize', handlePlayerViewportChange);
 if (window.ErAudioDesktop?.requiresVisiblePlayer) {
-  document.addEventListener('visibilitychange', pauseDesktopHiddenPlayer);
-  document.addEventListener('fullscreenchange', pauseDesktopHiddenPlayer);
-  window.addEventListener('scroll', pauseDesktopHiddenPlayer, true);
-  window.addEventListener('resize', pauseDesktopHiddenPlayer);
-  const dialogs = document.querySelectorAll('dialog');
-  const dialogObserver = new MutationObserver(pauseDesktopHiddenPlayer);
-  dialogs.forEach((dialog) => dialogObserver.observe(dialog, { attributes: true, attributeFilter: ['open'] }));
   window.addEventListener('eraudio-window-minimized', () => {
     pauseHiddenPlayback('Playback paused because the desktop window was minimized.');
   });
@@ -1558,6 +1712,7 @@ const liveLevelSetup = document.querySelector('#live-level-setup');
 const spectrum = document.querySelector('#live-spectrum');
 const spectrumArea = document.querySelector('.spectrum-area');
 const spectrumContainer = document.querySelector('.vis-container');
+const fullscreenContainer = document.querySelector('.winamp-container');
 const mainWindow = document.querySelector('.main-window');
 const drawnSpectrum = new ErAudioDrawnSpectrum(spectrum, visualizerPlayButton,
   () => liveLevelSetup.hidden,
@@ -1634,9 +1789,10 @@ function openSpectrumSettings(x, y) {
   spectrumBandSettingBeforeEdit = spectrumBandCount;
   spectrumPeaksBeforeEdit = spectrumPeaksEnabled;
   spectrumSettings.hidden = false;
-  const menuRect = spectrumSettings.getBoundingClientRect();
-  spectrumSettings.style.left = `${Math.max(0, Math.min(x, window.innerWidth - menuRect.width))}px`;
-  spectrumSettings.style.top = `${Math.max(0, Math.min(y, window.innerHeight - menuRect.height))}px`;
+  if (!positionPopupAwayFromVideo(spectrumSettings, x, y)) {
+    closeSpectrumSettings();
+    return;
+  }
   spectrumBandInput.focus();
 }
 
@@ -1663,7 +1819,7 @@ visualizerMinimizeButton.addEventListener('click', () => {
   closeSpectrumSettings();
 });
 
-visualizerFullscreenButton.disabled = !document.fullscreenEnabled || typeof spectrumArea.requestFullscreen !== 'function';
+visualizerFullscreenButton.disabled = !document.fullscreenEnabled || typeof fullscreenContainer.requestFullscreen !== 'function';
 if (visualizerFullscreenButton.disabled) {
   visualizerFullscreenButton.title = 'Fullscreen is unavailable in this browser view';
 }
@@ -1672,8 +1828,16 @@ async function setVisualizerFullscreen(fullscreen) {
   try {
     if (fullscreen) {
       if (visualizerFullscreenButton.hidden || visualizerFullscreenButton.disabled) return;
-      await spectrumArea.requestFullscreen();
-    } else if (document.fullscreenElement === spectrumArea) {
+      videoModeBeforeFullscreen = videoMode;
+      if (videoMode === 'pane') setVideoMode('large');
+      try {
+        await fullscreenContainer.requestFullscreen();
+      } catch (error) {
+        if (videoModeBeforeFullscreen === 'pane' && videoMode !== 'closed') setVideoMode('pane');
+        videoModeBeforeFullscreen = null;
+        throw error;
+      }
+    } else if (document.fullscreenElement === fullscreenContainer) {
       await document.exitFullscreen();
     }
   } catch (error) {
@@ -1683,12 +1847,20 @@ async function setVisualizerFullscreen(fullscreen) {
 }
 
 visualizerFullscreenButton.addEventListener('click', () => {
-  setVisualizerFullscreen(document.fullscreenElement !== spectrumArea);
+  setVisualizerFullscreen(document.fullscreenElement !== fullscreenContainer);
 });
 
 document.addEventListener('fullscreenchange', () => {
   if (visualizerFullscreenButton.disabled) return;
-  const fullscreen = document.fullscreenElement === spectrumArea;
+  const fullscreen = document.fullscreenElement === fullscreenContainer;
+  if (fullscreen && videoWindow.classList.contains('video-floating')) {
+    const rect = videoWindow.getBoundingClientRect();
+    positionFloatingVideo(innerWidth - rect.width, 40);
+  } else if (!fullscreen && videoModeBeforeFullscreen !== null
+    && !fullscreenContainer.contains(document.fullscreenElement)) {
+    if (videoModeBeforeFullscreen === 'pane' && videoWindow.classList.contains('video-floating')) setVideoMode('pane');
+    videoModeBeforeFullscreen = null;
+  }
   if (fullscreen && visualizerFullscreenButton.hidden) {
     setVisualizerFullscreen(false);
     return;
@@ -1699,6 +1871,7 @@ document.addEventListener('fullscreenchange', () => {
   visualizerFullscreenButton.title = label;
   closeSpectrumSettings();
 });
+document.addEventListener('fullscreenchange', pauseInvisiblePlayer);
 
 function isEditableKeyboardTarget(target) {
   return target instanceof HTMLElement && (target.isContentEditable
@@ -1706,7 +1879,8 @@ function isEditableKeyboardTarget(target) {
 }
 
 window.addEventListener('keydown', (event) => {
-  if (document.fullscreenElement !== spectrumArea) return;
+  if (document.fullscreenElement !== fullscreenContainer) return;
+  if (videoWindow.contains(event.target)) return;
   if (!event.isComposing && event.code === 'KeyS' && !event.shiftKey
     && !event.altKey && !event.ctrlKey && !event.metaKey
     && !isEditableKeyboardTarget(event.target)) {
@@ -1774,7 +1948,7 @@ spectrumContainer.addEventListener('keydown', (event) => {
     || visualizerMinimizeButton.contains(event.target)) return;
   event.preventDefault();
   const paneRect = spectrumArea.getBoundingClientRect();
-  openSpectrumSettings(paneRect.left, document.fullscreenElement === spectrumArea ? paneRect.top : paneRect.bottom);
+  openSpectrumSettings(paneRect.left, document.fullscreenElement === fullscreenContainer ? paneRect.top : paneRect.bottom);
 });
 
 spectrumSettings.addEventListener('keydown', (event) => {
@@ -2673,7 +2847,7 @@ function setupHistorySync(config) {
     const generation = ++pairingGeneration;
     sharedPairCode.textContent = '';
     sharedPairStatus.textContent = 'Creating a pairing code…';
-    sharedPairDialog.showModal();
+    showPlayerSafeDialog(sharedPairDialog);
     try {
       const response = await fetch(new URL('/pairing-time', endpoint), {
         cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(15000),
@@ -2718,7 +2892,7 @@ function setupHistorySync(config) {
   historySharedApprove.addEventListener('click', () => {
     sharedApproveForm.reset();
     sharedApproveStatus.textContent = '';
-    sharedApproveDialog.showModal();
+    showPlayerSafeDialog(sharedApproveDialog);
     sharedApproveCode.focus();
   });
   document.querySelector('#shared-approve-cancel').addEventListener('click', () => sharedApproveDialog.close());
@@ -3416,7 +3590,7 @@ historyManage.addEventListener('click', () => {
     : historySyncBusy || (sync && (!sync.token || sync.paired))
       ? 'Wait for sync or sign in again before clearing your account history.'
       : '';
-  historyManageDialog.showModal();
+  showPlayerSafeDialog(historyManageDialog);
   document.querySelector('#history-manage-cancel').focus();
 });
 
@@ -3702,7 +3876,7 @@ function showInputDialog(mode) {
   youtubeInput.value = '';
   youtubeInputError.textContent = '';
   youtubeInput.removeAttribute('aria-invalid');
-  openDialog.showModal();
+  showPlayerSafeDialog(openDialog);
   youtubeInput.focus();
 }
 
@@ -4445,9 +4619,10 @@ function openTransportModeMenu(source, x, y) {
   transportMenuSource = source;
   source.setAttribute('aria-expanded', 'true');
   transportModeMenu.hidden = false;
-  const rect = transportModeMenu.getBoundingClientRect();
-  transportModeMenu.style.left = `${Math.max(0, Math.min(x, window.innerWidth - rect.width))}px`;
-  transportModeMenu.style.top = `${Math.max(0, Math.min(y, window.innerHeight - rect.height))}px`;
+  if (!positionPopupAwayFromVideo(transportModeMenu, x, y)) {
+    closeTransportModeMenu();
+    return;
+  }
   transportModeItems.find((item) => item.dataset.transportMode === transportMode).focus();
 }
 
@@ -4567,16 +4742,14 @@ document.addEventListener('click', (event) => {
   if (minimizing || button.dataset.action?.startsWith('toggle-')) {
     const toggle = minimizing ? document.getElementById(button.dataset.paneToggle) : button;
     const pane = document.getElementById(toggle.getAttribute('aria-controls'));
-    if (pane === videoWindow && !pane.hidden && window.ErAudioDesktop?.requiresVisiblePlayer) return;
+    if (pane === videoWindow) {
+      setVideoMode(videoMode === 'pane' ? 'large' : 'pane');
+      return;
+    }
     const isActive = !minimizing && pane.hidden;
     toggle.classList.toggle('active', isActive);
     toggle.setAttribute('aria-pressed', String(isActive));
     pane.hidden = !isActive;
-    if (pane === videoWindow) {
-      pane.inert = !isActive;
-      pane.setAttribute('aria-hidden', String(!isActive));
-      if (!isActive) pauseHiddenPlayback('Playback paused because the YouTube player is hidden.');
-    }
     if (minimizing) toggle.focus();
     if (pane === historyWindow && isActive) {
       renderHistory();
@@ -4665,9 +4838,10 @@ function closeCopyMenu(restoreFocus = false) {
     const itemRect = item.getBoundingClientRect();
     const x = event.clientX || itemRect.left;
     const y = event.clientY || itemRect.bottom;
-    const menuRect = copyMenu.getBoundingClientRect();
-    copyMenu.style.left = `${Math.max(0, Math.min(x, window.innerWidth - menuRect.width))}px`;
-    copyMenu.style.top = `${Math.max(0, Math.min(y, window.innerHeight - menuRect.height))}px`;
+    if (!positionPopupAwayFromVideo(copyMenu, x, y)) {
+      closeCopyMenu();
+      return;
+    }
     copyMenuItems[0].focus();
   });
 });
@@ -5351,9 +5525,10 @@ function openBpmAutoMenu(source, x, y, target = null) {
   bpmAutoMenuItems[0].textContent = target ? 'AUTO' : 'AUTO ON';
   bpmAutoMenuItems[1].textContent = target ? 'MANUAL' : 'AUTO OFF';
   bpmAutoMenu.hidden = false;
-  const rect = bpmAutoMenu.getBoundingClientRect();
-  bpmAutoMenu.style.left = `${Math.max(0, Math.min(x, window.innerWidth - rect.width))}px`;
-  bpmAutoMenu.style.top = `${Math.max(0, Math.min(y, window.innerHeight - rect.height))}px`;
+  if (!positionPopupAwayFromVideo(bpmAutoMenu, x, y)) {
+    closeBpmAutoMenu();
+    return;
+  }
   bpmAutoMenuItems[0].focus();
 }
 
