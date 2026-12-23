@@ -53,6 +53,7 @@ test('shows paginated public issues without sign-in or edit controls', async (t)
   });
   await page.goto(`${origin}/salesforce/`);
   await page.getByText('2 issues loaded.').waitFor();
+  assert.match(await page.locator('.sf-tracker').textContent(), /refreshed manually while automatic synchronization is disabled/);
   assert.equal(await page.getByText('<script>unsafe</script>', { exact: true }).count(), 1);
   assert.equal(await page.locator('#sf-issues script').count(), 0);
   assert.equal(await page.getByRole('button', { name: 'Edit' }).count(), 0);
@@ -102,6 +103,7 @@ test('loads paginated issues safely and creates and edits Salesforce records wit
     }
     assert.equal(req.headers().authorization, 'Bearer test-token');
     if (path === `${api}/query`) {
+      assert.match(new URL(req.url()).searchParams.get('q'), /\bFROM ErAudio_Issue__c\b/);
       assert.match(new URL(req.url()).searchParams.get('q'), /\bLabels__c\b/);
       assert.match(new URL(req.url()).searchParams.get('q'), /\bSync_Status__c\b/);
       assert.match(new URL(req.url()).searchParams.get('q'), /\bSync_Error__c\b/);
@@ -140,7 +142,7 @@ test('loads paginated issues safely and creates and edits Salesforce records wit
   await page.locator('#sf-title').fill('Test issue');
   await page.locator('#sf-body').fill('Test description');
   await page.getByRole('button', { name: 'Save issue' }).click();
-  await page.getByText(/GitHub sync is queued/).waitFor();
+  await page.getByText(/GitHub sync requires the integration to be configured/).waitFor();
   assert.equal(await page.locator('.sf-issue').count(), 3);
   const created = page.locator('.sf-issue').filter({ hasText: 'Test issue' });
   await created.getByRole('button', { name: 'Edit' }).click();

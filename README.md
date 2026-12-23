@@ -66,6 +66,8 @@ The HTML pages include a limited Content Security Policy that blocks base URL ch
 
 The Eleventy build creates the homepage redirect, blog index, and article pages in `dist/`, then copies the existing ErAudio app into `dist/eraudio/`. The original app files remain at the repository root, the visualizer remains in its own `visualizer/` directory, and BPM detection remains in its own `bpm/` directory.
 
+Use Node.js 24, as in the site build workflow.
+
 ```powershell
 npm ci
 npm run site:build
@@ -114,9 +116,9 @@ The **Live site smoke test** workflow checks the public site from GitHub's serve
 
 ### Salesforce issue tracker
 
-The unlinked `/salesforce/` page is a Salesforce portfolio demonstration, separate from ErAudio's listening-history service. **GitHub is the source of truth**: issues sync from GitHub into Salesforce, and edits made in Salesforce are sent back to GitHub. Issue titles, descriptions, open/closed state, labels, links, and timestamps are mirrored; Salesforce edits title, description, and status. Labels are managed in GitHub. Issues are public, so do not put private information in them.
+The unlinked `/salesforce/` page is a Salesforce portfolio demonstration, separate from ErAudio's listening-history service. **GitHub is the source of truth**. The Salesforce issue mirror is refreshed manually while automatic synchronization is disabled; create or edit issues on GitHub until it is configured. Issue titles, descriptions, open/closed state, labels, links, and timestamps can be mirrored. Issues are public, so do not put private information in them.
 
-Changes from GitHub are queued; the Worker checks the queue every minute in batches of up to ten, and failed deliveries retry with backoff. Salesforce edits show Pending, Synced, Error, or Conflict; stale Salesforce edits are rejected rather than overwriting newer GitHub changes. Reload the issue after a conflict and reconcile it against GitHub before saving again. Issues can be closed or reopened, but not deleted from Salesforce. Salesforce developer orgs have usage and inactivity limits, so they are not a permanent backup.
+When synchronization is configured, changes from GitHub are queued; the Worker checks the queue every minute in batches of up to ten, and failed deliveries retry with backoff. Salesforce edits show Pending, Synced, Error, or Conflict; stale Salesforce edits are rejected rather than overwriting newer GitHub changes. Reload the issue after a conflict and reconcile it against GitHub before saving again. Issues can be closed or reopened, but not deleted from Salesforce. Salesforce developer orgs have usage and inactivity limits, so they are not a permanent backup.
 
 The page uses OAuth authorization code with PKCE for Salesforce sign-in and keeps the access token in browser memory until sign-out or page reload. GitHub credentials stay server-side in the Cloudflare Worker. The Salesforce source metadata is in [`salesforce/`](./salesforce/); the Worker and Salesforce configuration, secrets, webhook, and retry details are in the [issue sync setup guide](./cloudflare/issue-sync.md). That guide must be completed before live synchronization works.
 

@@ -1,10 +1,11 @@
 # GitHub and Salesforce issue synchronization
 
 GitHub is the canonical issue store. The existing Salesforce tracker is a
-public, editable mirror: GitHub changes are copied into Salesforce, and
-authorized Salesforce edits to title, description, or open/closed state are
-sent back to GitHub. Labels remain GitHub-managed. The tracker cannot delete
-issues; close or reopen them instead.
+public mirror. Until live synchronization is configured, refresh Salesforce
+manually and make issue changes in GitHub. Once enabled, GitHub changes are
+copied into Salesforce, and authorized Salesforce edits to title, description,
+or open/closed state are sent back to GitHub. Labels remain GitHub-managed.
+The tracker cannot delete issues; close or reopen them instead.
 
 The Cloudflare Worker validates signed GitHub webhooks and queues them in the
 existing D1 database. A once-a-minute Cron Trigger checks up to ten queued
