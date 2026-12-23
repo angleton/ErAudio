@@ -1,10 +1,14 @@
-# ErAudio Windows desktop prototype
+# ErAudio Windows desktop beta
 
 The Rust/Tauri desktop app shares the browser player's interface and code. It
-is a work in progress, not yet a beta release. A YouTube sample has played in a
-local installed test build, and desktop Google sign-in has succeeded. Player
-identity, broader installed-app behavior, and incremental cross-device history
-sync still need verification. Continue using the browser player for normal use.
+is an early beta and a work in progress. A YouTube sample has played in a local
+installed test build, and desktop Google sign-in has succeeded. Player identity,
+broader installed-app behavior, and incremental cross-device history sync still
+need verification. The installer is not Windows code-signed. Continue using the
+browser player for normal use.
+
+Get the [beta release and notes](https://github.com/angleton/ErAudio/releases/tag/desktop-beta-1)
+or download the [Windows x64 installer](https://github.com/angleton/ErAudio/releases/download/desktop-beta-1/ErAudio-Desktop-beta-1-x64-setup.exe).
 
 The existing **VID** pane is always enabled on desktop and cannot be hidden
 with its button. Playback pauses if the player is obscured by a dialog, scrolled
@@ -117,13 +121,13 @@ through the default Windows audio output:
 cargo test --manifest-path desktop\src-tauri\Cargo.toml --lib --locked capture::tests::captures_only_the_selected_process_when_another_process_is_playing -- --ignored
 ```
 
-The desktop prototype checks its beta update feed at startup and hourly. It
+The desktop app checks its beta update feed at startup and hourly. It
 downloads and verifies an available update in the background, retaining it in
 memory while the app runs and retrying failed checks. Account-specific
 checkpoints can save paused playback details and listening-history state across
 restarts, but they are not yet connected to installation or playback
-restoration. No automatic update will be applied. The feed will be created when
-the beta is ready. Update errors and downloaded updates appear as a compact
+restoration. No automatic update will be applied, and the update feed has not
+yet been published. Update errors and downloaded updates appear as a compact
 title-bar status; hover over or keyboard-focus it for details.
 
 ## Desktop installer provenance

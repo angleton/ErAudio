@@ -2,7 +2,6 @@
 title: "ErAudio Desktop: Bringing the Web Player to Windows"
 date: 2026-12-22
 description: Bringing ErAudio to Windows, and the work of keeping YouTube's player visible in the desktop beta.
-draft: true
 pinned: true
 ---
 
@@ -62,7 +61,7 @@ Update signing also led to a practical lesson about keys: the private signing ke
 
 We built a per-user Windows installer and exercised a prototype with a YouTube sample, but that is not the same as proving a release is ready. Some of the most useful testing came from looking at the installer itself. One inspection found a local Windows username embedded in a build path that an earlier check had missed. We adjusted the build-path remapping and checked the rebuilt output more carefully. It was a reminder that privacy review has to include the artifacts people actually download, not only the source files.
 
-The project also enabled GitHub source and dependency scanning and created a workflow to produce build provenance attestations. The draft beta's exact installer was built by that workflow and its attestation was verified; rebuilding or modifying it afterward would invalidate that provenance. An attestation helps establish where an artifact came from; it is not a guarantee that the software is free of malware or defects. The installer is not Windows code-signed, so Windows may display an unknown-publisher warning.
+The project also enabled GitHub source and dependency scanning and created a workflow to produce build provenance attestations. The beta's exact installer was built by that workflow and its attestation was verified; rebuilding or modifying it afterward would invalidate that provenance. An attestation helps establish where an artifact came from; it is not a guarantee that the software is free of malware or defects. The installer is not Windows code-signed, so Windows may display an unknown-publisher warning.
 
 We have been testing behavior from the user's side, too: browser journeys, Rust behavior-driven scenarios, update verification, and listening-history continuity. A couple of browser test failures turned out to be stale expectations rather than broken BPM behavior. Separately, the automatic BPM detector can still choose half or double the tempo a listener expects; that is being tracked in [issue #36](https://github.com/angleton/ErAudio/issues/36).
 
@@ -74,6 +73,6 @@ We also updated the website build dependencies to resolve the outstanding depend
 
 ## What comes next
 
-The beta is a starting point, not the finish line. Remaining work includes isolated desktop audio capture, safe update installation and restoration, cross-device history verification, and more testing of the actual installer and installed app. The YouTube visibility changes also need continued testing and policy review. In particular, the work on visible playback is not a claim that every YouTube requirement has been verified or that YouTube has approved the application.
+The beta is a starting point, not the finish line. Remaining work includes isolated desktop audio capture, safe update installation and restoration, cross-device history verification, and more testing of the actual installer and installed app. The YouTube visibility changes also need continued testing and policy review, including player identity and data handling. In particular, the work on visible playback is not a claim that every YouTube requirement has been verified or that YouTube has approved the application.
 
-The plan is to publish the [first ErAudio Desktop beta](https://github.com/angleton/ErAudio/releases/tag/desktop-beta-1) on GitHub, with a [Windows x64 installer](https://github.com/angleton/ErAudio/releases/download/desktop-beta-1/ErAudio-Desktop-beta-1-x64-setup.exe) available directly from the release. It will be both my first solo beta and my first GitHub release, which makes this milestone especially exciting. In the meantime, the [browser player](https://ericangleton.com/eraudio/) remains available without an installation or account.
+The [first ErAudio Desktop beta](https://github.com/angleton/ErAudio/releases/tag/desktop-beta-1) is available on GitHub, including the [Windows x64 installer](https://github.com/angleton/ErAudio/releases/download/desktop-beta-1/ErAudio-Desktop-beta-1-x64-setup.exe). This is both my first solo beta and my first GitHub release, which makes this milestone especially exciting. The [browser player](https://ericangleton.com/eraudio/) remains available without an installation or account.

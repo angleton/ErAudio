@@ -8,7 +8,7 @@
 
 Open [ErAudio](https://ericangleton.com/eraudio/) in your browser for Winamp-inspired YouTube playback, precise speed controls, and private listening statistics. Google sign-in is optional for history sync; live audio visualization and automatic BPM detection require permission to share the ErAudio tab's audio.
 
-An optional Windows desktop app is in development. Once its core features and installer are verified, a beta installer will be available from [GitHub Releases](https://github.com/angleton/ErAudio/releases).
+An optional Windows desktop beta is available from [GitHub Releases](https://github.com/angleton/ErAudio/releases/tag/desktop-beta-1), including a [Windows x64 installer](https://github.com/angleton/ErAudio/releases/download/desktop-beta-1/ErAudio-Desktop-beta-1-x64-setup.exe). It is an early prerelease with the limitations described below.
 
 Select the **?** button in the main title bar to open this documentation on GitHub.
 
@@ -40,13 +40,13 @@ Use the Google button in its connection hint to sign in, or select anywhere on t
 
 Pasting links works this way. For YouTube API features, configure your own credentials and authorize `http://localhost:8000` as described below.
 
-## Windows desktop prototype
+## Windows desktop beta
 
-The optional Rust/Tauri desktop app shares the browser player's interface and code. It is a work in progress, not yet a beta release; installed-app behavior and history sync still need verification, and isolated audio capture remains disabled in release builds. Continue using the browser player for normal use.
+The optional Rust/Tauri desktop app shares the browser player's interface and code. This early beta is a work in progress: installed-app behavior and history sync still need verification, isolated audio capture remains disabled in release builds, and the installer is not Windows code-signed. Continue using the browser player for normal use.
 
 On desktop, **VID** is always enabled and cannot be hidden. Playback pauses if the player is obscured, mostly offscreen, or the window is minimized. These safeguards still need installed-app verification and do not establish overall YouTube policy compliance. The web player's **VID** toggle remains optional.
 
-See the [desktop guide](./desktop/README.md) for development, build, and installer details. The beta installer will appear on [GitHub Releases](https://github.com/angleton/ErAudio/releases) when ready.
+See the [desktop guide](./desktop/README.md) for development, build, and installer details, and the [beta release notes](https://github.com/angleton/ErAudio/releases/tag/desktop-beta-1) for known limitations.
 
 ## Security scanning
 
