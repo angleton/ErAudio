@@ -1693,6 +1693,24 @@ body {
   text-shadow: 0 0 3px #ffcc0088;
 }
 
+.toggle-btn.eq-unavailable {
+  color: #ff7777;
+}
+
+.eq-info {
+  color: #eeeeee;
+  font: 12px/1.4 var(--font-mono);
+  padding: 6px;
+}
+
+.eq-info p + p {
+  margin-top: 6px;
+}
+
+.eq-info a {
+  color: var(--accent-gold);
+}
+
 .transport-btn.play.playing {
   border: 2px solid var(--accent-gold);
 }

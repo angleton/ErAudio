@@ -2502,6 +2502,53 @@ test('native video playback changes update the main player and visualizer contro
   }
 });
 
+for (const [name, browserType] of [['Chromium', chromium], ['Firefox', firefox]]) {
+  test(`EQ explains YouTube restrictions and feedback without interrupting playback in ${name}`, async (t) => {
+    const { page } = await setup(t, undefined, { browserType });
+    await openVideo(page, 'aaaaaaaaaaa');
+    await page.evaluate(() => {
+      ytPlayer.state = YT.PlayerState.PLAYING;
+      playerOptions.events.onStateChange({ data: YT.PlayerState.PLAYING });
+    });
+    const button = page.getByRole('button', { name: 'EQ', exact: true });
+    const info = page.locator('#eq-info');
+    assert.match(await button.getAttribute('data-tooltip'), /YouTube's policies forbid EQ.*Send feedback/i);
+    assert.match(await page.locator('#eq-summary').textContent(), /unavailable.*YouTube/i);
+    assert.equal(await button.getAttribute('aria-expanded'), 'false');
+    assert.equal(await button.evaluate((element) => getComputedStyle(element).color), 'rgb(255, 119, 119)');
+    await page.keyboard.press('Tab');
+    await button.focus();
+    assert.equal(await button.evaluate((element) => getComputedStyle(element, '::after').visibility), 'visible');
+    await page.keyboard.press('Enter');
+    assert.equal(await button.getAttribute('aria-expanded'), 'true');
+    assert.equal(await info.isVisible(), true);
+    assert.match(await info.textContent(), /not yet implemented for local files/i);
+    assert.equal(await info.getByRole('link', { name: 'YouTube feedback instructions' }).getAttribute('href'),
+      'https://support.google.com/youtube/answer/4347644');
+    assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
+    await button.click();
+    assert.equal(await info.isHidden(), true);
+    assert.equal(await button.getAttribute('aria-expanded'), 'false');
+
+    for (const width of [320, 561, 1000]) {
+      await page.setViewportSize({ width, height: 900 });
+      await button.scrollIntoViewIfNeeded();
+      const layout = await page.locator('.control-panel').evaluate((panel) => ({
+        panel: { left: panel.getBoundingClientRect().left, right: panel.getBoundingClientRect().right },
+        items: [...panel.querySelectorAll('.toggle-buttons button')].map((element) => {
+          const box = element.getBoundingClientRect();
+          return { id: element.id, left: box.left, right: box.right };
+        }),
+      }));
+      for (const [index, item] of layout.items.entries()) {
+        assert.ok(item.left >= layout.panel.left && item.right <= layout.panel.right,
+          `${item.id} should fit at ${width}px: ${JSON.stringify(layout)}`);
+        if (index) assert.ok(item.left >= layout.items[index - 1].right, `${item.id} should not overlap`);
+      }
+    }
+  });
+}
+
 test('a late playback event or automatic next track cannot play while VID is hidden', async (t) => {
   const { page } = await setup(t);
   await openVideo(page, 'aaaaaaaaaaa');

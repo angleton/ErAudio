@@ -243,7 +243,14 @@
           <button class="toggle-btn tooltip-target" id="btn-hist" type="button" data-action="toggle-history" data-tooltip="Toggle most-listened videos and segments (above)" aria-controls="history-window" aria-pressed="false"><span class="pane-label"><span class="pane-direction pane-direction-up" aria-hidden="true"></span>TOP</span></button>
           <button class="toggle-btn tooltip-target" id="btn-recent" type="button" data-action="toggle-recent" data-tooltip="Toggle recently played tracks (sides)" aria-controls="recent-window" aria-pressed="false"><span class="pane-label"><span class="pane-side-arrow pane-side-left" aria-hidden="true">&#9664;</span>HIST<span class="pane-side-arrow pane-side-right" aria-hidden="true">&#9654;</span></span></button>
           <button class="toggle-btn tooltip-target" id="btn-pf" type="button" data-action="toggle-pitchfork" data-tooltip="Toggle Pitchfork controls (below)" aria-controls="pitchfork-window" aria-pressed="false"><span class="pane-label"><span class="pane-direction pane-direction-down" aria-hidden="true"></span>DJ</span></button>
+          <button class="toggle-btn tooltip-target eq-unavailable" id="btn-eq" type="button" data-tooltip="YouTube's policies forbid EQ in ErAudio for YouTube videos. To request a change, sign in to YouTube, select your profile, then Send feedback. Click for details." aria-label="EQ" aria-describedby="eq-summary" aria-controls="eq-info" aria-expanded="false">EQ</button>
+          <span class="sr-only" id="eq-summary">Equalizer unavailable for YouTube videos. YouTube's developer policies forbid ErAudio from modifying their audio. Activate for details and feedback instructions.</span>
         </div>
+      </div>
+      <div class="eq-info" id="eq-info" hidden>
+        <p>YouTube's developer policies prohibit modifying YouTube video audio, so EQ is unavailable for YouTube playback. EQ is not yet implemented for local files.</p>
+        <p>To ask YouTube to change this, sign in to YouTube, select your profile picture, then choose <strong>Send feedback</strong>.</p>
+        <p><a href="https://support.google.com/youtube/answer/4347644" target="_blank" rel="noopener noreferrer">YouTube feedback instructions</a> · <a href="https://developers.google.com/youtube/terms/developer-policies-guide" target="_blank" rel="noopener noreferrer">YouTube developer policy guide</a></p>
       </div>
       <button class="panel-resize" id="player-resize" type="button" aria-label="Resize main player vertically"></button>
     </div>

@@ -4777,6 +4777,13 @@ document.addEventListener('click', (event) => {
   });
 });
 
+const eqButton = document.querySelector('#btn-eq');
+const eqInfo = document.querySelector('#eq-info');
+eqButton.addEventListener('click', () => {
+  eqInfo.hidden = !eqInfo.hidden;
+  eqButton.setAttribute('aria-expanded', String(!eqInfo.hidden));
+});
+
 markerSourceToggle.addEventListener('click', () => {
   markerSource = markerSource === 'video' ? 'user' : 'video';
   renderMarkers();
