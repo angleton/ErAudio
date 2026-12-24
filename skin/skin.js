@@ -20,11 +20,15 @@
     const placeholder = document.createComment(`skin menu: ${selector}`);
     return { element, placeholder };
   });
-  const filesWanted = new Set(['main.bmp', 'titlebar.bmp', 'cbuttons.bmp', 'pledit.txt']);
+  const filesWanted = new Set(['main.bmp', 'titlebar.bmp', 'cbuttons.bmp', 'pledit.bmp', 'pledit.txt']);
   const maxArchive = 16 * 1024 * 1024;
   const maxExpanded = 8 * 1024 * 1024;
   const properties = ['--skin-main', '--skin-title', '--skin-control', '--skin-normal', '--skin-current',
-    '--skin-background', '--skin-selected', ...['previous', 'play', 'pause', 'stop', 'next', 'open']
+    '--skin-background', '--skin-selected', '--skin-playlist-font', '--skin-playlist-button-bg',
+    '--skin-playlist-button-fg', ...['top-left', 'top-right', 'top-title', 'top-tile', 'left', 'right',
+      'bottom', 'bottom-edge', 'close', 'add', 'add-pressed', 'remove', 'remove-pressed',
+      'select', 'select-pressed'].map((name) => `--skin-playlist-${name}`),
+    ...['previous', 'play', 'pause', 'stop', 'next', 'open']
       .flatMap((name) => [`--skin-${name}`, `--skin-${name}-pressed`])];
 
   function report(message, error) {
@@ -159,11 +163,31 @@
     if (entries.has('pledit.txt')) {
       const text = new TextDecoder('windows-1252').decode(entries.get('pledit.txt'));
       for (const line of text.split(/\r?\n/)) {
-        const match = /^\s*(normal|current|normalbg|selectedbg)\s*=\s*(#[0-9a-f]{6})\s*$/i.exec(line);
-        if (!match) continue;
-        const property = { normal: '--skin-normal', current: '--skin-current',
-          normalbg: '--skin-background', selectedbg: '--skin-selected' }[match[1].toLowerCase()];
-        theme[property] = match[2];
+        const color = /^\s*(normal|current|normalbg|selectedbg|mbbg|mbfg)\s*=\s*(#[0-9a-f]{6})\s*$/i.exec(line);
+        if (color) {
+          const property = { normal: '--skin-normal', current: '--skin-current',
+            normalbg: '--skin-background', selectedbg: '--skin-selected',
+            mbbg: '--skin-playlist-button-bg', mbfg: '--skin-playlist-button-fg' }[color[1].toLowerCase()];
+          theme[property] = color[2];
+        }
+        const font = /^\s*font\s*=\s*([\p{L}\p{N} _.-]{1,64})\s*$/iu.exec(line);
+        if (font?.[1].trim()) theme['--skin-playlist-font'] = `"${font[1].trim()}", sans-serif`;
+      }
+    }
+    if (entries.has('pledit.bmp')) {
+      const image = await bitmap(entries.get('pledit.bmp'), 204, 110);
+      for (const [name, x, y, width, height] of [
+        ['top-left', 0, 0, 25, 20], ['top-title', 26, 0, 100, 20],
+        ['top-tile', 127, 0, 25, 20], ['top-right', 166, 0, 12, 20],
+        ['left', 0, 42, 12, 29], ['right', 31, 42, 20, 29],
+        ['bottom', 179, 0, 25, 38], ['bottom-edge', 179, 32, 25, 6],
+        ['close', 166, 3, 9, 9], ['add', 0, 111, 22, 18], ['add-pressed', 23, 111, 22, 18],
+        ['remove', 54, 149, 22, 18], ['remove-pressed', 77, 149, 22, 18],
+        ['select', 104, 149, 22, 18], ['select-pressed', 127, 149, 22, 18],
+      ]) {
+        if (x + width <= image.naturalWidth && y + height <= image.naturalHeight) {
+          theme[`--skin-playlist-${name}`] = crop(image, x, y, width, height);
+        }
       }
     }
     if (entries.has('titlebar.bmp')) {
@@ -203,7 +227,8 @@
       if (warning) warningPlaceholder.replaceWith(warning);
       else warningPlaceholder.remove();
     }
-    root.classList.remove('skin-active', 'skin-has-buttons', 'skin-has-main');
+    root.classList.remove('skin-active', 'skin-has-buttons', 'skin-has-main', 'skin-has-playlist',
+      'skin-has-playlist-font', 'skin-has-palette', 'skin-has-menu-palette');
     for (const property of properties) root.style.removeProperty(property);
     if (wasActive) document.dispatchEvent(new Event('eraudio:skin-removed'));
   }
@@ -214,6 +239,10 @@
     root.classList.add('skin-active');
     root.classList.toggle('skin-has-buttons', Boolean(theme['--skin-play']));
     root.classList.toggle('skin-has-main', Boolean(theme['--skin-main']));
+    root.classList.toggle('skin-has-playlist', Boolean(theme['--skin-playlist-top-left']));
+    root.classList.toggle('skin-has-playlist-font', Boolean(theme['--skin-playlist-font']));
+    root.classList.toggle('skin-has-palette', Boolean(theme['--skin-normal'] && theme['--skin-background']));
+    root.classList.toggle('skin-has-menu-palette', Boolean(theme['--skin-playlist-button-bg'] && theme['--skin-playlist-button-fg']));
     for (const { element, placeholder } of menuItems) {
       element.before(placeholder);
       menu.append(element);

@@ -16,7 +16,11 @@ Removing a skin also deletes ErAudio's locally saved copy, but does not delete t
 
 The skinned main player is fixed at the classic **275 × 116** size. The visualizer fits inside it; playback, seeking and volume remain available. **MENU** contains ErAudio-specific controls such as video, playlists, history, BPM, audio sharing and account settings. The menu is positioned away from the YouTube player; if there is not enough room, move or minimize the video or enlarge the window.
 
-ErAudio uses supported main-player artwork, title-bar and transport-button sprites, and playlist colors. This is not a complete Winamp interface: some controls depicted in the artwork are decorative, and controls without matching artwork keep ErAudio's appearance. Missing artwork falls back to the default. Modern `.wal` skins and equalizer artwork are not supported.
+ErAudio uses supported main-player artwork, title-bar and transport-button sprites. The YT videos and PL chapters/timestamps panes use the classic playlist frame, title artwork, colors and font when provided. Their existing sizes and ErAudio controls remain available; the add URL, remove and select-all buttons use matching playlist menu artwork when present. Other controls use the skin's playlist button colors where available. The requested font must already be installed; otherwise the browser uses a fallback.
+
+ErAudio automatically adapts its menu, DJ controls, saved locations and history panes to the skin's playlist text, background and button colors when those color pairs are supplied. These ErAudio-specific features have no original Winamp artwork, so they use the palette rather than recreating nonexistent sprites. No AI or per-skin configuration is needed. Missing color pairs retain ErAudio's defaults; beat indications and other functional state cues remain visible.
+
+This is not a complete Winamp interface: some controls depicted in the artwork are decorative, and controls without matching artwork keep ErAudio's appearance. Missing artwork falls back to the default. Modern `.wal` skins and equalizer artwork are not supported.
 
 Removing the skin restores the default player's resizability and its previous saved size.
 

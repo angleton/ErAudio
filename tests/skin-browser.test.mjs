@@ -26,7 +26,8 @@ const fixture = zipSync({
   'MAIN.BMP': bitmap(275, 116),
   'CBUTTONS.BMP': bitmap(136, 36),
   'TITLEBAR.BMP': bitmap(344, 87),
-  'PLEDIT.TXT': strToU8('[Text]\nNormal=#ffffff\nCurrent=#bbd2ff\nNormalBG=#1c3d7d\nSelectedBG=#6788c9\n'),
+  'PLEDIT.BMP': bitmap(280, 186),
+  'PLEDIT.TXT': strToU8('[Text]\nNormal=#ffffff\nCurrent=#bbd2ff\nNormalBG=#1c3d7d\nSelectedBG=#6788c9\nmbBG=#c5c9d4\nmbFG=#000000\nFont=Arial\n'),
 });
 
 for (const [name, engine] of [['chromium', chromium], ['firefox', firefox]]) {
@@ -79,8 +80,79 @@ for (const [name, engine] of [['chromium', chromium], ['firefox', firefox]]) {
     assert.equal(await page.locator('#skin-menu').isVisible(), false);
     assert.equal(await page.locator('.transport-btn.play').evaluate((el) => getComputedStyle(el).backgroundImage.startsWith('url("data:image/png')), true);
     assert.equal(await page.locator('.playlist-list').first().evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(28, 61, 125)');
+    await page.locator('#skin-menu-toggle').click();
+    await page.locator('#btn-vid').click();
+    await page.locator('#skin-menu-toggle').click();
+    await page.locator('#btn-pl').click();
+    for (const selector of ['#videos-window', '#playlist-window']) {
+      const pane = page.locator(selector);
+      assert.equal(await pane.isVisible(), true);
+      assert.match(await pane.locator('.title-bar').evaluate((el) => getComputedStyle(el).backgroundImage), /data:image\/png/);
+      assert.match(await pane.evaluate((el) => getComputedStyle(el).backgroundImage), /data:image\/png/);
+      assert.match(await pane.locator('.playlist-footer').evaluate((el) => getComputedStyle(el).backgroundImage), /data:image\/png/);
+      assert.match(await pane.locator('.playlist-list').evaluate((el) => getComputedStyle(el).fontFamily), /Arial/i);
+    }
+    for (const action of ['add-url', 'remove-track', 'select-all']) {
+      const button = page.locator(`#videos-window [data-action="${action}"]`);
+      assert.match(await button.evaluate((el) => getComputedStyle(el).backgroundImage), /data:image\/png/);
+      assert.equal(await button.evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(197, 201, 212)');
+    }
+    await page.locator('#videos-window [data-action="add-url"]').click();
+    assert.equal(await page.locator('#open-dialog').evaluate((el) => el.open), true);
+    await page.locator('#youtube-input').fill('aaaaaaaaaaa');
+    await page.locator('#open-form [type="submit"]').click();
+    assert.equal(await page.locator('#playlist-list [data-track]').count(), 1);
+    await page.locator('#videos-window [data-action="select-all"]').click();
+    assert.equal(await page.locator('#playlist-list [data-track]').getAttribute('aria-pressed'), 'true');
+    await page.locator('#videos-window [data-action="remove-track"]').click();
+    assert.equal(await page.locator('#playlist-list [data-track]').count(), 0);
+    await page.setViewportSize({ width: 360, height: 900 });
+    for (const selector of ['#videos-window [data-action="add-url"]', '#videos-window [data-action="remove-track"]',
+      '#videos-window [data-action="select-all"]', '#playlist-window #marker-source-toggle']) {
+      const { x, width } = await page.locator(selector).boundingBox();
+      assert.ok(x >= 0 && x + width <= 360, `${selector} should fit in the viewport`);
+    }
+    await page.setViewportSize({ width: 1000, height: 900 });
+    await page.locator('#videos-window .pane-minimize').click();
+    assert.equal(await page.locator('#videos-window').isVisible(), false);
+    await page.locator('#playlist-window .pane-minimize').click();
+    assert.equal(await page.locator('#playlist-window').isVisible(), false);
+    await page.locator('#skin-menu-toggle').click();
+    assert.equal(await page.locator('#skin-menu').evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(28, 61, 125)');
+    assert.equal(await page.locator('#live-bpm').evaluate((el) => getComputedStyle(el).color), 'rgb(255, 255, 255)');
+    for (const selector of ['#skin-menu .title-bar', '#skin-menu .toggle-buttons']) {
+      assert.equal(await page.locator(selector).evaluate((el) => {
+        const bounds = el.getBoundingClientRect();
+        return [...el.children].every((child) => {
+          const rect = child.getBoundingClientRect();
+          return !rect.height || getComputedStyle(child).position === 'absolute'
+            || (rect.top >= bounds.top - 1 && rect.bottom <= bounds.bottom + 1);
+        });
+      }), true);
+    }
+    const beatBefore = await page.locator('#beat-light').getAttribute('aria-pressed');
+    await page.locator('#beat-light').click();
+    assert.notEqual(await page.locator('#beat-light').getAttribute('aria-pressed'), beatBefore);
+    await page.locator('#btn-pf').click();
+    assert.equal(await page.locator('#pitchfork-window').isVisible(), true);
+    assert.equal(await page.locator('#pitchfork-window .plugin-body').evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(28, 61, 125)');
+    assert.equal(await page.locator('#pitchfork-window .pf-btn').first().evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(197, 201, 212)');
+    await page.locator('#pitchfork-window .pf-left [data-step-size="small"][data-step-dir="up"]').click();
+    assert.notEqual(await page.locator('#val-speed').textContent(), '0.00%');
+    await page.locator('#skin-menu-toggle').click();
+    await page.locator('#btn-hist').click();
+    assert.equal(await page.locator('#history-list').evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(28, 61, 125)');
+    await page.locator('#history-list .playlist-empty').waitFor();
+    assert.equal(await page.locator('#history-list .playlist-empty').evaluate((el) => getComputedStyle(el).color), 'rgb(255, 255, 255)');
+    const historyHeight = (await page.locator('#history-window').boundingBox()).height;
+    await page.locator('#history-resize').press('ArrowDown');
+    assert.ok((await page.locator('#history-window').boundingBox()).height > historyHeight);
+    await page.locator('#skin-menu-toggle').click();
+    await page.locator('#btn-recent').click();
+    assert.equal(await page.locator('#recent-window').evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(28, 61, 125)');
     await page.reload();
     await page.waitForFunction(() => document.querySelector('#skin-status').textContent.includes('Skin restored:'));
+    assert.equal(await page.evaluate(() => document.documentElement.classList.contains('skin-has-playlist')), true);
 
     await page.locator('#skin-file').setInputFiles({ name: 'invalid.wsz', mimeType: 'application/zip', buffer: Buffer.from('not an archive') });
     await page.waitForFunction(() => document.querySelector('#skin-status').textContent.includes('Could not apply skin:'));
@@ -91,13 +163,44 @@ for (const [name, engine] of [['chromium', chromium], ['firefox', firefox]]) {
     const expanded = zipSync({ 'pledit.txt': new Uint8Array(8 * 1024 * 1024 + 1) });
     await page.locator('#skin-file').setInputFiles({ name: 'oversized.wsz', mimeType: 'application/zip', buffer: Buffer.from(expanded) });
     await page.waitForFunction(() => document.querySelector('#skin-status').textContent.includes('too large'));
+    const brokenPlaylist = zipSync({ 'main.bmp': bitmap(275, 116), 'pledit.bmp': bitmap(100, 100) });
+    await page.locator('#skin-file').setInputFiles({ name: 'broken-playlist.wsz', mimeType: 'application/zip', buffer: Buffer.from(brokenPlaylist) });
+    await page.waitForFunction(() => document.querySelector('#skin-status').textContent.includes('invalid dimensions'));
     await page.reload();
     await page.waitForFunction(() => document.querySelector('#skin-status').textContent.includes('Skin restored: test.wsz'));
+
+    const shortPlaylist = zipSync({ 'pledit.bmp': bitmap(204, 110),
+      'pledit.txt': strToU8('[Text]\nFont=Arial";color:red;/*\n') });
+    await page.locator('#skin-file').setInputFiles({ name: 'short.wsz', mimeType: 'application/zip', buffer: Buffer.from(shortPlaylist) });
+    await page.waitForFunction(() => document.querySelector('#skin-status').textContent.includes('Skin applied: short.wsz'));
+    assert.equal(await page.evaluate(() => document.documentElement.classList.contains('skin-has-playlist')), true);
+    assert.equal(await page.evaluate(() => document.documentElement.classList.contains('skin-has-playlist-font')), false);
+    assert.equal(await page.evaluate(() => document.documentElement.classList.contains('skin-has-palette')), false);
+    assert.equal(await page.evaluate(() => document.documentElement.classList.contains('skin-has-menu-palette')), false);
+    assert.equal(await page.evaluate(() => document.documentElement.style.getPropertyValue('--skin-playlist-add')), '');
+
+    const textPalette = zipSync({ 'pledit.txt': strToU8('[Text]\nNormal=#112233\nNormalBG=#eeeeee\n') });
+    await page.locator('#skin-file').setInputFiles({ name: 'text-palette.zip', mimeType: 'application/zip', buffer: Buffer.from(textPalette) });
+    await page.waitForFunction(() => document.querySelector('#skin-status').textContent.includes('Skin applied: text-palette.zip'));
+    assert.equal(await page.evaluate(() => document.documentElement.classList.contains('skin-has-palette')), true);
+    assert.equal(await page.evaluate(() => document.documentElement.classList.contains('skin-has-menu-palette')), false);
+    assert.equal(await page.locator('#pitchfork-window .pf-btn').first().evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(238, 238, 238)');
+    assert.equal(await page.locator('#pitchfork-window .pf-btn').first().evaluate((el) => getComputedStyle(el).color), 'rgb(17, 34, 51)');
+
+    const menuPalette = zipSync({ 'pledit.txt': strToU8('[Text]\nmbBG=#ddeeff\nmbFG=#112233\n') });
+    await page.locator('#skin-file').setInputFiles({ name: 'menu-palette.zip', mimeType: 'application/zip', buffer: Buffer.from(menuPalette) });
+    await page.waitForFunction(() => document.querySelector('#skin-status').textContent.includes('Skin applied: menu-palette.zip'));
+    assert.equal(await page.evaluate(() => document.documentElement.classList.contains('skin-has-palette')), false);
+    assert.equal(await page.evaluate(() => document.documentElement.classList.contains('skin-has-menu-palette')), true);
+    assert.equal(await page.locator('#pitchfork-window .pf-btn').first().evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(221, 238, 255)');
 
     const paletteOnly = zipSync({ 'pledit.txt': strToU8('[Text]\nNormalBG=#123456\n') });
     await page.locator('#skin-file').setInputFiles({ name: 'palette.zip', mimeType: 'application/zip', buffer: Buffer.from(paletteOnly) });
     await page.waitForFunction(() => document.querySelector('#skin-status').textContent.includes('Skin applied: palette.zip'));
     assert.equal(await page.evaluate(() => document.documentElement.classList.contains('skin-has-buttons')), false);
+    assert.equal(await page.evaluate(() => document.documentElement.classList.contains('skin-has-playlist')), false);
+    assert.equal(await page.evaluate(() => document.documentElement.classList.contains('skin-has-palette')), false);
+    assert.equal(await page.evaluate(() => document.documentElement.style.getPropertyValue('--skin-playlist-top-left')), '');
     assert.equal(await page.locator('.playlist-list').first().evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(18, 52, 86)');
 
     assert.equal(await page.locator('.main-window').evaluate((el) => el.getBoundingClientRect().height), 116);

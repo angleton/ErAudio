@@ -2459,6 +2459,126 @@ body {
   color: var(--accent-gold);
 }
 
+.skin-has-playlist :is(#videos-window, #playlist-window) {
+  gap: 0;
+  padding: 0 20px 6px 12px;
+  border: 0;
+  background:
+    var(--skin-playlist-bottom-edge) left bottom / 25px 6px repeat-x,
+    var(--skin-playlist-left) left top / 12px 29px repeat-y,
+    var(--skin-playlist-right) right top / 20px 29px repeat-y,
+    var(--skin-background, #080f08);
+}
+
+.skin-has-playlist :is(#videos-window, #playlist-window) > .title-bar {
+  flex: none;
+  height: 20px;
+  margin: 0 -20px 0 -12px;
+  background:
+    var(--skin-playlist-top-left) left top / 25px 20px no-repeat,
+    var(--skin-playlist-top-right) right top / 12px 20px no-repeat,
+    var(--skin-playlist-top-title) center top / 100px 20px no-repeat,
+    var(--skin-playlist-top-tile) left top / 25px 20px repeat-x;
+}
+
+.skin-has-playlist :is(#videos-window, #playlist-window) .title-bar-text {
+  max-width: calc((100% - 130px) / 2);
+  overflow: hidden;
+  background: #101725e6;
+  color: #ffffff;
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.skin-has-playlist :is(#videos-window, #playlist-window) .pane-minimize {
+  background: var(--skin-playlist-close) center / 9px 9px no-repeat var(--panel-bg);
+  color: transparent;
+}
+
+.skin-has-playlist :is(#videos-window, #playlist-window) .pane-minimize:hover {
+  background-color: var(--panel-bg-light);
+}
+
+.skin-has-playlist :is(#videos-window, #playlist-window) .playlist-footer {
+  flex-wrap: wrap;
+  gap: 4px;
+  min-height: 38px;
+  border: 0;
+  background: var(--skin-playlist-bottom) left top / 25px 38px repeat;
+}
+
+.skin-has-playlist :is(#videos-window, #playlist-window) .playlist-footer .pl-btn {
+  min-height: 22px;
+  color: var(--skin-playlist-button-fg, #cccccc);
+  background-color: var(--skin-playlist-button-bg, #30303b);
+  background-image: none;
+}
+
+.skin-has-playlist #videos-window .playlist-footer [data-action="add-url"],
+.skin-has-playlist #videos-window .playlist-footer [data-action="remove-track"],
+.skin-has-playlist #videos-window .playlist-footer [data-action="select-all"] {
+  padding-left: 27px;
+  background-repeat: no-repeat;
+  background-position: 2px center;
+  background-size: 22px 18px;
+}
+
+.skin-has-playlist #videos-window .playlist-footer [data-action="add-url"] {
+  background-image: var(--skin-playlist-add, none);
+}
+
+.skin-has-playlist #videos-window .playlist-footer [data-action="remove-track"] {
+  background-image: var(--skin-playlist-remove, none);
+}
+
+.skin-has-playlist #videos-window .playlist-footer [data-action="select-all"] {
+  background-image: var(--skin-playlist-select, none);
+}
+
+.skin-has-playlist #videos-window .playlist-footer [data-action="add-url"]:active {
+  background-image: var(--skin-playlist-add-pressed, var(--skin-playlist-add, none));
+}
+
+.skin-has-playlist #videos-window .playlist-footer [data-action="remove-track"]:active {
+  background-image: var(--skin-playlist-remove-pressed, var(--skin-playlist-remove, none));
+}
+
+.skin-has-playlist #videos-window .playlist-footer [data-action="select-all"]:active {
+  background-image: var(--skin-playlist-select-pressed, var(--skin-playlist-select, none));
+}
+
+.skin-has-playlist :is(#videos-window, #playlist-window) .pl-info {
+  color: var(--skin-playlist-button-fg, #ffffff);
+}
+
+.skin-has-playlist :is(#videos-window, #playlist-window) :is(.playlist-empty, .playlist-source-status,
+  .playlist-source label, .playlist-filter label, .playlist-metric) {
+  color: var(--skin-normal, #cccccc);
+}
+
+.skin-has-playlist :is(#videos-window, #playlist-window) :is(.playlist-source select,
+  .playlist-filter input, .playlist-columns button) {
+  background: var(--skin-background, #080f08);
+  color: var(--skin-normal, #cccccc);
+}
+
+.skin-has-playlist :is(#videos-window, #playlist-window) .playlist-filter input::placeholder {
+  color: var(--skin-normal, #cccccc);
+  opacity: 0.75;
+}
+
+.skin-has-playlist-font :is(#videos-window, #playlist-window) :is(.playlist-list, .playlist-item,
+  .playlist-empty, .playlist-source-status, .playlist-source label, .playlist-source select,
+  .playlist-filter label, .playlist-filter input, .playlist-columns button, .playlist-metric,
+  .playlist-footer .pl-btn, .pl-info) {
+  font-family: var(--skin-playlist-font);
+}
+
+.skin-has-playlist-font :is(#videos-window, #playlist-window) .playlist-list {
+  font-size: 12px;
+}
+
 /* Classic skins use the original main-player dimensions. */
 .skin-active .main-window {
   position: relative;
@@ -2518,6 +2638,10 @@ body {
   height: auto;
   min-height: 20px;
   cursor: default;
+}
+
+.skin-active #skin-menu > * {
+  flex-shrink: 0;
 }
 
 .skin-active #skin-menu .toggle-buttons,
@@ -2644,4 +2768,97 @@ body {
   padding: 3px;
   background: #191000;
   font-size: 10px;
+}
+
+/* ErAudio-specific controls use the skin's paired playlist colors. */
+.skin-has-palette {
+  --skin-ui-button-bg: var(--skin-background);
+  --skin-ui-button-fg: var(--skin-normal);
+}
+
+.skin-has-menu-palette {
+  --skin-ui-button-bg: var(--skin-playlist-button-bg);
+  --skin-ui-button-fg: var(--skin-playlist-button-fg);
+}
+
+.skin-has-palette #skin-menu:not([hidden]),
+.skin-has-palette :is(#pitchfork-window, #history-window, #recent-window,
+  .plugin-body, .pf-slider-row, .locations-panel, .history-list, .history-search input,
+  .history-columns button, .history-listening-columns, .history-listening-heading,
+  .history-actions select, .location-editor input) {
+  background: var(--skin-background);
+  color: var(--skin-normal);
+}
+
+.skin-has-palette :is(#skin-menu, #pitchfork-window, #history-window, #recent-window)
+  :is(.title-bar-text, .live-bpm, .locations-heading, .locations-hint, .locations-entry,
+  .location-editor, .history-search, .history-note, .history-metric, .history-rank, .playlist-empty,
+  .history-actions label, .recent-columns, .recent-date, .recent-start, .pl-info,
+  .pf-slider-scale, .pf-speed-marker-value, .pf-speed-actual, .pf-readout, .pf-message) {
+  color: var(--skin-normal);
+}
+
+.skin-has-palette #skin-menu :is(.skin-status, .memory-message):not(:empty) {
+  color: var(--skin-normal);
+}
+
+.skin-has-palette .history-search input::placeholder {
+  color: var(--skin-normal);
+  opacity: 0.75;
+}
+
+.skin-has-palette #history-window .history-listening-columns:is(:hover, :focus-within),
+.skin-has-palette #history-window .history-listening-columns:is(:hover, :focus-within) :is(button, .history-listening-heading) {
+  background: var(--skin-background);
+  color: var(--skin-normal);
+}
+
+.skin-has-palette :is(#skin-menu, #pitchfork-window, #history-window, #recent-window) .title-bar-text {
+  background: var(--skin-background);
+}
+
+.skin-has-palette :is(#history-window, #recent-window) :is(.history-item, .recent-item) {
+  color: var(--skin-normal);
+}
+
+.skin-has-palette :is(#history-window, #recent-window) :is(.history-item, .recent-item):hover,
+.skin-has-palette .locations-entry:hover,
+.skin-has-palette .locations-entry[aria-current="true"] {
+  background: var(--skin-selected, var(--skin-background));
+}
+
+.skin-has-palette .history-view {
+  background: var(--skin-background);
+}
+
+.skin-has-palette .history-view label {
+  color: var(--skin-normal);
+}
+
+.skin-has-palette .history-view input:checked + span {
+  background: var(--skin-normal);
+  color: var(--skin-background);
+}
+
+.skin-has-palette :is(#history-window, #recent-window) .playlist-footer {
+  background: var(--skin-background);
+}
+
+:is(.skin-has-palette, .skin-has-menu-palette) :is(#skin-menu, #pitchfork-window, #history-window,
+  #recent-window) :is(.pl-btn, .toggle-btn, .pf-btn:not(.beat-lit), .pane-minimize, .pane-position),
+:is(.skin-has-palette, .skin-has-menu-palette) #skin-menu-toggle {
+  background: var(--skin-ui-button-bg);
+  color: var(--skin-ui-button-fg);
+  text-shadow: none;
+}
+
+:is(.skin-has-palette, .skin-has-menu-palette) :is(#skin-menu, #pitchfork-window, #history-window,
+  #recent-window) :is(.pl-btn, .toggle-btn, .pf-btn:not(.beat-lit)):is(:active, [aria-pressed="true"], .active, .paused) {
+  background: var(--skin-ui-button-fg);
+  color: var(--skin-ui-button-bg);
+}
+
+.skin-has-playlist-font :is(#skin-menu, #pitchfork-window, #history-window, #recent-window)
+  :is(.pl-btn, .toggle-btn, .pf-btn, .history-list, .history-item, .recent-item, .locations-entry) {
+  font-family: var(--skin-playlist-font);
 }
