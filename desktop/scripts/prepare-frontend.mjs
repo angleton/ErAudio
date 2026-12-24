@@ -10,7 +10,7 @@ await mkdir(output, { recursive: true });
 for (const name of ['ErAudio.json', 'app.js', 'history.js', 'history-sync.js', 'styles.css', 'privacy.html']) {
   await cp(join(root, name), join(output, name));
 }
-for (const name of ['bpm', 'visualizer']) {
+for (const name of ['bpm', 'visualizer', 'skin']) {
   await cp(join(root, name), join(output, name), { recursive: true });
 }
 for (const name of ['desktop.css', 'desktop.js', 'desktop-audio-worklet.js']) {

@@ -16,6 +16,10 @@ The main player combines YouTube playback and transport controls with a position
 
 The time and scrolling title overlay the full-width [live audio spectrum](#enable-live-audio-levels) above the position bar.
 
+### Classic skins
+
+Select **LOAD SKIN** to choose your own classic Winamp skin. See the [classic skin guide](../skin/README.md) for controls, sizing, local storage and supported artwork.
+
 ### Playback-position precision spike (#34)
 
 The existing position bar no longer rounds seeks to 1% of a video. Click the

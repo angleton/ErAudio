@@ -1804,8 +1804,10 @@ visualizerMinimizeButton.addEventListener('click', () => {
   const minimized = !mainWindow.classList.contains('visualizer-minimized');
   if (minimized) {
     expandedPlayerSize = { height: mainWindow.style.height, sized: mainWindow.classList.contains('panel-sized') };
-    mainWindow.style.height = '';
-    mainWindow.classList.remove('panel-sized');
+    if (!document.documentElement.classList.contains('skin-active')) {
+      mainWindow.style.height = '';
+      mainWindow.classList.remove('panel-sized');
+    }
   } else {
     mainWindow.style.height = expandedPlayerSize.height;
     mainWindow.classList.toggle('panel-sized', expandedPlayerSize.sized);
@@ -1817,6 +1819,13 @@ visualizerMinimizeButton.addEventListener('click', () => {
   visualizerMinimizeButton.setAttribute('aria-expanded', String(!minimized));
   visualizerMinimizeButton.title = label;
   closeSpectrumSettings();
+});
+
+document.addEventListener('eraudio:skin-removed', () => {
+  if (mainWindow.classList.contains('visualizer-minimized')) {
+    mainWindow.style.height = '';
+    mainWindow.classList.remove('panel-sized');
+  }
 });
 
 visualizerFullscreenButton.disabled = !document.fullscreenEnabled || typeof fullscreenContainer.requestFullscreen !== 'function';
