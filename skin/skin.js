@@ -13,7 +13,7 @@
   const loginPlaceholder = document.createComment('skin mode: desktop login notice');
   const warningPlaceholder = document.createComment('skin mode: desktop log warning');
   const menuItems = [
-    '.toggle-buttons', '.memory-actions', '#skin-status', '#memory-message', '#locations-panel',
+    '.toggle-buttons', '#eq-info', '.memory-actions', '#skin-status', '#memory-message', '#locations-panel',
     '.main-window > .title-bar', '#live-level-setup', '#visualizer-minimize', '#visualizer-fullscreen',
   ].map((selector) => {
     const element = document.querySelector(selector);
@@ -259,7 +259,7 @@
     if (!menu.hidden && !menu.contains(event.target) && !menuToggle.contains(event.target)) closeMenu();
   });
   menu.addEventListener('click', (event) => {
-    if (event.target.closest('.toggle-buttons button')) closeMenu();
+    if (event.target.closest('.toggle-buttons button[data-action^="toggle-"]')) closeMenu();
   });
   window.addEventListener('resize', closeMenu);
   window.addEventListener('scroll', closeMenu);

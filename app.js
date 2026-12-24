@@ -4790,6 +4790,11 @@ const eqButton = document.querySelector('#btn-eq');
 const eqInfo = document.querySelector('#eq-info');
 eqButton.addEventListener('click', () => {
   eqInfo.hidden = !eqInfo.hidden;
+  if (!eqInfo.hidden && document.documentElement.classList.contains('skin-active')) {
+    const menu = document.querySelector('#skin-menu');
+    const bounds = menu.getBoundingClientRect();
+    if (!positionPopupAwayFromVideo(menu, bounds.left, bounds.top)) eqInfo.hidden = true;
+  }
   eqButton.setAttribute('aria-expanded', String(!eqInfo.hidden));
 });
 

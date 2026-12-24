@@ -2600,6 +2600,28 @@ for (const [name, browserType] of [['Chromium', chromium], ['Firefox', firefox]]
       }
     }
   });
+
+  test(`EQ information stays accessible inside the skin menu in ${name}`, async (t) => {
+    const { page } = await setup(t, undefined, { browserType });
+    await page.setViewportSize({ width: 1000, height: 900 });
+    await openVideo(page, 'aaaaaaaaaaa');
+    const skin = zipSync({ 'pledit.txt': strToU8('[Text]\nNormalBG=#123456\n') });
+    await page.locator('#skin-file').setInputFiles({ name: 'test.wsz', mimeType: 'application/zip', buffer: Buffer.from(skin) });
+    await page.waitForFunction(() => document.documentElement.classList.contains('skin-active'));
+    await page.locator('#skin-menu-toggle').click();
+    const button = page.getByRole('button', { name: 'EQ', exact: true });
+    await button.click();
+    assert.equal(await page.locator('#skin-menu').isVisible(), true);
+    assert.equal(await page.locator('#eq-info').isVisible(), true);
+    assert.equal(await button.getAttribute('aria-expanded'), 'true');
+    assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
+    const menu = await page.locator('#skin-menu').boundingBox();
+    const video = await page.locator('#video-window').boundingBox();
+    assert.ok(menu.x + menu.width <= video.x || menu.x >= video.x + video.width
+      || menu.y + menu.height <= video.y || menu.y >= video.y + video.height);
+    await button.click();
+    assert.equal(await page.locator('#eq-info').isHidden(), true);
+  });
 }
 
 test('a late playback event or automatic next track cannot play while VID is hidden', async (t) => {
