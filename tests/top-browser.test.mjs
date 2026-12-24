@@ -3,6 +3,7 @@ import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import test from 'node:test';
+import { strToU8, zipSync } from 'fflate';
 import { chromium, firefox } from 'playwright';
 import worker from '../cloudflare/history-worker.mjs';
 import { audience, jwk, token, testDatabase } from './history-fixture.mjs';
@@ -31,6 +32,8 @@ const assets = new Map([
   ['/bpm/tempo.js', ['bpm/tempo.js', 'text/javascript']],
   ['/visualizer/spectrum.js', ['visualizer/spectrum.js', 'text/javascript']],
   ['/visualizer/drawn-spectrum.js', ['visualizer/drawn-spectrum.js', 'text/javascript']],
+  ['/skin/vendor/fflate.js', ['skin/vendor/fflate.js', 'text/javascript']],
+  ['/skin/skin.js', ['skin/skin.js', 'text/javascript']],
   ['/styles.css', ['styles.css', 'text/css']],
 ]);
 
@@ -65,6 +68,7 @@ test('desktop floats VID and pauses playback when the player is not visible', as
     window.confirm = () => false;
     window.__TAURI__ = { core: { invoke: async (command) => {
       if (command === 'desktop_google_sign_in') throw new Error('test sign-in failure');
+      if (command === 'desktop_event' && window.failDesktopLogging) throw new Error('test logging failure');
       return command === 'desktop_check_updates' ? '0.1.1-beta.2' : undefined;
     } } };
   });
@@ -77,6 +81,25 @@ test('desktop floats VID and pauses playback when the player is not visible', as
   await page.locator('#account-google-button button').click();
   await page.waitForFunction(() => document.querySelector('#login-notice-message').textContent.includes('test sign-in failure'));
   assert.equal(await page.locator('.main-window > #login-notice').isVisible(), true);
+  await page.evaluate(() => { window.failDesktopLogging = true; window.ErAudioDesktop.playbackState(1); });
+  await page.locator('.main-window > #desktop-log-warning').waitFor({ state: 'visible' });
+  const skin = zipSync({ 'pledit.txt': strToU8('[Text]\nNormalBG=#123456\n') });
+  await page.locator('#skin-file').setInputFiles({ name: 'test.wsz', mimeType: 'application/zip', buffer: Buffer.from(skin) });
+  await page.waitForFunction(() => document.documentElement.classList.contains('skin-active'));
+  assert.equal(await page.locator('.winamp-container > #login-notice').isVisible(), true);
+  assert.equal(await page.locator('.winamp-container > #desktop-log-warning').isVisible(), true);
+  await page.evaluate(() => {
+    document.querySelector('#desktop-log-warning').remove();
+    window.ErAudioDesktop.playbackState(1);
+  });
+  await page.locator('.winamp-container > #desktop-log-warning').waitFor({ state: 'visible' });
+  assert.equal(await page.locator('.main-window').evaluate((element) => element.getBoundingClientRect().height), 116);
+  await page.locator('#skin-menu-toggle').click();
+  await page.locator('#skin-reset').click();
+  await page.waitForFunction(() => !document.documentElement.classList.contains('skin-active'));
+  assert.equal(await page.locator('.main-window > #login-notice').isVisible(), true);
+  assert.equal(await page.locator('.main-window > #desktop-log-warning').isVisible(), true);
+  await page.evaluate(() => { window.failDesktopLogging = false; });
 
   await updateStatus.hover();
   assert.equal(await updateStatus.evaluate((element) => getComputedStyle(element, '::after').visibility), 'visible');
@@ -678,7 +701,7 @@ test('main-pane tooltips do not cause persistent scrollbars', { timeout: 20000 }
   }));
   const before = await size();
   assert.equal(before.scroll, before.client);
-  const buttons = panel.locator('.control-panel .tooltip-target');
+  const buttons = panel.locator('.control-panel .tooltip-target:not([hidden])');
   for (const button of await buttons.all()) {
     await button.hover();
     assert.equal(await button.evaluate((element) => getComputedStyle(element, '::after').visibility), 'visible');

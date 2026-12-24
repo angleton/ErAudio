@@ -10,7 +10,9 @@
       notice.id = 'desktop-log-warning';
       notice.setAttribute('role', 'alert');
       notice.textContent = 'Desktop logging is unavailable. Check that the installation logs folder is writable.';
-      document.querySelector('.main-window').prepend(notice);
+      const mainWindow = document.querySelector('.main-window');
+      if (document.documentElement.classList.contains('skin-active')) mainWindow.before(notice);
+      else mainWindow.prepend(notice);
     }
   }
 

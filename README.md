@@ -57,6 +57,7 @@ See the [desktop guide](./desktop/README.md) for development, build, and install
 ## Guides
 
 - [Player controls, playback, BPM, and visualizer](./docs/player-guide.md)
+- [Classic Winamp skins](./skin/README.md)
 - [Listening history, backups, sync, and shared computers](./docs/listening-history.md)
 - [YouTube API and account playlist setup](./docs/youtube-setup.md)
 - [Development, website publishing, and deployment](./docs/development.md)
@@ -82,7 +83,7 @@ History stays in browser storage unless you choose to sync it. Signing out does 
 Possible future work includes exploring a [Rust/WebAssembly BPM detector](https://github.com/angleton/ErAudio/issues/30) and broader YouTube discovery, subject to API and policy requirements. A browser extension could identify audible tabs but would not provide exact audio routing; it is not required for ErAudio. Transparent or click-through desktop windows would require native support and are not currently provided.
 
 ## Product Direction
-Keep ErAudio a compact, resizable, keyboard-friendly YouTube listening experience in the browser, with an optional desktop app. Preserve the visible video player, fine-grained speed controls, and user control over listening history as the project develops.
+Keep ErAudio a compact, keyboard-friendly YouTube listening experience in the browser, with an optional desktop app. The default player is resizable; classic skins use their fixed original dimensions. Preserve the visible video player, fine-grained speed controls, and user control over listening history as the project develops.
 
 ---
 

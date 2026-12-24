@@ -3,6 +3,7 @@ import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import test from 'node:test';
+import { strToU8, zipSync } from 'fflate';
 import { chromium, firefox } from 'playwright';
 
 const assets = new Map([
@@ -13,6 +14,8 @@ const assets = new Map([
   ['/bpm/tempo.js', ['bpm/tempo.js', 'text/javascript']],
   ['/visualizer/spectrum.js', ['visualizer/spectrum.js', 'text/javascript']],
   ['/visualizer/drawn-spectrum.js', ['visualizer/drawn-spectrum.js', 'text/javascript']],
+  ['/skin/vendor/fflate.js', ['skin/vendor/fflate.js', 'text/javascript']],
+  ['/skin/skin.js', ['skin/skin.js', 'text/javascript']],
   ['/styles.css', ['styles.css', 'text/css']],
 ]);
 const playerScript = `
@@ -2372,11 +2375,61 @@ for (const browserType of [chromium, firefox]) test(`VID floats the same playing
   }
   assert.equal(await page.evaluate(() => window.playerOptions.playerVars.controls), 1);
   await page.getByRole('button', { name: 'DJ', exact: true }).click();
-  await page.locator('[data-action="pause"]').first().click();
+  await page.locator('.pf-pause').click();
   assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 2);
   await toggle.press('Space');
   await toggle.press('Space');
   assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 2);
+});
+
+for (const browserType of [chromium, firefox]) test(`skinned controls keep the YouTube player visible in ${browserType.name()}`, async (t) => {
+  const { page } = await setup(t, undefined, { browserType });
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await openVideo(page, 'aaaaaaaaaaa');
+  const skin = zipSync({ 'pledit.txt': strToU8('[Text]\nNormalBG=#123456\n') });
+  await page.locator('#skin-file').setInputFiles({ name: 'test.wsz', mimeType: 'application/zip', buffer: Buffer.from(skin) });
+  await page.waitForFunction(() => document.documentElement.classList.contains('skin-active'));
+  await page.locator('#skin-menu-toggle').click();
+  const menu = await page.locator('#skin-menu').boundingBox();
+  const video = await page.locator('#video-window').boundingBox();
+  assert.ok(menu.x + menu.width <= video.x || menu.x >= video.x + video.width
+    || menu.y + menu.height <= video.y || menu.y >= video.y + video.height);
+  assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
+  await page.locator('#btn-video').click();
+  assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
+  assert.equal(await page.locator('#video-window').evaluate((element) => element.classList.contains('video-floating')), true);
+});
+
+test('skinned visualizer can enter and leave fullscreen', async (t) => {
+  const { page } = await setup(t, () => {
+    let handle;
+    Object.defineProperty(navigator, 'mediaDevices', {
+      value: {
+        setCaptureHandleConfig(config) { handle = config.handle; },
+        async getDisplayMedia() {
+          const context = new AudioContext();
+          const [audio] = context.createMediaStreamDestination().stream.getAudioTracks();
+          const video = { stop() {}, getCaptureHandle: () => ({ handle }) };
+          return { getAudioTracks: () => [audio], getVideoTracks: () => [video], getTracks: () => [audio, video] };
+        },
+      },
+    });
+  });
+  const skin = zipSync({ 'pledit.txt': strToU8('[Text]\nNormalBG=#123456\n') });
+  await page.locator('#skin-file').setInputFiles({ name: 'test.wsz', mimeType: 'application/zip', buffer: Buffer.from(skin) });
+  await page.waitForFunction(() => document.documentElement.classList.contains('skin-active'));
+  await page.locator('#skin-menu-toggle').click();
+  await page.locator('#live-level-share').click();
+  await page.locator('#visualizer-fullscreen').click();
+  await page.waitForFunction(() => document.fullscreenElement === document.querySelector('.winamp-container'));
+  const spectrum = await page.locator('#live-spectrum').boundingBox();
+  assert.ok(spectrum.width > 275 && spectrum.height > 116);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.fullscreenElement === null);
+  assert.deepEqual(await page.locator('.main-window').evaluate((el) => {
+    const { width, height } = el.getBoundingClientRect();
+    return { width, height };
+  }), { width: 275, height: 116 });
 });
 
 test('the floating video moves by its surrounding title bar without intercepting the player', async (t) => {
@@ -2497,7 +2550,7 @@ test('native video playback changes update the main player and visualizer contro
     }, state);
     assert.equal(await page.locator('.transport-btn[data-action="play"]').getAttribute('aria-label'), label);
     assert.equal(await page.locator('#visualizer-play').getAttribute('aria-label'), `${label} from visualizer`);
-    assert.equal(await page.locator('[data-action="pause"]').first().getAttribute('aria-pressed'), String(state === 2));
+    assert.equal(await page.locator('.pf-pause').getAttribute('aria-pressed'), String(state === 2));
     assert.equal(await page.locator('#video-window').evaluate((pane) => pane.hidden), false);
   }
 });

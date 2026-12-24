@@ -15,6 +15,8 @@
   <script src="bpm/tempo.js" defer></script>
   <script src="visualizer/spectrum.js" defer></script>
   <script src="visualizer/drawn-spectrum.js" defer></script>
+  <script src="skin/vendor/fflate.js" defer></script>
+  <script src="skin/skin.js" defer></script>
   <script src="app.js" defer></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -97,6 +99,8 @@
 
     <!-- MAIN PLAYER WINDOW -->
     <div class="winamp-window main-window">
+      <button class="pl-btn" id="skin-menu-toggle" type="button" aria-controls="skin-menu" aria-expanded="false" hidden>MENU</button>
+      <div id="skin-menu" role="region" aria-label="ErAudio controls" hidden></div>
       <!-- Title Bar -->
       <div class="title-bar">
         <span class="title-bar-text title-bar-brand tooltip-target" tabindex="0" aria-describedby="brand-pronunciation" data-tooltip="ErAudio: /ɛr ˈɔdi.oʊ/ (“air-AW-dee-oh”)">ErAudio</span>
@@ -187,6 +191,9 @@
         <button class="pl-btn" id="toggle-locations" type="button" aria-expanded="false" aria-controls="locations-panel">LOCATIONS</button>
         <button class="pl-btn" id="import-locations" type="button">IMPORT LOCATIONS</button>
         <button class="pl-btn" id="export-locations" type="button">EXPORT LOCATIONS</button>
+        <button class="pl-btn" id="skin-choose" type="button">LOAD SKIN</button>
+        <button class="pl-btn" id="skin-reset" type="button" hidden>REMOVE SKIN</button>
+        <input id="skin-file" type="file" accept=".wsz,.zip" hidden>
         <input id="locations-file" type="file" accept=".json,application/json" hidden>
         <div class="bpm-controls">
           <button id="live-bpm" class="live-bpm" type="button" aria-label="-- BPM. Tap to measure BPM" title="Estimated tempo of the shared tab audio at the current playback speed. Tap in time with the music to measure BPM.">-- BPM</button>
@@ -195,6 +202,7 @@
           </button>
         </div>
       </div>
+      <p class="skin-status" id="skin-status" role="status" aria-live="polite"></p>
       <section class="locations-panel" id="locations-panel" aria-labelledby="locations-title" hidden>
         <div class="locations-heading">
           <h2 id="locations-title">SAVED LOCATIONS</h2>
@@ -222,6 +230,7 @@
         <div class="transport-buttons">
           <button class="transport-btn prev tooltip-target" type="button" data-action="previous" data-tooltip="Previous track. Right-click for navigation mode." aria-label="Previous track" aria-haspopup="menu" aria-expanded="false">⏮</button>
           <button class="transport-btn play tooltip-target" type="button" data-action="play" data-tooltip="Play / Pause" aria-label="Play">▶</button>
+          <button class="transport-btn pause tooltip-target" type="button" data-action="pause" data-tooltip="Pause / Resume" aria-label="Pause / Resume" hidden>⏸</button>
           <button class="transport-btn stop tooltip-target" type="button" data-action="stop" data-tooltip="Stop" aria-label="Stop">⏹</button>
           <button class="transport-btn next tooltip-target" type="button" data-action="next" data-tooltip="Next track. Right-click for navigation mode." aria-label="Next track" aria-haspopup="menu" aria-expanded="false">⏭</button>
           <button class="transport-btn eject tooltip-target" type="button" data-action="open" data-tooltip="Open a YouTube URL or video ID" aria-label="Open a YouTube URL or video ID">⏏</button>
