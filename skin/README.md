@@ -14,7 +14,7 @@ Removing a skin also deletes ErAudio's locally saved copy, but does not delete t
 
 ## Appearance and controls
 
-The skinned main player is fixed at the classic **275 × 116** size. The visualizer fits inside it; playback, seeking and volume remain available. **MENU** contains ErAudio-specific controls such as video, playlists, history, BPM, audio sharing and account settings. The menu is positioned away from the YouTube player; if there is not enough room, move or minimize the video or enlarge the window.
+The skinned main player is fixed at the classic **275 × 116** size. The visualizer fits inside it; playback, seeking and volume remain available. **PL** opens ErAudio's chapters and timestamps, and **ML** opens its YouTube videos pane. ErAudio displays these labels over the skin artwork so the controls are consistent across skins. **MENU** contains ErAudio-specific controls such as video, playlists, history, BPM, audio sharing and account settings. The menu is positioned away from the YouTube player; if there is not enough room, move or minimize the video or enlarge the window.
 
 ErAudio uses supported main-player artwork, title-bar and transport-button sprites. The YT videos and PL chapters/timestamps panes use the classic playlist frame, title artwork, colors and font when provided. Their existing sizes and ErAudio controls remain available; the add URL, remove and select-all buttons use matching playlist menu artwork when present. Other controls use the skin's playlist button colors where available. The requested font must already be installed; otherwise the browser uses a fallback.
 

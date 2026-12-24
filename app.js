@@ -2347,6 +2347,7 @@ document.addEventListener('keydown', (event) => {
   }
   if (event.key !== ' ') return;
   if (editableTarget) return;
+  if (!event.shiftKey && target instanceof Element && target.closest('.skin-pane-toggle')) return;
   event.preventDefault();
   event.stopPropagation();
   if (event.repeat) return;
@@ -4756,10 +4757,15 @@ document.addEventListener('click', (event) => {
       return;
     }
     const isActive = !minimizing && pane.hidden;
-    toggle.classList.toggle('active', isActive);
-    toggle.setAttribute('aria-pressed', String(isActive));
+    const paneToggles = [...document.querySelectorAll('button[data-action^="toggle-"][aria-controls]')]
+      .filter((candidate) => candidate.dataset.action === toggle.dataset.action
+        && candidate.getAttribute('aria-controls') === pane.id);
+    paneToggles.forEach((candidate) => {
+      candidate.classList.toggle('active', isActive);
+      candidate.setAttribute('aria-pressed', String(isActive));
+    });
     pane.hidden = !isActive;
-    if (minimizing) toggle.focus();
+    if (minimizing) (paneToggles.find((candidate) => candidate.getClientRects().length) || toggle).focus();
     if (pane === historyWindow && isActive) {
       renderHistory();
       historyWindow.scrollIntoView({ block: 'start' });

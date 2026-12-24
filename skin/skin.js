@@ -6,6 +6,7 @@
   const root = document.documentElement;
   const menu = document.querySelector('#skin-menu');
   const menuToggle = document.querySelector('#skin-menu-toggle');
+  const paneToggles = document.querySelectorAll('.skin-pane-toggle');
   const resize = document.querySelector('#player-resize');
   const pause = document.querySelector('.transport-btn.pause');
   const mainWindow = document.querySelector('.main-window');
@@ -216,6 +217,7 @@
     menu.hidden = true;
     menuToggle.setAttribute('aria-expanded', 'false');
     menuToggle.hidden = true;
+    paneToggles.forEach((toggle) => { toggle.hidden = true; });
     resize.disabled = false;
     pause.hidden = true;
     for (const { element, placeholder } of menuItems) {
@@ -259,6 +261,10 @@
     resize.disabled = true;
     pause.hidden = false;
     menuToggle.hidden = false;
+    paneToggles.forEach((toggle) => {
+      toggle.setAttribute('aria-pressed', String(!document.getElementById(toggle.getAttribute('aria-controls')).hidden));
+      toggle.hidden = false;
+    });
     reset.hidden = false;
   }
 

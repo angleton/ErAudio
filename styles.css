@@ -2619,6 +2619,29 @@ body {
   font-size: 8px;
 }
 
+.skin-active .skin-pane-toggle:not([hidden]) {
+  position: absolute;
+  z-index: 4;
+  top: 58px;
+  width: 23px;
+  height: 14px;
+  padding: 0;
+  border: 1px outset #888888;
+  background: var(--skin-ui-button-bg, #cccccc);
+  color: var(--skin-ui-button-fg, #111111);
+  cursor: pointer;
+  font: bold 9px/1 Arial, sans-serif;
+}
+
+.skin-active #skin-pl { left: 219px; }
+.skin-active #skin-ml { left: 242px; }
+
+.skin-active .skin-pane-toggle[aria-pressed="true"] {
+  border-style: inset;
+  background: var(--skin-ui-button-fg, #111111);
+  color: var(--skin-ui-button-bg, #cccccc);
+}
+
 .skin-active #skin-menu:not([hidden]) {
   position: fixed;
   z-index: 30;

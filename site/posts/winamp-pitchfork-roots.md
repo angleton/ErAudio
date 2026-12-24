@@ -12,7 +12,7 @@ The homage is right in the project's name: the repository describes itself as th
 
 The Winamp influence is also a roadmap, and it is tracked in the open on the project's [GitHub issues](https://github.com/angleton/ErAudio/issues). A few of them show where this is heading:
 
-- [Classic Winamp skin (.wsz) support](https://github.com/angleton/ErAudio/issues/5) would let ErAudio load the same community skin files the original player used, completing the visual side of the tribute.
+- [Classic Winamp skin (.wsz) support](https://github.com/angleton/ErAudio/issues/5) now lets ErAudio load user-supplied community skins, bringing the visual side of the tribute to life. The issue also tracks further improvements.
 - [Porting BPM detection to a Rust crate compiled to WebAssembly](https://github.com/angleton/ErAudio/issues/30) would make the tempo analysis behind the DJ pane faster and reusable outside the browser.
 - [A multichannel DJ mixer with independent ErAudio players](https://github.com/angleton/ErAudio/issues/24) and [automated audio mixing and transitions](https://github.com/angleton/ErAudio/issues/17) push the Pitchfork idea to its logical end: not just controlling one track's tempo, but blending several.
 - [Local audio file playback](https://github.com/angleton/ErAudio/issues/4) would close the loop with Winamp itself, bringing the player back to the local files where this all began.

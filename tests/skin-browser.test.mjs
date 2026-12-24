@@ -60,6 +60,8 @@ for (const [name, engine] of [['chromium', chromium], ['firefox', firefox]]) {
     await page.locator('#player-resize').focus();
     await page.keyboard.press('ArrowUp');
     const defaultHeight = await page.locator('.main-window').evaluate((el) => el.getBoundingClientRect().height);
+    assert.equal(await page.locator('#skin-pl').isVisible(), false);
+    await page.locator('#btn-pl').click();
     await page.locator('#skin-file').setInputFiles({ name: 'test.wsz', mimeType: 'application/zip', buffer: Buffer.from(fixture) });
     await page.waitForFunction(() => document.querySelector('#skin-status').textContent.includes('Skin applied:'));
     assert.deepEqual(await page.locator('.main-window').evaluate((el) => {
@@ -67,6 +69,10 @@ for (const [name, engine] of [['chromium', chromium], ['firefox', firefox]]) {
       return { width, height };
     }), { width: 275, height: 116 });
     assert.equal(await page.locator('#player-resize').isVisible(), false);
+    assert.equal(await page.locator('#skin-pl').getAttribute('aria-pressed'), 'true');
+    await page.locator('#skin-pl').click();
+    assert.equal(await page.locator('#playlist-window').isVisible(), false);
+    assert.equal(await page.locator('#btn-pl').getAttribute('aria-pressed'), 'false');
     await page.locator('#skin-menu-toggle').click();
     assert.equal(await page.locator('#skin-reset').isVisible(), true);
     assert.equal(await page.locator('#btn-video').isVisible(), true);
@@ -80,10 +86,13 @@ for (const [name, engine] of [['chromium', chromium], ['firefox', firefox]]) {
     assert.equal(await page.locator('#skin-menu').isVisible(), false);
     assert.equal(await page.locator('.transport-btn.play').evaluate((el) => getComputedStyle(el).backgroundImage.startsWith('url("data:image/png')), true);
     assert.equal(await page.locator('.playlist-list').first().evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(28, 61, 125)');
-    await page.locator('#skin-menu-toggle').click();
-    await page.locator('#btn-vid').click();
-    await page.locator('#skin-menu-toggle').click();
-    await page.locator('#btn-pl').click();
+    await page.locator('#skin-ml').focus();
+    await page.keyboard.press('Space');
+    await page.locator('#skin-pl').click();
+    assert.equal(await page.locator('#skin-ml').getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.locator('#skin-pl').getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.locator('#btn-vid').getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.locator('#btn-pl').getAttribute('aria-pressed'), 'true');
     for (const selector of ['#videos-window', '#playlist-window']) {
       const pane = page.locator(selector);
       assert.equal(await pane.isVisible(), true);
@@ -113,10 +122,20 @@ for (const [name, engine] of [['chromium', chromium], ['firefox', firefox]]) {
       assert.ok(x >= 0 && x + width <= 360, `${selector} should fit in the viewport`);
     }
     await page.setViewportSize({ width: 1000, height: 900 });
+    await page.locator('#skin-menu-toggle').click();
+    await page.locator('#btn-vid').click();
+    assert.equal(await page.locator('#skin-ml').getAttribute('aria-pressed'), 'false');
+    assert.equal(await page.locator('#videos-window').isVisible(), false);
+    await page.locator('#skin-ml').click();
+    assert.equal(await page.locator('#btn-vid').getAttribute('aria-pressed'), 'true');
     await page.locator('#videos-window .pane-minimize').click();
     assert.equal(await page.locator('#videos-window').isVisible(), false);
+    assert.equal(await page.locator('#skin-ml').getAttribute('aria-pressed'), 'false');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'skin-ml');
     await page.locator('#playlist-window .pane-minimize').click();
     assert.equal(await page.locator('#playlist-window').isVisible(), false);
+    assert.equal(await page.locator('#skin-pl').getAttribute('aria-pressed'), 'false');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'skin-pl');
     await page.locator('#skin-menu-toggle').click();
     assert.equal(await page.locator('#skin-menu').evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(28, 61, 125)');
     assert.equal(await page.locator('#live-bpm').evaluate((el) => getComputedStyle(el).color), 'rgb(255, 255, 255)');
@@ -211,6 +230,8 @@ for (const [name, engine] of [['chromium', chromium], ['firefox', firefox]]) {
     await page.locator('#skin-reset').click();
     await page.waitForFunction(() => document.querySelector('#skin-status').textContent.startsWith('Skin removed.'));
     assert.equal(await page.evaluate(() => document.documentElement.classList.contains('skin-active')), false);
+    assert.equal(await page.locator('#skin-pl').isVisible(), false);
+    assert.equal(await page.locator('#skin-ml').isVisible(), false);
     assert.equal(await page.locator('.main-window').evaluate((el) => el.getBoundingClientRect().height), defaultHeight);
     await page.locator('#player-resize').focus();
     await page.keyboard.press('ArrowUp');
