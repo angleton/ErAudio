@@ -1393,7 +1393,25 @@ test(`local MP3 and WAV playback, history, and queue survive file reselection ($
   await page.waitForFunction(() => !localAudio.paused && localAudio.currentTime > 0.1);
   assert.equal(await page.locator('#track-title').getAttribute('data-source'), 'mp3');
   assert.match(await page.locator('#track-title').evaluate((element) => getComputedStyle(element, '::before').content), /MP3/);
+  const placeholder = page.locator('#local-video-placeholder');
+  assert.equal(await page.getByRole('img', { name: 'Local MP3 file' }).isVisible(), true);
+  assert.deepEqual(await page.evaluate(() => {
+    const icon = getComputedStyle(localVideoPlaceholder, '::before');
+    const badge = getComputedStyle(trackTitleDisplay, '::before');
+    return [icon.content === badge.content, parseFloat(icon.fontSize) > parseFloat(badge.fontSize),
+      getComputedStyle(document.querySelector('#yt-player')).visibility];
+  }), [true, true, 'hidden']);
+  assert.deepEqual(await page.evaluate(() => [videoMode, isLocalAudio(), videoWindow.hidden]), ['pane', true, false]);
   await page.locator('#btn-video').click();
+  assert.deepEqual(await page.evaluate(() => [videoMode, isLocalAudio(), videoWindow.hidden]), ['closed', true, true]);
+  assert.equal(await page.locator('#video-window').evaluate((element) => getComputedStyle(element).opacity), '0');
+  assert.equal(await page.locator('#btn-video').getAttribute('aria-pressed'), 'false');
+  assert.equal(await page.evaluate(() => localAudio.paused), false);
+  await page.locator('#btn-video').click();
+  assert.equal(await page.locator('#video-window').isVisible(), true);
+  assert.equal(await page.locator('#btn-video').getAttribute('aria-pressed'), 'true');
+  await page.evaluate(() => setVideoMode('large'));
+  assert.equal(await page.locator('#video-close').getAttribute('aria-label'), 'Close video player');
   await page.locator('#video-close').click();
   assert.equal(await page.evaluate(() => localAudio.paused), false);
   if (name === 'Chromium') {
@@ -1422,6 +1440,12 @@ test(`local MP3 and WAV playback, history, and queue survive file reselection ($
   await page.locator('.transport-btn[data-action="next"]').click();
   await page.waitForFunction(() => !localAudio.paused && playingTrack.source === 'wav');
   assert.equal(await page.locator('#track-title').getAttribute('data-source'), 'wav');
+  await page.locator('#btn-video').click();
+  assert.equal(await page.getByRole('img', { name: 'Local WAV file' }).isVisible(), true);
+  assert.equal(await placeholder.evaluate((element) => getComputedStyle(element, '::before').content),
+    await page.locator('#track-title').evaluate((element) => getComputedStyle(element, '::before').content));
+  assert.equal(await page.evaluate(() => localAudio.paused), false);
+  await page.locator('#btn-video').click();
   await page.evaluate(() => updateControl('speed', 1.25));
   assert.equal(await page.evaluate(() => localAudio.playbackRate), 1.25);
   await page.locator('.transport-btn[data-action="play"]').click();
@@ -1448,6 +1472,7 @@ test(`local MP3 and WAV playback, history, and queue survive file reselection ($
   await page.locator('#local-audio-list [data-source="mp3"]').click();
   await page.waitForFunction(() => !localAudio.paused && playingTrack?.source === 'mp3');
   await page.evaluate(() => {
+    window.originalLocalTestPlayer = document.querySelector('#yt-player');
     window.YT = { PlayerState: { PLAYING: 1, PAUSED: 2, BUFFERING: 3, ENDED: 0, CUED: 5 } };
     window.sourceSwitch = { state: 2, loads: [], stops: 0, id: '' };
     ytReady = true;
@@ -1470,6 +1495,13 @@ test(`local MP3 and WAV playback, history, and queue survive file reselection ($
   await page.locator('#playlist-list [data-video-id="abcdefghijk"]').click();
   assert.equal(await page.evaluate(() => localAudio.paused), true);
   assert.deepEqual(await page.evaluate(() => window.sourceSwitch.loads), ['abcdefghijk']);
+  assert.equal(await page.locator('#video-window').isVisible(), true);
+  assert.equal(await page.evaluate(() => playerVisible()), true);
+  assert.equal(await placeholder.isHidden(), true);
+  assert.deepEqual(await page.evaluate(() => [
+    document.querySelector('#yt-player') === window.originalLocalTestPlayer,
+    getComputedStyle(document.querySelector('#yt-player')).visibility,
+  ]), [true, 'visible']);
   assert.equal(await page.locator('#track-title').getAttribute('data-source'), 'youtube');
   await page.locator('#local-audio-list [data-source="mp3"]').click();
   await page.waitForFunction(() => !localAudio.paused && playingTrack?.source === 'mp3');

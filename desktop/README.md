@@ -13,7 +13,8 @@ or download the [Windows x64 installer](https://github.com/angleton/ErAudio/rele
 The **VID** button moves the video between its pane and a draggable floating
 player without pausing. It starts at 480×270 when space permits; minimize
 reduces it to 200×200, and maximize returns it to the pane. Closing it pauses
-playback. Visualizer fullscreen keeps the floating video visible. Playback
+YouTube playback. For local audio, **VID** instead hides or reopens the video
+pane without pausing. Visualizer fullscreen keeps the floating video visible. Playback
 pauses and temporarily hides the player while a modal dialog is open. The video
 floats automatically if its pane scrolls mostly out of view. Playback pauses if
 the player cannot be kept visible or the window is minimized. Starting playback brings the

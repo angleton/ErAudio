@@ -447,16 +447,38 @@ for (const [browserName, browserType] of [['Chromium', chromium], ['Firefox', fi
     assert.equal(await right.locator('.pf-bpm-reading').textContent(), '80');
     assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
     await page.evaluate(() => { bpmTaps.get('live-bpm').length = 0; });
-    await page.keyboard.down('s');
+    await page.keyboard.down('ShiftLeft');
+    await page.keyboard.down('ShiftLeft');
+    assert.equal(await page.evaluate(() => bpmTaps.get('live-bpm').length), 0);
+    await page.clock.runFor(250);
+    await page.keyboard.up('ShiftLeft');
     assert.equal(await page.evaluate(() => bpmTaps.get('live-bpm').length), 1);
-    await page.keyboard.down('s');
-    assert.equal(await page.evaluate(() => bpmTaps.get('live-bpm').length), 1);
-    await page.keyboard.up('s');
-    await page.clock.runFor(500);
-    await page.keyboard.press('s');
+    await page.clock.runFor(250);
+    await page.keyboard.press('ShiftRight');
     assert.equal(await page.evaluate(() => bpmTaps.get('live-bpm').length), 2);
     assert.equal(await page.locator('#live-bpm').textContent(), '120 BPM');
     assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 2);
+
+    await page.keyboard.press('s');
+    assert.equal(await page.evaluate(() => bpmTaps.get('live-bpm').length), 2);
+    const volume = page.locator('#volume');
+    await volume.focus();
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await volume.inputValue(), '99');
+    await page.keyboard.press('Shift+ArrowDown');
+    assert.equal(await page.evaluate(() => bpmTaps.get('live-bpm').length), 2);
+    await page.keyboard.down('ShiftLeft');
+    await page.mouse.click(10, 10);
+    await page.keyboard.up('ShiftLeft');
+    assert.equal(await page.evaluate(() => bpmTaps.get('live-bpm').length), 2);
+    await page.mouse.down();
+    await page.keyboard.press('ShiftRight');
+    await page.mouse.up();
+    assert.equal(await page.evaluate(() => bpmTaps.get('live-bpm').length), 2);
+    await page.keyboard.down('Control');
+    await page.keyboard.press('ShiftRight');
+    await page.keyboard.up('Control');
+    assert.equal(await page.evaluate(() => bpmTaps.get('live-bpm').length), 2);
 
     const checkbox = page.locator('#bpm-left-auto');
     await checkbox.focus();
@@ -480,6 +502,7 @@ for (const [browserName, browserType] of [['Chromium', chromium], ['Firefox', fi
     await input.fill('first');
     await input.press('Space');
     await input.press('Shift+Space');
+    await input.press('ShiftLeft');
     await input.type('second');
     assert.equal(await input.inputValue(), 'first  second');
     const liveBpmTapCount = await page.evaluate(() => bpmTaps.get('live-bpm').length);
@@ -2073,10 +2096,10 @@ test('visualizer fullscreen keeps the timer and title at the top without interru
   assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
   assert.notEqual(await page.evaluate(() => document.fullscreenElement), null);
   const fullscreenTapCount = await page.evaluate(() => bpmTaps.get('live-bpm').length);
-  await page.keyboard.press('s');
+  await page.keyboard.press('ShiftLeft');
   assert.equal(await page.evaluate(() => bpmTaps.get('live-bpm').length), fullscreenTapCount + 1);
   assert.notEqual(await page.evaluate(() => document.fullscreenElement), null);
-  await fullscreen.click();
+  await page.keyboard.press('s');
   await page.getByRole('button', { name: 'Enter visualizer fullscreen' }).waitFor();
 
   await fullscreen.click();

@@ -1172,6 +1172,7 @@ titleMarquee.addEventListener('lostpointercapture', (event) => {
 });
 
 function updateNowPlaying() {
+  updateVideoControls();
   renderMarkers();
   renderSavedLocations();
   if (!playingTrack) {
@@ -1572,10 +1573,32 @@ const videoFloatingTitle = document.querySelector('#video-floating-title');
 const videoMinimize = document.querySelector('#video-minimize');
 const videoExpand = document.querySelector('#video-expand');
 const videoClose = document.querySelector('#video-close');
+const localVideoPlaceholder = document.querySelector('#local-video-placeholder');
 let videoMode = 'pane';
 let videoDrag = null;
 let videoHiddenForDialog = false;
 let videoModeBeforeFullscreen = null;
+
+function updateVideoControls() {
+  const local = isLocalAudio();
+  localVideoPlaceholder.hidden = !local;
+  if (local) {
+    localVideoPlaceholder.dataset.source = playingTrack.source;
+    localVideoPlaceholder.setAttribute('aria-label', `Local ${playingTrack.source.toUpperCase()} file`);
+  } else {
+    delete localVideoPlaceholder.dataset.source;
+  }
+  const active = local ? videoMode !== 'closed' : videoMode === 'pane';
+  videoToggle.classList.toggle('active', active);
+  videoToggle.setAttribute('aria-pressed', String(active));
+  videoToggle.dataset.tooltip = local
+    ? `${active ? 'Hide' : 'Show'} the video pane (below)`
+    : videoMode === 'pane'
+      ? 'Move the video to a floating player (below)' : 'Return the video to its pane (below)';
+  const closeLabel = local ? 'Close video player' : 'Close video player and pause playback';
+  videoClose.setAttribute('aria-label', closeLabel);
+  videoClose.title = closeLabel;
+}
 
 function positionFloatingVideo(left, top) {
   const rect = videoWindow.getBoundingClientRect();
@@ -1595,10 +1618,7 @@ function setVideoMode(mode) {
   videoWindow.classList.toggle('video-floating', floating);
   videoWindow.classList.toggle('video-expanded', mode === 'large');
   videoFloatingTitle.hidden = !floating;
-  videoToggle.classList.toggle('active', mode === 'pane');
-  videoToggle.setAttribute('aria-pressed', String(mode === 'pane'));
-  videoToggle.dataset.tooltip = mode === 'pane'
-    ? 'Move the video to a floating player (below)' : 'Return the video to its pane (below)';
+  updateVideoControls();
   videoMinimize.disabled = mode === 'small';
   if (floating) {
     const rect = videoWindow.getBoundingClientRect();
@@ -2124,22 +2144,54 @@ function isEditableKeyboardTarget(target) {
     || target.closest('textarea, [role="textbox"], [role="combobox"], input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="file"])'));
 }
 
+const pendingShiftTaps = new Map();
+const activePointers = new Set();
+
 window.addEventListener('keydown', (event) => {
+  if (event.key === 'Shift' && (event.code === 'ShiftLeft' || event.code === 'ShiftRight')) {
+    if (!event.repeat && !event.isComposing && !event.altKey && !event.ctrlKey && !event.metaKey
+      && !activePointers.size && !isEditableKeyboardTarget(event.target) && !document.querySelector('dialog[open]')) {
+      pendingShiftTaps.set(event.code, performance.now());
+    }
+  } else {
+    pendingShiftTaps.clear();
+  }
   if (document.fullscreenElement !== fullscreenContainer) return;
   if (videoWindow.contains(event.target)) return;
-  if (!event.isComposing && event.code === 'KeyS' && !event.shiftKey
-    && !event.altKey && !event.ctrlKey && !event.metaKey
-    && !isEditableKeyboardTarget(event.target)) {
-    event.preventDefault();
-    event.stopPropagation();
-    if (!event.repeat) tapBpm(liveBpm);
-    return;
-  }
   if (event.key === 'Shift' || (event.key === ' ' && !event.altKey && !event.ctrlKey && !event.metaKey)) return;
   event.preventDefault();
   event.stopPropagation();
   if (!event.repeat) setVisualizerFullscreen(false);
 }, { capture: true });
+
+window.addEventListener('keyup', (event) => {
+  if (!pendingShiftTaps.has(event.code)) return;
+  const time = pendingShiftTaps.get(event.code);
+  pendingShiftTaps.delete(event.code);
+  if (!event.isComposing && !event.altKey && !event.ctrlKey && !event.metaKey
+    && !isEditableKeyboardTarget(event.target) && !document.querySelector('dialog[open]')) {
+    tapBpm(liveBpm, time);
+  }
+}, { capture: true });
+window.addEventListener('pointerdown', (event) => {
+  activePointers.add(event.pointerId);
+  pendingShiftTaps.clear();
+}, { capture: true });
+function endShiftPointer(event) {
+  activePointers.delete(event.pointerId);
+  pendingShiftTaps.clear();
+}
+window.addEventListener('pointerup', endShiftPointer, { capture: true });
+window.addEventListener('pointercancel', endShiftPointer, { capture: true });
+window.addEventListener('pointermove', (event) => {
+  if (event.buttons) pendingShiftTaps.clear();
+  else activePointers.delete(event.pointerId);
+}, { capture: true });
+window.addEventListener('wheel', () => pendingShiftTaps.clear(), { capture: true });
+window.addEventListener('blur', () => {
+  pendingShiftTaps.clear();
+  activePointers.clear();
+});
 
 spectrumBandInput.addEventListener('input', () => {
   persistSpectrumBandSetting(spectrumBandInput.valueAsNumber);
@@ -2590,12 +2642,6 @@ document.addEventListener('keydown', (event) => {
     return;
   }
   const editableTarget = isEditableKeyboardTarget(target);
-  if (event.code === 'KeyS' && !event.shiftKey) {
-    if (editableTarget) return;
-    event.preventDefault();
-    if (!event.repeat) tapBpm(liveBpm);
-    return;
-  }
   if (event.key !== ' ') return;
   if (editableTarget) return;
   if (!event.shiftKey && target instanceof Element && target.closest('.skin-pane-toggle')) return;
@@ -5124,7 +5170,12 @@ document.addEventListener('click', (event) => {
     const toggle = minimizing ? document.getElementById(button.dataset.paneToggle) : button;
     const pane = document.getElementById(toggle.getAttribute('aria-controls'));
     if (pane === videoWindow) {
-      setVideoMode(videoMode === 'pane' ? 'large' : 'pane');
+      if (isLocalAudio()) {
+        if (videoMode !== 'closed') pauseHiddenPlayback();
+        setVideoMode(videoMode === 'closed' ? 'pane' : 'closed');
+      } else {
+        setVideoMode(videoMode === 'pane' ? 'large' : 'pane');
+      }
       return;
     }
     const isActive = !minimizing && pane.hidden;
@@ -6028,9 +6079,9 @@ function updateTappedTempo(bpm, taps) {
   updateBeatLight();
 }
 
-function tapBpm(button) {
+function tapBpm(button, time = performance.now()) {
   const taps = bpmTaps.get(button.id);
-  ErAudioLiveTempo.addTap(taps, performance.now());
+  ErAudioLiveTempo.addTap(taps, time);
   if (button !== liveBpm) useManualBpm(button, bpmValues.get(button.id));
   if (taps.length < 2) {
     announceEvent({ type: 'button', name: button.id });
