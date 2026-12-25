@@ -13,9 +13,9 @@ or download the [Windows x64 installer](https://github.com/angleton/ErAudio/rele
 The **VID** button moves the video between its pane and a draggable floating
 player without pausing. Its video area stays at 16:9 and starts at up to
 480×270 when space permits; minimize reduces it to 200×112.5, and maximize
-returns it to the pane. Drag the arrow just below the
-video's bottom-right corner, or focus it and use the arrow keys, to resize down
-to 200×112.5.
+returns it to the pane. In the current source, drag the arrow at the video's
+bottom-right corner, or focus it and use the arrow keys, to resize down to
+200×112.5. Beta 8 places the arrow just below the video instead.
 Closing it pauses
 YouTube playback. For local audio, **VID** instead hides or reopens the video
 pane without pausing. Visualizer fullscreen keeps the floating video visible. Playback
