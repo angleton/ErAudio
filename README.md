@@ -54,7 +54,7 @@ Pasting links works this way. For YouTube API features, configure your own crede
 
 ## Windows desktop beta
 
-The optional Rust/Tauri desktop app shares the browser player's interface and code. This early beta is a work in progress: installed-app behavior and history sync still need verification, isolated audio capture remains disabled in release builds, and the installer is not Windows code-signed. Continue using the browser player for normal use.
+The optional Rust/Tauri desktop app shares the browser player's interface and code. This early beta is a work in progress: installed-app behavior and history sync still need verification, and the installer is not Windows code-signed. Desktop audio capture is enabled in the current source, but not in the published beta 5 installer. Continue using the browser player for normal use.
 
 On desktop, YouTube playback pauses if the window is minimized, including while the floating player is open. Local audio is not subject to that video-visibility safeguard. These safeguards still need installed-app verification and do not establish overall YouTube policy compliance.
 
@@ -87,7 +87,7 @@ History stays in browser storage unless you choose to sync it. Signing out does 
 * **Local audio:** **PL** contains an MP3/WAV queue alongside YouTube chapters. Files stay on the device; file names and content fingerprints are included in listening history and may sync if you sign in. Full paths and audio bytes are not sent to the history service.
 * **Playback and analysis:** The YouTube IFrame Player API provides supported playback rates, but the actual rate may differ from the requested value. In the browser, live visualization and automatic BPM use audio shared from the ErAudio tab with the user's permission. The embed does not provide independent pitch and tempo controls or stream bitrate/sample-rate readouts.
 * **Listening history:** History is stored locally, with optional Google sign-in and Cloudflare Worker/D1 sync. Signing out does not delete it.
-* **Windows desktop beta:** The optional Rust/Tauri app reuses the browser interface in WebView2. Desktop audio capture, the visualizer, automatic BPM, and automatic update installation remain disabled in release builds. See the [desktop guide](./desktop/README.md) for limitations.
+* **Windows desktop beta:** The optional Rust/Tauri app reuses the browser interface in WebView2. The current source supports opt-in, isolated audio capture for the visualizer and automatic BPM; beta 5 does not yet include it. Automatic update installation remains disabled. See the [desktop guide](./desktop/README.md) for limitations.
 
 Possible future work includes exploring a [Rust/WebAssembly BPM detector](https://github.com/angleton/ErAudio/issues/30) and broader YouTube discovery, subject to API and policy requirements. A browser extension could identify audible tabs but would not provide exact audio routing; it is not required for ErAudio. Transparent or click-through desktop windows would require native support and are not currently provided.
 

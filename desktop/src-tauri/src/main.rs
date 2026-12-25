@@ -112,7 +112,7 @@ fn check_capture_window(window: &tauri::WebviewWindow) -> Result<(), String> {
 #[tauri::command]
 fn desktop_capture_supported(window: tauri::WebviewWindow) -> Result<bool, String> {
     check_capture_window(&window)?;
-    Ok(cfg!(debug_assertions))
+    Ok(true)
 }
 
 #[cfg(windows)]
@@ -122,9 +122,6 @@ async fn desktop_capture_start(
     state: State<'_, DesktopCapture>,
 ) -> Result<(), String> {
     check_capture_window(&window)?;
-    if !cfg!(debug_assertions) {
-        return Err("Desktop audio capture is not available in this build.".into());
-    }
     let mut active = state.0.lock().await;
     if active.as_ref().is_some_and(Capture::is_finished) {
         let previous = active
@@ -153,9 +150,6 @@ async fn desktop_capture_read(
     max_frames: usize,
 ) -> Result<tauri::ipc::Response, String> {
     check_capture_window(&window)?;
-    if !cfg!(debug_assertions) {
-        return Err("Desktop audio capture is not available in this build.".into());
-    }
     let active = state.0.lock().await;
     let capture = active
         .as_ref()

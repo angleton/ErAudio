@@ -329,7 +329,7 @@ test('unsupported desktop audio capture explains the unavailable visualizer with
   assert.equal(await browserPage.locator('#live-level-details').isVisible(), true);
 });
 
-test('desktop visualizer uses only the native audio bridge and stops capture on page exit', async (t) => {
+test('desktop visualizer requires explicit activation and stops capture on page exit', async (t) => {
   const origin = await serve(t, async (req, res) => {
     if (req.url === '/ErAudio.json') return res.writeHead(200, { 'Content-Type': 'application/json' }).end('{}');
     const asset = assets.get(req.url);
@@ -385,6 +385,15 @@ test('desktop visualizer uses only the native audio bridge and stops capture on 
   await page.goto(origin);
   const enable = page.locator('#live-level-share');
   await enable.waitFor({ state: 'visible' });
+  await page.evaluate(() => {
+    window.YT = { PlayerState: { PLAYING: 1 } };
+    ytReady = true;
+    playingTrack = { videoId: 'abcdefghijk' };
+    ytPlayer = { getPlayerState: () => 2, playVideo() { window.desktopCapture.playbackStarted = true; } };
+  });
+  await page.locator('#visualizer-play').click();
+  assert.equal(await page.evaluate(() => window.desktopCapture.playbackStarted), true);
+  assert.equal(await page.evaluate(() => window.desktopCapture.starts), 0);
   await enable.click();
   await page.waitForFunction(() => window.desktopCapture.frames > 0);
   assert.equal(await page.locator('#live-level-setup').isHidden(), true);
@@ -406,6 +415,26 @@ test('desktop visualizer uses only the native audio bridge and stops capture on 
   await page.evaluate(() => window.releaseCaptureStop());
   await page.waitForFunction(() => !document.querySelector('#live-level-share').disabled);
   assert.equal(await page.evaluate(() => window.desktopCapture.tabRequests), 0);
+
+  const browserPage = await browser.newPage();
+  await browserPage.route('**/*', (route) => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await browserPage.addInitScript(() => {
+    window.browserCaptureRequests = 0;
+    Object.defineProperty(navigator, 'mediaDevices', { value: {
+      setCaptureHandleConfig() {},
+      getDisplayMedia() { window.browserCaptureRequests++; return new Promise(() => {}); },
+    } });
+  });
+  await browserPage.goto(origin);
+  await browserPage.evaluate(() => {
+    window.YT = { PlayerState: { PLAYING: 1 } };
+    ytReady = true;
+    playingTrack = { videoId: 'abcdefghijk' };
+    ytPlayer = { getPlayerState: () => 2, playVideo() { window.browserPlaybackStarted = true; } };
+  });
+  await browserPage.locator('#visualizer-play').click();
+  assert.equal(await browserPage.evaluate(() => window.browserPlaybackStarted), true);
+  assert.equal(await browserPage.evaluate(() => window.browserCaptureRequests), 1);
 });
 
 test('beat-light switch shows its state and preserves BPM detection', { timeout: 20000 }, async (t) => {

@@ -111,13 +111,16 @@ details. Logging failures during startup and playback are displayed in the app.
 On Windows the prototype requests exclusive access to its WebView2 profile for
 audio isolation. If the profile cannot be opened, startup reports an error
 instead of using a shared profile. An experimental process-loopback capture is
-available only in debug builds. A device-backed test verifies isolation between
-two synthetic audio processes; a manual debug-build check also showed the
-visualizer responding to WebView audio but not an independent test tone. A
-repeatable WebView isolation test is still needed, so capture remains disabled
-in release builds. The desktop app does not fall back to browser screen or tab
-sharing. Debug capture stops if its visualizer stops reading audio for 30
-seconds; it can then be enabled again.
+available in the current source's debug and release builds when the user clicks
+**ENABLE DESKTOP AUDIO VISUALIZER**. The published beta 5 installer does not
+include it yet. A device-backed test verifies isolation between
+two synthetic audio processes. An opt-in integration test also exercises a
+local WAV in the actual desktop WebView, checks that the spectrum responds,
+and checks that an independent browser's tone is excluded. It can optionally
+test a real, visible YouTube player and check isolation after pausing. It does
+not cover audio-device changes, which still need dogfooding. The desktop app
+does not fall back to browser screen or tab sharing. Capture stops if its
+visualizer stops reading audio for 30 seconds; it can then be enabled again.
 
 To rerun the process isolation test from the repository root in an MSVC-enabled
 PowerShell, use the following command. It briefly plays two quiet test tones
@@ -125,7 +128,33 @@ through the default Windows audio output:
 
 ```powershell
 cargo test --manifest-path desktop\src-tauri\Cargo.toml --lib --locked capture::tests::captures_only_the_selected_process_when_another_process_is_playing -- --ignored
+cargo test --manifest-path desktop\src-tauri\Cargo.toml --lib --locked capture::tests::stops_when_the_target_exits_and_captures_a_replacement_process -- --ignored
 ```
+
+To run the desktop WebView test, first close any running ErAudio desktop app.
+It builds no installer and uses a temporary profile, not your listening history.
+It launches the debug app and a separate Chromium browser and briefly plays
+two quiet generated tones through the default Windows output. It requires the
+repository's Node dependencies, the desktop build prerequisites, and a working
+audio output. From an MSVC-enabled PowerShell at the repository root:
+
+```powershell
+npm --prefix desktop run prepare:frontend
+cargo build --manifest-path desktop\src-tauri\Cargo.toml --locked
+$env:ERAUDIO_DESKTOP_CAPTURE_INTEGRATION = '1'
+node --test desktop\tests\desktop-capture-integration.test.cjs
+Remove-Item Env:\ERAUDIO_DESKTOP_CAPTURE_INTEGRATION
+```
+
+For an additional online YouTube check, set
+`$env:ERAUDIO_DESKTOP_CAPTURE_YOUTUBE_ID` to the 11-character ID of an
+embeddable video with audible audio before running the test, then remove that
+environment variable afterward. The test plays the video at low volume and
+requires it to remain visible. Internet access and YouTube availability are
+required. To test a release executable instead, first build it with
+`cargo build --manifest-path desktop\src-tauri\Cargo.toml --release --locked`
+and set `$env:ERAUDIO_DESKTOP_CAPTURE_BUILD = 'release'` before running the
+test; remove that environment variable afterward.
 
 The desktop app checks its beta update feed at startup and hourly. It
 downloads and verifies an available update in the background, retaining it in

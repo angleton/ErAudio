@@ -2659,7 +2659,7 @@ function togglePlayback() {
       if (wasPlaying) ytPlayer.pauseVideo();
       else {
         if (!requireVisiblePlayer({ reveal: true })) return;
-        if (!liveLevelAutoPrompted) requestLiveLevels();
+        if (!window.ErAudioDesktop && !liveLevelAutoPrompted) requestLiveLevels();
         ytPlayer.playVideo();
       }
     }
@@ -2668,7 +2668,7 @@ function togglePlayback() {
   const list = currentList();
   const track = list.tracks.find((candidate) => candidate.selected) || list.tracks[0];
   if (track) {
-    if (ytReady && !liveLevelAutoPrompted) requestLiveLevels();
+    if (ytReady && !window.ErAudioDesktop && !liveLevelAutoPrompted) requestLiveLevels();
     playTrack(list, track);
   } else if (!document.querySelector('dialog[open]')) {
     showInputDialog('open');

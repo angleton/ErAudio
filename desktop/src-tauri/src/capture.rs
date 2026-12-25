@@ -547,4 +547,34 @@ mod tests {
             "Second capture: 440 Hz={second_440}, 1250 Hz={second_1250}"
         );
     }
+
+    #[test]
+    #[ignore = "plays quiet test tones and requires a working Windows audio output"]
+    fn stops_when_the_target_exits_and_captures_a_replacement_process() {
+        let mut first = ToneProcess::start(440);
+        let target = ProcessTarget::verified_descendant(first.0.id(), std::process::id()).unwrap();
+        let capture = Capture::start(target).unwrap();
+        first.0.kill().unwrap();
+        first.0.wait().unwrap();
+
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            match capture.read(480) {
+                Err(error) => {
+                    assert!(error.contains("no longer running"), "{error}");
+                    break;
+                }
+                Ok(_) if Instant::now() < deadline => thread::sleep(Duration::from_millis(50)),
+                Ok(_) => panic!("Capture continued after the target exited"),
+            }
+        }
+        capture.stop().unwrap();
+
+        let replacement = ToneProcess::start(1250);
+        let (first_frequency, replacement_frequency) = capture_tones(&replacement);
+        assert!(
+            replacement_frequency > 0.001 && first_frequency < replacement_frequency * 0.05,
+            "Replacement capture: 440 Hz={first_frequency}, 1250 Hz={replacement_frequency}"
+        );
+    }
 }

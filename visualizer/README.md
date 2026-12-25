@@ -1,6 +1,6 @@
 # Audio visualizer
 
-The player and the standalone preview use the same spectrum renderer. The player supplies real frequency levels from shared tab audio; the preview supplies simulated levels. The renderer draws them on a canvas and does not capture or record audio.
+The player and the standalone preview use the same spectrum renderer. The browser player supplies real frequency levels from shared tab audio; the current desktop source can supply isolated player audio when enabled. The preview supplies simulated levels. The renderer draws them on a canvas and does not capture or record audio.
 
 ## Try it
 

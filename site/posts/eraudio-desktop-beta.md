@@ -33,11 +33,16 @@ These are safeguards, not a claim that every visibility case or YouTube policy q
 
 ## The tricky part: listening to the right audio
 
+**December 25 update:** The current desktop source enables opt-in, isolated
+capture for the visualizer and automatic BPM. Tests with local audio and a
+visible YouTube player were encouraging, but audio-device changes still need
+dogfooding. The published beta 5 installer does not include this change yet.
+
 The browser's live visualizer and automatic BPM detection use permission to share audio from the ErAudio tab. A desktop WebView is not automatically equivalent to a browser tab, and prompting someone to share their screen just to use a desktop player is not the experience I want.
 
 We investigated capturing audio from the app's own WebView2 process tree instead. The important word is *own*: capturing all system audio could include a call, another player, or anything else running on the computer. A single-instance application is useful, but by itself it is not proof that a process belongs exclusively to ErAudio. The capture path needs its own checks and must fail closed if isolation cannot be established.
 
-That work is not finished or verified yet. Until it is, the desktop prototype does not fall back to screen or tab sharing, and its visualizer and automatic BPM are unavailable. The browser player continues to offer those features through its existing permission flow.
+At the time of the initial beta, that work was not finished or verified, so the desktop prototype did not fall back to screen or tab sharing and its visualizer and automatic BPM were unavailable. The browser player continues to offer those features through its existing permission flow.
 
 ## The same listening history, with a choice about sign-in
 
@@ -73,6 +78,6 @@ We also updated the website build dependencies to resolve the outstanding depend
 
 ## What comes next
 
-The beta is a starting point, not the finish line. Remaining work includes isolated desktop audio capture, safe update installation and restoration, cross-device history verification, and more testing of the actual installer and installed app. The YouTube visibility changes also need continued testing and policy review, including player identity and data handling. In particular, the work on visible playback is not a claim that every YouTube requirement has been verified or that YouTube has approved the application.
+The beta is a starting point, not the finish line. Remaining work includes audio-device change testing and further capture verification, safe update installation and restoration, cross-device history verification, and more testing of the actual installer and installed app. The YouTube visibility changes also need continued testing and policy review, including player identity and data handling. In particular, the work on visible playback is not a claim that every YouTube requirement has been verified or that YouTube has approved the application.
 
 The [first ErAudio Desktop beta](https://github.com/angleton/ErAudio/releases/tag/desktop-beta-1) is available on GitHub, including the [Windows x64 installer](https://github.com/angleton/ErAudio/releases/download/desktop-beta-1/ErAudio-Desktop-beta-1-x64-setup.exe). This is both my first solo beta and my first GitHub release, which makes this milestone especially exciting. The [browser player](https://ericangleton.com/eraudio/) remains available without an installation or account.
