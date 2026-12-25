@@ -330,6 +330,64 @@ test('update checkpoints preserve listening history', async (t) => {
     }
   });
 
+  for (const [source, initialSeconds] of [['wav', 8], ['mp3', 3]]) {
+    await t.test(`a ${source} checkpoint restores its listening session after a restart`, async () => {
+      const page = await browser.newPage();
+      try {
+        await page.goto(origin);
+        const result = await page.evaluate(async ({ source, initialSeconds }) => {
+          const videoId = `file_${'A'.repeat(43)}`;
+          const now = Date.now() - 15000;
+          const meta = () => ({ videoId, source, title: `test.${source}`, duration: 30 });
+          const dbName = `update-local-file-${source}`;
+          const history = new ErAudioHistory.ListeningHistory(dbName);
+          await history.init();
+          history.update({ videoId, position: 0, playing: true, now, getMeta: meta });
+          history.update({ videoId, position: initialSeconds, playing: true,
+            now: now + initialSeconds * 1000, getMeta: meta });
+          history.close(now + initialSeconds * 1000);
+          const playback = { videoId, title: `test.${source}`, duration: '00:30', local: false, source,
+            state: 'paused', position: initialSeconds, speed: 1 };
+          await history.saveUpdateCheckpoint('0.42.1', playback);
+          history.closeDatabase();
+          const restored = new ErAudioHistory.ListeningHistory(dbName);
+          await restored.init();
+          const saved = await restored.loadUpdateCheckpoint('0.42.1');
+          const otherAccount = new ErAudioHistory.ListeningHistory(`${dbName}-other-account`);
+          await otherAccount.init();
+          const accountError = await otherAccount.restoreUpdateCheckpoint(saved.checkpoint)
+            .then(() => null, (error) => error.message);
+          otherAccount.closeDatabase();
+          let staleError = null;
+          if (saved.checkpoint.session.counted) {
+            const stale = structuredClone(saved.checkpoint);
+            stale.session.videoId = `file_${'B'.repeat(43)}`;
+            stale.last.videoId = stale.session.videoId;
+            staleError = await restored.restoreUpdateCheckpoint(stale)
+              .then(() => null, (error) => error.message);
+          }
+          await restored.restoreUpdateCheckpoint(saved.checkpoint);
+          restored.update({ videoId, position: initialSeconds, playing: true,
+            now: now + (initialSeconds + 1) * 1000, getMeta: meta });
+          restored.update({ videoId, position: initialSeconds + 6, playing: true,
+            now: now + (initialSeconds + 7) * 1000, getMeta: meta });
+          restored.close(now + (initialSeconds + 7) * 1000);
+          const data = await restored.getAll();
+          restored.closeDatabase();
+          return { saved, data, accountError, staleError };
+        }, { source, initialSeconds });
+        assert.equal(result.saved.playback.source, source);
+        assert.equal(result.saved.checkpoint.session.counted, source === 'wav');
+        assert.match(result.accountError, /different history account/i);
+        if (source === 'wav') assert.match(result.staleError, /no longer matches/i);
+        assert.equal(result.data.videos[0].plays, 1);
+        assert.deepEqual(result.data.spans.map(({ start, end }) => [start, end]), [[0, initialSeconds + 6]]);
+      } finally {
+        await page.close();
+      }
+    });
+  }
+
   await t.test('a version-bound checkpoint survives a restart and is removed with history', async () => {
     const page = await browser.newPage();
     try {
@@ -576,6 +634,11 @@ test('update checkpoints preserve listening history', async (t) => {
         const invalid = [
           undefined, { ...playback, state: 'playing' }, { ...playback, position: NaN },
           { ...playback, position: -1 }, { ...playback, speed: 0 },
+          { ...playback, source: 'mp3' },
+          { ...playback, videoId: `file_${'A'.repeat(43)}` },
+          { ...playback, videoId: `file_${'A'.repeat(43)}`, source: 'flac' },
+          { ...playback, videoId: `file_${'A'.repeat(43)}`, source: 'wav' },
+          { ...playback, videoId: `file_${'A'.repeat(43)}`, source: 'wav', local: false, title: 'C:\\private\\test.wav' },
         ];
         const errors = [];
         for (const value of invalid) {

@@ -24,10 +24,15 @@
 
   function updatePlaybackSnapshot(playback) {
     if (playback === null) return null;
-    if (!playback || typeof playback.videoId !== 'string' || !VIDEO_ID.test(playback.videoId)
+    const localFile = playback?.source === 'mp3' || playback?.source === 'wav';
+    if (!playback || typeof playback.videoId !== 'string'
+      || !(localFile ? LOCAL_FILE_ID : VIDEO_ID).test(playback.videoId)
+      || (playback.source !== undefined && !localFile)
       || typeof playback.title !== 'string' || playback.title.length > 1000
+      || (localFile && /[\\/]/.test(playback.title))
       || typeof playback.duration !== 'string' || playback.duration.length > 32
       || typeof playback.local !== 'boolean'
+      || (localFile && playback.local)
       || !['paused', 'cued'].includes(playback.state)
       || !Number.isFinite(playback.position) || playback.position < 0
       || !Number.isFinite(playback.speed) || playback.speed <= 0) {
@@ -36,6 +41,7 @@
     return {
       videoId: playback.videoId, title: playback.title, duration: playback.duration, local: playback.local,
       state: playback.state, position: playback.position, speed: playback.speed,
+      ...(localFile ? { source: playback.source } : {}),
     };
   }
 
@@ -486,7 +492,7 @@
       const generation = this.checkpointGeneration;
       const { session, last } = checkpoint;
       if (session === null && last === null) return;
-      if (!session || typeof session.videoId !== 'string' || !VIDEO_ID.test(session.videoId)
+      if (!session || !validHistoryId(session.videoId)
         || typeof session.id !== 'string' || !SESSION_ID.test(session.id)
         || !Number.isFinite(session.startedAt) || session.startedAt < 0 || typeof session.counted !== 'boolean'
         || !last || last.videoId !== session.videoId || !Number.isFinite(last.start) || last.start < 0
@@ -498,7 +504,8 @@
         throw new Error('The update listening-history checkpoint is invalid.');
       }
       await this.enqueue(async () => {
-        const tx = this.db.transaction(['videos', 'spans']);
+        const db = LOCAL_FILE_ID.test(session.videoId) ? this.fileDb : this.db;
+        const tx = db.transaction(['videos', 'spans']);
         const [video, spans] = await Promise.all([
           request(tx.objectStore('videos').get(session.videoId)),
           request(tx.objectStore('spans').index('videoId').getAll(session.videoId)),
