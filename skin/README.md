@@ -4,6 +4,10 @@
 
 ErAudio can use a classic Winamp skin that you supply. No skins are included with ErAudio.
 
+![ErAudio displaying an original dark classic skin with its green-and-magenta EA logo](./eraudio-classic-preview.png)
+
+*An original ErAudio-themed skin shown in the player; its skin archive is not bundled.*
+
 ## Apply or remove a skin
 
 1. Download a classic `.wsz` or `.zip` skin to your computer.
