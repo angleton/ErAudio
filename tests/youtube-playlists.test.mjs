@@ -2369,7 +2369,7 @@ for (const browserType of [chromium, firefox]) test(`VID floats the same playing
     const frameBox = await frame.boundingBox();
     assert.ok(Math.abs(frameBox.width - (paneBox.width - 2)) < 1);
     assert.ok(Math.abs(frameBox.height - (paneBox.height - 2)) < 1);
-    assert.ok(frameBox.width >= 200 && frameBox.height >= 200);
+    assert.ok(frameBox.width >= 200 && frameBox.height >= 112.5);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await toggle.click();
     assert.equal(await pane.evaluate((element) => !element.hidden && !element.inert), true);
@@ -2380,13 +2380,13 @@ for (const browserType of [chromium, firefox]) test(`VID floats the same playing
     assert.deepEqual(await page.evaluate(() => window.playerEvents), events);
     const largeFrame = await frame.boundingBox();
     assert.equal(largeFrame.width, Math.min(480, width - 2));
-    assert.equal(largeFrame.height, 270);
+    assert.ok(Math.abs(largeFrame.height - largeFrame.width * 9 / 16) < 1);
     const closeBox = await page.locator('#video-close').boundingBox();
     assert.ok(closeBox.y + closeBox.height <= largeFrame.y, 'controls must not cover the player');
     await page.locator('#video-minimize').click();
     const smallFrame = await frame.boundingBox();
     assert.equal(smallFrame.width, 200);
-    assert.equal(smallFrame.height, 200);
+    assert.ok(Math.abs(smallFrame.height - smallFrame.width * 9 / 16) < 1);
     assert.equal(await page.locator('#video-minimize').isDisabled(), true);
     assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
     assert.equal(await frame.evaluate((element) => element === window.originalPlayerFrame), true);
@@ -2532,6 +2532,7 @@ for (const browserType of [chromium, firefox]) test(`floating video resizes with
   assert.equal(await frame.evaluate((element) => element === window.originalPlayerFrame), true);
   const grip = await resize.boundingBox();
   assert.ok(grip.y >= box.y + box.height, 'resize grip must not cover the player');
+  assert.equal(grip.height, 8);
   assert.equal(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.id,
     { x: box.x + 10, y: box.y + 10 }), 'yt-player');
 
@@ -2544,7 +2545,7 @@ for (const browserType of [chromium, firefox]) test(`floating video resizes with
   await drag(-900, -600);
   box = await frame.boundingBox();
   assert.equal(box.width, 200);
-  assert.equal(box.height, 200);
+  assert.ok(Math.abs(box.height - 112.5) < 1);
   assert.equal(await page.locator('#video-minimize').isDisabled(), true);
   await resize.focus();
   await page.keyboard.press('ArrowRight');
@@ -2562,7 +2563,7 @@ for (const browserType of [chromium, firefox]) test(`floating video resizes with
   });
   box = await frame.boundingBox();
   const outer = await pane.boundingBox();
-  assert.ok(box.width >= 200 && box.height >= 200);
+  assert.ok(box.width >= 200 && box.height >= 112.5);
   assert.ok(outer.x >= 0 && outer.y >= 0 && outer.x + outer.width <= 220 && outer.y + outer.height <= 250);
   assert.equal(await page.evaluate(() => playerVisible()), true);
   assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
@@ -2572,7 +2573,7 @@ for (const browserType of [chromium, firefox]) test(`floating video resizes with
     return rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight;
   });
   box = await frame.boundingBox();
-  assert.ok(box.width >= 200 && box.height >= 200);
+  assert.ok(box.width >= 200 && box.height >= 112.5);
   const narrowGrip = await resize.boundingBox();
   assert.ok(narrowGrip.y + narrowGrip.height <= box.y, 'small-window resize grip must not cover the player');
   assert.equal(await page.evaluate(() => playerVisible()), true);

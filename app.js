@@ -1616,7 +1616,6 @@ function setVideoMode(mode) {
   const visualizer = startingFloat ? document.querySelector('.spectrum-area').getBoundingClientRect() : null;
   videoCustomWidth = null;
   videoWindow.style.removeProperty('--video-width');
-  videoWindow.style.removeProperty('--video-height');
   videoMode = mode;
   videoWindow.hidden = mode === 'closed';
   videoWindow.inert = mode === 'closed';
@@ -1627,6 +1626,7 @@ function setVideoMode(mode) {
   updateVideoControls();
   videoMinimize.disabled = mode === 'small';
   if (floating) {
+    resizeFloatingVideo(mode === 'small' ? 200 : 480, false);
     const rect = videoWindow.getBoundingClientRect();
     positionFloatingVideo(startingFloat ? visualizer.right - rect.width : rect.left,
       startingFloat ? visualizer.top + 40 : rect.top);
@@ -1674,14 +1674,13 @@ videoWindow.addEventListener('pointermove', (event) => {
   if (videoDrag?.pointerId === event.pointerId) positionFloatingVideo(event.clientX - videoDrag.x, event.clientY - videoDrag.y);
 });
 videoWindow.addEventListener('lostpointercapture', () => { videoDrag = null; });
-function resizeFloatingVideo(width) {
+function resizeFloatingVideo(width, custom = true) {
   const barHeight = parseFloat(getComputedStyle(videoWindow).getPropertyValue('--video-resize-height'));
-  const maxWidth = Math.max(200, Math.min(innerWidth - 2, Math.max(200, innerHeight - 26 - barHeight) * 16 / 9));
-  videoCustomWidth = Math.max(200, Math.min(width, maxWidth));
-  const height = Math.max(200, videoCustomWidth * 9 / 16);
-  videoWindow.style.setProperty('--video-width', `${videoCustomWidth}px`);
-  videoWindow.style.setProperty('--video-height', `${height}px`);
-  videoMode = videoCustomWidth === 200 ? 'small' : 'large';
+  const maxWidth = Math.max(200, Math.min(innerWidth - 2, (innerHeight - 26 - barHeight) * 16 / 9));
+  const videoWidth = Math.max(200, Math.min(width, maxWidth));
+  videoCustomWidth = custom ? videoWidth : null;
+  videoWindow.style.setProperty('--video-width', `${videoWidth}px`);
+  videoMode = videoWidth === 200 ? 'small' : 'large';
   videoWindow.classList.toggle('video-expanded', videoMode === 'large');
   videoMinimize.disabled = videoMode === 'small';
   const rect = videoWindow.getBoundingClientRect();
@@ -1721,7 +1720,7 @@ videoFloatingTitle.addEventListener('keydown', (event) => {
 });
 window.addEventListener('resize', () => {
   if (!videoWindow.classList.contains('video-floating')) return;
-  if (videoCustomWidth !== null) resizeFloatingVideo(videoCustomWidth);
+  resizeFloatingVideo(videoCustomWidth ?? (videoMode === 'small' ? 200 : 480), videoCustomWidth !== null);
   const rect = videoWindow.getBoundingClientRect();
   positionFloatingVideo(rect.left, rect.top);
 });
@@ -1735,7 +1734,7 @@ function playerVisible() {
   const rect = player.getBoundingClientRect();
   const width = Math.max(0, Math.min(rect.right, innerWidth) - Math.max(rect.left, 0));
   const height = Math.max(0, Math.min(rect.bottom, innerHeight) - Math.max(rect.top, 0));
-  return rect.width >= 200 && rect.height >= 200 && width * height > rect.width * rect.height / 2;
+  return rect.width >= 200 && rect.height >= 112.5 && width * height > rect.width * rect.height / 2;
 }
 
 function requireVisiblePlayer({ reveal = false } = {}) {
