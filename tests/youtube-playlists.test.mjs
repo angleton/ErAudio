@@ -2101,6 +2101,15 @@ test('visualizer fullscreen keeps the timer and title at the top without interru
   await page.keyboard.press('ShiftLeft');
   assert.equal(await page.evaluate(() => bpmTaps.get('live-bpm').length), fullscreenTapCount + 1);
   assert.notEqual(await page.evaluate(() => document.fullscreenElement), null);
+  const fullscreenFrame = page.locator('#yt-player');
+  const fullscreenWidth = (await fullscreenFrame.boundingBox()).width;
+  await page.locator('#video-resize').focus();
+  await page.keyboard.press('ArrowLeft');
+  assert.equal((await fullscreenFrame.boundingBox()).width, fullscreenWidth - 10);
+  assert.equal(await page.evaluate(() => playerVisible()), true);
+  assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
+  assert.notEqual(await page.evaluate(() => document.fullscreenElement), null);
+  await page.evaluate(() => document.activeElement.blur());
   await page.keyboard.press('s');
   await page.getByRole('button', { name: 'Enter visualizer fullscreen' }).waitFor();
 
@@ -2490,6 +2499,90 @@ test('the floating video moves by its surrounding title bar without intercepting
   assert.ok(resized.x >= 0 && resized.x + resized.width <= 320);
   assert.ok(resized.y >= 0 && resized.y + resized.height <= 300);
   assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
+});
+
+for (const browserType of [chromium, firefox]) test(`floating video resizes without interrupting playback in ${browserType.name()}`, async (t) => {
+  const { page } = await setup(t, undefined, { browserType });
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await openVideo(page, 'aaaaaaaaaaa');
+  await page.evaluate(() => {
+    ytPlayer.position = 42;
+    window.originalPlayerFrame = document.querySelector('#yt-player');
+  });
+  await page.locator('#btn-video').click();
+  const pane = page.locator('#video-window');
+  const frame = page.locator('#yt-player');
+  const resize = page.getByRole('button', { name: 'Resize floating video player' });
+  await page.evaluate(() => positionFloatingVideo(50, 50));
+  const drag = async (dx, dy) => {
+    const box = await resize.boundingBox();
+    const x = box.x + box.width - 8;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx, y + dy, { steps: 4 });
+    await page.mouse.up();
+  };
+  await drag(160, 90);
+  let box = await frame.boundingBox();
+  assert.ok(Math.abs(box.width - 640) < 1 && Math.abs(box.height - 360) < 1);
+  assert.equal(await page.evaluate(() => playerVisible()), true);
+  assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
+  assert.equal(await page.evaluate(() => ytPlayer.getCurrentTime()), 42);
+  assert.equal(await frame.evaluate((element) => element === window.originalPlayerFrame), true);
+  const grip = await resize.boundingBox();
+  assert.ok(grip.y >= box.y + box.height, 'resize grip must not cover the player');
+  assert.equal(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.id,
+    { x: box.x + 10, y: box.y + 10 }), 'yt-player');
+
+  await page.evaluate(() => positionFloatingVideo(0, 50));
+  await drag(360, 200);
+  box = await frame.boundingBox();
+  assert.equal(box.width, 998);
+  assert.ok(Math.abs(box.height - 998 * 9 / 16) < 1);
+  assert.equal(await page.evaluate(() => playerVisible()), true);
+  await drag(-900, -600);
+  box = await frame.boundingBox();
+  assert.equal(box.width, 200);
+  assert.equal(box.height, 200);
+  assert.equal(await page.locator('#video-minimize').isDisabled(), true);
+  await resize.focus();
+  await page.keyboard.press('ArrowRight');
+  assert.equal((await frame.boundingBox()).width, 210);
+  assert.equal(await page.locator('#video-minimize').isDisabled(), false);
+  await page.locator('#video-minimize').press('Enter');
+  assert.equal((await frame.boundingBox()).width, 200);
+  await resize.focus();
+  await page.keyboard.press('Shift+ArrowRight');
+  assert.equal((await frame.boundingBox()).width, 250);
+  await page.setViewportSize({ width: 220, height: 250 });
+  await page.waitForFunction(() => {
+    const rect = document.querySelector('#video-window').getBoundingClientRect();
+    return rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight;
+  });
+  box = await frame.boundingBox();
+  const outer = await pane.boundingBox();
+  assert.ok(box.width >= 200 && box.height >= 200);
+  assert.ok(outer.x >= 0 && outer.y >= 0 && outer.x + outer.width <= 220 && outer.y + outer.height <= 250);
+  assert.equal(await page.evaluate(() => playerVisible()), true);
+  assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
+  await page.setViewportSize({ width: 220, height: 226 });
+  await page.waitForFunction(() => {
+    const rect = document.querySelector('#video-window').getBoundingClientRect();
+    return rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight;
+  });
+  box = await frame.boundingBox();
+  assert.ok(box.width >= 200 && box.height >= 200);
+  const narrowGrip = await resize.boundingBox();
+  assert.ok(narrowGrip.y + narrowGrip.height <= box.y, 'small-window resize grip must not cover the player');
+  assert.equal(await page.evaluate(() => playerVisible()), true);
+  await page.setViewportSize({ width: 220, height: 250 });
+  await page.locator('#video-expand').click();
+  assert.equal(await resize.isHidden(), true);
+  await page.locator('#btn-video').click();
+  assert.equal((await frame.boundingBox()).width, 218);
+  await page.locator('#video-close').click();
+  assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 2);
 });
 
 test('web playback pauses when the player is not visible and dialogs never cover it', async (t) => {

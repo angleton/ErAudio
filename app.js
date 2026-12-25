@@ -1573,9 +1573,12 @@ const videoFloatingTitle = document.querySelector('#video-floating-title');
 const videoMinimize = document.querySelector('#video-minimize');
 const videoExpand = document.querySelector('#video-expand');
 const videoClose = document.querySelector('#video-close');
+const videoResize = document.querySelector('#video-resize');
 const localVideoPlaceholder = document.querySelector('#local-video-placeholder');
 let videoMode = 'pane';
 let videoDrag = null;
+let videoResizeDrag = null;
+let videoCustomWidth = null;
 let videoHiddenForDialog = false;
 let videoModeBeforeFullscreen = null;
 
@@ -1611,6 +1614,9 @@ function setVideoMode(mode) {
   const wasFloating = videoMode === 'small' || videoMode === 'large';
   const startingFloat = floating && !wasFloating;
   const visualizer = startingFloat ? document.querySelector('.spectrum-area').getBoundingClientRect() : null;
+  videoCustomWidth = null;
+  videoWindow.style.removeProperty('--video-width');
+  videoWindow.style.removeProperty('--video-height');
   videoMode = mode;
   videoWindow.hidden = mode === 'closed';
   videoWindow.inert = mode === 'closed';
@@ -1668,6 +1674,42 @@ videoWindow.addEventListener('pointermove', (event) => {
   if (videoDrag?.pointerId === event.pointerId) positionFloatingVideo(event.clientX - videoDrag.x, event.clientY - videoDrag.y);
 });
 videoWindow.addEventListener('lostpointercapture', () => { videoDrag = null; });
+function resizeFloatingVideo(width) {
+  const barHeight = parseFloat(getComputedStyle(videoWindow).getPropertyValue('--video-resize-height'));
+  const maxWidth = Math.max(200, Math.min(innerWidth - 2, Math.max(200, innerHeight - 26 - barHeight) * 16 / 9));
+  videoCustomWidth = Math.max(200, Math.min(width, maxWidth));
+  const height = Math.max(200, videoCustomWidth * 9 / 16);
+  videoWindow.style.setProperty('--video-width', `${videoCustomWidth}px`);
+  videoWindow.style.setProperty('--video-height', `${height}px`);
+  videoMode = videoCustomWidth === 200 ? 'small' : 'large';
+  videoWindow.classList.toggle('video-expanded', videoMode === 'large');
+  videoMinimize.disabled = videoMode === 'small';
+  const rect = videoWindow.getBoundingClientRect();
+  positionFloatingVideo(rect.left, rect.top);
+}
+
+videoResize.addEventListener('pointerdown', (event) => {
+  if (event.button !== 0 || !videoWindow.classList.contains('video-floating')) return;
+  const rect = videoWindow.querySelector('#yt-player').getBoundingClientRect();
+  videoResizeDrag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, width: rect.width };
+  videoResize.setPointerCapture(event.pointerId);
+  event.preventDefault();
+});
+videoResize.addEventListener('pointermove', (event) => {
+  if (videoResizeDrag?.pointerId !== event.pointerId) return;
+  const dx = event.clientX - videoResizeDrag.x;
+  const dy = (event.clientY - videoResizeDrag.y) * 16 / 9;
+  const delta = Math.abs(dx) >= Math.abs(dy) ? dx : dy;
+  resizeFloatingVideo(videoResizeDrag.width + delta);
+});
+videoResize.addEventListener('lostpointercapture', () => { videoResizeDrag = null; });
+videoResize.addEventListener('keydown', (event) => {
+  const direction = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[event.key];
+  if (!direction) return;
+  event.preventDefault();
+  const width = videoWindow.querySelector('#yt-player').getBoundingClientRect().width;
+  resizeFloatingVideo(width + direction * (event.shiftKey ? 50 : 10));
+});
 videoFloatingTitle.addEventListener('keydown', (event) => {
   if (event.target !== videoFloatingTitle) return;
   const direction = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
@@ -1679,6 +1721,7 @@ videoFloatingTitle.addEventListener('keydown', (event) => {
 });
 window.addEventListener('resize', () => {
   if (!videoWindow.classList.contains('video-floating')) return;
+  if (videoCustomWidth !== null) resizeFloatingVideo(videoCustomWidth);
   const rect = videoWindow.getBoundingClientRect();
   positionFloatingVideo(rect.left, rect.top);
 });
