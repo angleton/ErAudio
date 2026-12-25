@@ -11,6 +11,7 @@ const assets = new Map([
   ['/app.js', ['app.js', 'text/javascript']],
   ['/history.js', ['history.js', 'text/javascript']],
   ['/history-sync.js', ['history-sync.js', 'text/javascript']],
+  ['/local-audio.js', ['local-audio.js', 'text/javascript']],
   ['/bpm/tempo.js', ['bpm/tempo.js', 'text/javascript']],
   ['/visualizer/spectrum.js', ['visualizer/spectrum.js', 'text/javascript']],
   ['/visualizer/drawn-spectrum.js', ['visualizer/drawn-spectrum.js', 'text/javascript']],
@@ -2578,7 +2579,7 @@ test('optional panes minimize independently and reopen from the main player', { 
   const panes = [
     ['btn-hist', 'history-window', 'Minimize listening history'],
     ['btn-vid', 'videos-window', 'Minimize videos'],
-    ['btn-pl', 'playlist-window', 'Minimize chapters and timestamps'],
+    ['btn-pl', 'playlist-window', 'Minimize playlist'],
     ['btn-pf', 'pitchfork-window', 'Minimize Pitchfork'],
   ];
   assert.equal(await page.locator('.main-window').getByRole('button', { name: /Minimize/ }).count(), 0);

@@ -10,6 +10,7 @@ const appFiles = [
   'app.js',
   'history-sync.js',
   'history.js',
+  'local-audio.js',
   'index.html',
   'styles.css',
 ];

@@ -751,6 +751,53 @@ body {
   user-select: none;
 }
 
+.local-audio-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+.local-audio-row {
+  display: flex;
+  align-items: stretch;
+}
+
+.local-audio-row .playlist-item {
+  flex: 1;
+  min-width: 0;
+}
+
+:is(#track-title[data-source], .local-audio-row [data-source], .history-item[data-source] .history-title,
+  .recent-item[data-source] .recent-title)::before {
+  display: inline-block;
+  margin-right: 0.4em;
+  padding: 0 0.3em;
+  border: 1px solid currentColor;
+  border-radius: 0.2em;
+  font-size: 0.75em;
+  line-height: 1.2;
+  vertical-align: 0.1em;
+}
+
+:is(#track-title[data-source="youtube"], .history-item[data-source="youtube"] .history-title,
+  .recent-item[data-source="youtube"] .recent-title)::before {
+  content: "▶ YT";
+}
+
+:is(#track-title[data-source="mp3"], .local-audio-row [data-source="mp3"],
+  .history-item[data-source="mp3"] .history-title, .recent-item[data-source="mp3"] .recent-title)::before {
+  content: "♫ MP3";
+}
+
+:is(#track-title[data-source="wav"], .local-audio-row [data-source="wav"],
+  .history-item[data-source="wav"] .history-title, .recent-item[data-source="wav"] .recent-title)::before {
+  content: "♫ WAV";
+}
+
+:is(.history-item[data-source="file"] .history-title, .recent-item[data-source="file"] .recent-title)::before {
+  content: "♫ FILE";
+}
+
 .marquee-text {
   --marquee-duration: 12s;
   flex: none;

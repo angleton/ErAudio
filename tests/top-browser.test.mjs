@@ -29,6 +29,7 @@ const assets = new Map([
   ['/app.js', ['app.js', 'text/javascript']],
   ['/history.js', ['history.js', 'text/javascript']],
   ['/history-sync.js', ['history-sync.js', 'text/javascript']],
+  ['/local-audio.js', ['local-audio.js', 'text/javascript']],
   ['/bpm/tempo.js', ['bpm/tempo.js', 'text/javascript']],
   ['/visualizer/spectrum.js', ['visualizer/spectrum.js', 'text/javascript']],
   ['/visualizer/drawn-spectrum.js', ['visualizer/drawn-spectrum.js', 'text/javascript']],
@@ -1338,10 +1339,156 @@ test('local-file history shows its format and does not send its identifier to Yo
   };
   const page = await openHistory(t, data);
   const entry = page.locator('#history-list [data-history-location]').first();
-  assert.match(await entry.innerText(), /\[MP3\] Test tone\.mp3/);
+  assert.match(await entry.innerText(), /Test tone\.mp3/);
+  assert.match(await entry.getAttribute('aria-label'), /Local MP3 file/);
+  assert.match(await entry.locator('.history-title').evaluate((element) => getComputedStyle(element, '::before').content), /MP3/);
+  await entry.click({ button: 'right' });
+  assert.equal(await page.locator('#copy-menu [data-copy="link"]').isHidden(), true);
+  await page.keyboard.press('Escape');
+  const chooser = page.waitForEvent('filechooser');
   await entry.click();
-  assert.match(await page.locator('#history-message').innerText(), /local-file playback is not available yet/i);
+  await chooser;
+  assert.match(await page.locator('#local-audio-status').innerText(), /select Test tone\.mp3 again/i);
 });
+
+for (const [name, engine] of [['Chromium', chromium], ['Firefox', firefox]]) {
+test(`local MP3 and WAV playback, history, and queue survive file reselection (${name})`, async (t) => {
+  const origin = await serve(t, async (req, res) => {
+    if (req.url === '/ErAudio.json') return res.writeHead(200, { 'Content-Type': 'application/json' }).end('{}');
+    const asset = assets.get(req.url);
+    if (!asset) return res.writeHead(404).end();
+    const [file, type] = asset;
+    res.writeHead(200, { 'Content-Type': type }).end(await readFile(new URL(`../${file}`, import.meta.url)));
+  });
+  const browser = await engine.launch(name === 'Chromium' ? { args: ['--autoplay-policy=no-user-gesture-required'] } : {});
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  if (name === 'Chromium') {
+    await page.addInitScript(() => {
+      window.ErAudioDesktop = { requiresVisiblePlayer: true, playbackState() {}, playbackError() {} };
+    });
+  }
+  await page.route('**/*', (route) => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  const mp3 = await readFile(new URL('./fixtures/tone.mp3', import.meta.url));
+  const sampleRate = 8000;
+  const samples = sampleRate * 8;
+  const wav = Buffer.alloc(44 + samples * 2);
+  wav.write('RIFF', 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write('WAVEfmt ', 8);
+  wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(sampleRate, 24); wav.writeUInt32LE(sampleRate * 2, 28);
+  wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36);
+  wav.writeUInt32LE(samples * 2, 40);
+  for (let i = 0; i < samples; i++) wav.writeInt16LE(Math.round(10000 * Math.sin(2 * Math.PI * 440 * i / sampleRate)), 44 + i * 2);
+  await page.goto(origin);
+  await page.locator('#btn-pl').click();
+  await page.locator('#show-local-audio').click();
+  await page.locator('#local-audio-files').setInputFiles([
+    { name: 'tone.mp3', mimeType: 'audio/mpeg', buffer: mp3 },
+    { name: 'tone.wav', mimeType: 'audio/wav', buffer: wav },
+  ]);
+  await page.waitForFunction(() => document.querySelectorAll('#local-audio-list [data-local-audio-id]').length === 2);
+  assert.equal(await page.locator('#local-audio-list [data-source="mp3"]').count(), 1);
+  assert.equal(await page.locator('#local-audio-list [data-source="wav"]').count(), 1);
+  await page.locator('#local-audio-list [data-source="mp3"]').click();
+  await page.waitForFunction(() => !localAudio.paused && localAudio.currentTime > 0.1);
+  assert.equal(await page.locator('#track-title').getAttribute('data-source'), 'mp3');
+  assert.match(await page.locator('#track-title').evaluate((element) => getComputedStyle(element, '::before').content), /MP3/);
+  await page.locator('#btn-video').click();
+  await page.locator('#video-close').click();
+  assert.equal(await page.evaluate(() => localAudio.paused), false);
+  if (name === 'Chromium') {
+    await page.evaluate(() => window.dispatchEvent(new Event('eraudio-window-minimized')));
+    assert.equal(await page.evaluate(() => localAudio.paused), false);
+  }
+  const identities = await page.evaluate(async () => {
+    const bytes = new Uint8Array(4 * 1024 * 1024 + 19);
+    bytes.set([82, 73, 70, 70], 0);
+    bytes.set([87, 65, 86, 69], 8);
+    const first = await ErAudioLocalAudio.identify(new File([bytes], 'first.wav'));
+    const renamed = await ErAudioLocalAudio.identify(new File([bytes], 'renamed.wav'));
+    bytes[bytes.length - 1] = 1;
+    const changed = await ErAudioLocalAudio.identify(new File([bytes], 'changed.wav'));
+    return [first.videoId, renamed.videoId, changed.videoId];
+  });
+  assert.equal(identities[0], identities[1]);
+  assert.notEqual(identities[0], identities[2]);
+  await page.waitForFunction(() => localAudio.currentTime >= 5.6, null, { timeout: 10000 });
+  await page.locator('.transport-btn[data-action="play"]').click();
+  await page.waitForFunction(() => localAudio.paused);
+  await page.waitForFunction(async () => (await listeningHistory.getAll()).videos.length > 0);
+  const history = await page.evaluate(async () => { await listeningHistory.queue; return listeningHistory.getAll(); });
+  assert.equal(history.videos[0].source, 'mp3');
+  assert.ok(history.spans[0].end >= 5);
+  await page.locator('.transport-btn[data-action="next"]').click();
+  await page.waitForFunction(() => !localAudio.paused && playingTrack.source === 'wav');
+  assert.equal(await page.locator('#track-title').getAttribute('data-source'), 'wav');
+  await page.evaluate(() => updateControl('speed', 1.25));
+  assert.equal(await page.evaluate(() => localAudio.playbackRate), 1.25);
+  await page.locator('.transport-btn[data-action="play"]').click();
+  await page.reload();
+  await page.locator('#btn-pl').click();
+  await page.locator('#show-local-audio').click();
+  assert.match(await page.locator('#local-audio-list [data-source="mp3"]').innerText(), /select file again/i);
+  let chooserPromise = page.waitForEvent('filechooser');
+  await page.locator('#local-audio-list [data-source="mp3"]').click();
+  let chooser = await chooserPromise;
+  await chooser.setFiles({ name: 'wrong.wav', mimeType: 'audio/wav', buffer: wav });
+  await page.waitForFunction(() => document.querySelector('#local-audio-status').textContent.includes('does not match'));
+  chooserPromise = page.waitForEvent('filechooser');
+  await page.locator('#local-audio-list [data-source="mp3"]').click();
+  chooser = await chooserPromise;
+  await chooser.setFiles({ name: 'renamed.mp3', mimeType: 'audio/mpeg', buffer: mp3 });
+  await page.waitForFunction(() => !localAudio.paused && playingTrack?.source === 'mp3');
+  assert.equal(await page.locator('#local-audio-list [data-local-audio-id]').count(), 2);
+  chooserPromise = page.waitForEvent('filechooser');
+  await page.locator('#local-audio-list [data-source="wav"]').click();
+  chooser = await chooserPromise;
+  await chooser.setFiles({ name: 'tone.wav', mimeType: 'audio/wav', buffer: wav });
+  await page.waitForFunction(() => !localAudio.paused && playingTrack?.source === 'wav');
+  await page.locator('#local-audio-list [data-source="mp3"]').click();
+  await page.waitForFunction(() => !localAudio.paused && playingTrack?.source === 'mp3');
+  await page.evaluate(() => {
+    window.YT = { PlayerState: { PLAYING: 1, PAUSED: 2, BUFFERING: 3, ENDED: 0, CUED: 5 } };
+    window.sourceSwitch = { state: 2, loads: [], stops: 0, id: '' };
+    ytReady = true;
+    ytPlayer = {
+      getPlayerState: () => window.sourceSwitch.state,
+      getVideoData: () => ({ video_id: window.sourceSwitch.id }),
+      getDuration: () => 10,
+      getCurrentTime: () => 0,
+      getPlaybackRate: () => 1,
+      getAvailablePlaybackRates: () => [0.5, 1, 1.5],
+      loadVideoById(id) { window.sourceSwitch.id = id; window.sourceSwitch.loads.push(id); window.sourceSwitch.state = 1; },
+      cueVideoById() {},
+      stopVideo() { window.sourceSwitch.stops++; window.sourceSwitch.state = 2; },
+      pauseVideo() { window.sourceSwitch.state = 2; },
+      setVolume() {}, setPlaybackRate() {},
+    };
+    addTrack('abcdefghijk');
+  });
+  await page.locator('#btn-vid').click();
+  await page.locator('#playlist-list [data-video-id="abcdefghijk"]').click();
+  assert.equal(await page.evaluate(() => localAudio.paused), true);
+  assert.deepEqual(await page.evaluate(() => window.sourceSwitch.loads), ['abcdefghijk']);
+  assert.equal(await page.locator('#track-title').getAttribute('data-source'), 'youtube');
+  await page.locator('#local-audio-list [data-source="mp3"]').click();
+  await page.waitForFunction(() => !localAudio.paused && playingTrack?.source === 'mp3');
+  assert.equal(await page.evaluate(() => window.sourceSwitch.stops), 1);
+  await page.evaluate(() => {
+    window.sourceSwitch.state = YT.PlayerState.PLAYING;
+    onPlayerStateChange({ data: YT.PlayerState.PLAYING });
+  });
+  assert.equal(await page.evaluate(() => window.sourceSwitch.state), 2);
+  assert.equal(await page.evaluate(() => localAudio.paused), false);
+  await page.locator('#local-audio-files').setInputFiles({
+    name: 'broken.mp3', mimeType: 'audio/mpeg', buffer: Buffer.from('not an audio file'),
+  });
+  await page.waitForFunction(() => document.querySelector('#local-audio-status').textContent.includes('not a supported'));
+  assert.equal(await page.locator('#local-audio-list [data-local-audio-id]').count(), 2);
+  await page.evaluate(() => { localAudio.currentTime = localAudio.duration - 0.2; });
+  await page.waitForFunction(() => playingTrack?.source === 'wav' && !localAudio.paused);
+});
+}
 
 test('playback start offers an optional refresh when a newer build is published', { timeout: 20000 }, async (t) => {
   const currentBuild = 'a'.repeat(40);
@@ -2260,9 +2407,13 @@ test('TOP and HIST converge in both directions across Chromium and Firefox', { t
   const db = testDatabase();
   t.after(() => db.close());
   const env = { GOOGLE_CLIENT_ID: audience, HISTORY_DB: db };
+  const uploadedRows = [];
   const endpoint = await serve(t, async (req, res) => {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
+    if (req.method === 'POST' && req.url === '/rows') {
+      uploadedRows.push(...JSON.parse(Buffer.concat(chunks).toString()).rows);
+    }
     const request = new Request(new URL(req.url, endpoint), {
       method: req.method, headers: req.headers, body: chunks.length ? Buffer.concat(chunks) : undefined,
     });
@@ -2420,7 +2571,10 @@ test('TOP and HIST converge in both directions across Chromium and Firefox', { t
     await waitForTop(page, 'PLAYS', [['b', 2, 20], ['z', 2, 20], ['a', 1, 10]]);
   }));
   const fixedNow = await first.page.evaluate(() => new Date(2026, 2, 9, 12).getTime());
-  await Promise.all([first, second].map(({ page }) => page.evaluate((now) => { Date.now = () => now; }, fixedNow)));
+  await Promise.all([first, second].map(({ page }) => page.evaluate((now) => {
+    window.realDateNow = Date.now;
+    Date.now = () => now;
+  }, fixedNow)));
   const recent = fixture([['a', fixedNow - 3600000]]);
   Object.assign(recent.spans[0], {
     sessionId: '00000000-0000-0000-0000-000000000001',
@@ -2469,4 +2623,26 @@ test('TOP and HIST converge in both directions across Chromium and Firefox', { t
   await reopenTop(second);
   await second.page.waitForFunction(async () => (await readHistory()).spans
     .some((span) => span.videoId === 'aaaaaaaaaaa' && span.playedAt === 999));
+  await Promise.all([first, second].map(({ page }) => page.evaluate(() => { Date.now = window.realDateNow; })));
+  await second.page.locator('#btn-pl').click();
+  await second.page.locator('#show-local-audio').click();
+  await second.page.locator('#local-audio-files').setInputFiles({
+    name: 'account-tone.mp3', mimeType: 'audio/mpeg',
+    buffer: await readFile(new URL('./fixtures/tone.mp3', import.meta.url)),
+  });
+  const localTrack = second.page.locator('#local-audio-list [data-source="mp3"]');
+  await localTrack.waitFor();
+  await localTrack.click();
+  await second.page.waitForFunction(() => !localAudio.paused && localAudio.currentTime >= 5.5);
+  await second.page.locator('.transport-btn[data-action="play"]').click();
+  await second.page.waitForFunction(async () => (await listeningHistory.getAll()).videos.some((video) => video.source === 'mp3'));
+  await second.page.waitForFunction(() => !historySyncBusy);
+  await second.page.evaluate(() => syncHistory());
+  await first.signIn.click();
+  await first.page.waitForFunction(() => Boolean(historySync?.token) && !historySyncBusy);
+  await first.page.evaluate(() => syncHistory());
+  await first.page.waitForFunction(async () => (await readHistory()).videos.some((video) => video.source === 'mp3'));
+  const localRows = uploadedRows.filter(({ data }) => data.videoId.startsWith('file_'));
+  assert.ok(localRows.some(({ type, data }) => type === 'video' && data.title === 'account-tone.mp3'));
+  assert.ok(localRows.every(({ data }) => !JSON.stringify(data).includes('\\')));
 });

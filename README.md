@@ -2,7 +2,7 @@
 
 **ErAudio:** /ɛr ˈɔdi.oʊ/ (“air-AW-dee-oh”)
 
-**YouTube Web Player with Pitchfork High-Granularity Control**
+**YouTube and local audio player with Pitchfork High-Granularity Control**
 
 **No installation. No browser extension. No account required to start listening.**
 
@@ -29,7 +29,7 @@ A retro YouTube audio web player interface inspired by the classic **Winamp 2.x 
 1. **Open the player:** <https://ericangleton.com/eraudio/>
 2. **Start listening:** Click **Open** and enter a YouTube link or video ID; no account needed. On later visits, the last video that played is selected and cued without playing automatically. Press **Play** to start it from the beginning. Previously added videos are still available in **YT**. The selection is stored in this browser; clearing site data removes it. Videos played from YouTube playlists or history are restored individually, not with their original playlist queue.
 3. **Optional account features:** **Sign in with Google** in the main window connects **TOP** and **HIST** sync without requesting YouTube access. To browse your YouTube playlists, separately select **CONNECT YOUTUBE** and authorize read-only access. Google may show an unverified-app warning for YouTube access until that permission is verified. The app supplies a public Google client ID; **API SETUP** accepts a YouTube Data API key for public video information. See [YouTube API setup](#youtube-api-setup) and [listening history sync](#private-listening-history-sync).
-4. **Show more windows:** **YT** opens the Videos window, **VID** shows the current video, **PL** opens detected chapters and timestamps, **DJ** opens the speed control, and **TOP** opens your listening history above the main player, ranked by total listening time. Use the **−** button in an optional pane’s top-right corner to hide it, and its main-player button to reopen it. **VID** moves the video into a floating player without pausing. Drag its title bar, or focus it and use the arrow keys to move it. The floating player starts at 480×270 when space permits; its minimize button reduces it to 200×200, and its maximize button or **VID** returns it to the pane. Closing the floating player pauses playback; pressing Play opens the pane and resumes.
+4. **Show more windows:** **YT** opens the YouTube Videos window, **VID** shows the current video, **PL** opens chapters and the local audio queue, **DJ** opens the speed control, and **TOP** opens your listening history above the main player, ranked by total listening time. In **PL**, choose **LOCAL FILES** and **+ ADD MP3 / WAV** to add files; select a track to play it. The queue remembers titles but asks you to select files again after a reload. Playback support depends on the browser and audio encoding. Use the **−** button in an optional pane’s top-right corner to hide it, and its main-player button to reopen it. **VID** moves the YouTube video into a floating player without pausing. Drag its title bar, or focus it and use the arrow keys to move it. The floating player starts at 480×270 when space permits; its minimize button reduces it to 200×200, and its maximize button or **VID** returns it to the pane. Closing the floating player pauses YouTube playback; pressing Play opens the pane and resumes. Local audio does not require the video pane.
 5. **See live audio levels:** Follow [Enable live audio levels](#enable-live-audio-levels) to share audio from the ErAudio tab.
 
 > If Google warns that an app is unverified, review the app identity and requested permissions before proceeding. Don't continue if you don't recognize or trust the app. Google identity connects history sync; read-only YouTube account access is optional.
@@ -48,7 +48,7 @@ Pasting links works this way. For YouTube API features, configure your own crede
 
 The optional Rust/Tauri desktop app shares the browser player's interface and code. This early beta is a work in progress: installed-app behavior and history sync still need verification, isolated audio capture remains disabled in release builds, and the installer is not Windows code-signed. Continue using the browser player for normal use.
 
-On desktop, playback pauses if the window is minimized, including while the floating player is open. These safeguards still need installed-app verification and do not establish overall YouTube policy compliance.
+On desktop, YouTube playback pauses if the window is minimized, including while the floating player is open. Local audio is not subject to that video-visibility safeguard. These safeguards still need installed-app verification and do not establish overall YouTube policy compliance.
 
 Visualizer fullscreen keeps the video visible in its floating player. If the video pane scrolls mostly out of view during playback, the player floats automatically. Playback pauses when the page is in a background tab, the player cannot be kept visible, or a modal dialog opens; it does not resume automatically. Dialogs temporarily hide the player so their contents and backdrop do not cover it.
 
@@ -76,6 +76,7 @@ History stays in browser storage unless you choose to sync it. Signing out does 
 
 * **Browser player:** HTML, CSS, and JavaScript provide the interface, player state, playlists, keyboard controls, visualizer, and BPM detection. The main experience does not require an installation or browser extension.
 * **YouTube playback:** **Open** accepts a video ID or URL. With optional read-only YouTube authorization, the **YT** pane can also browse the user's playlists. Playback uses the embedded YouTube player and the visible **VID** pane.
+* **Local audio:** **PL** contains an MP3/WAV queue alongside YouTube chapters. Files stay on the device; file names and content fingerprints are included in listening history and may sync if you sign in. Full paths and audio bytes are not sent to the history service.
 * **Playback and analysis:** The YouTube IFrame Player API provides supported playback rates, but the actual rate may differ from the requested value. In the browser, live visualization and automatic BPM use audio shared from the ErAudio tab with the user's permission. The embed does not provide independent pitch and tempo controls or stream bitrate/sample-rate readouts.
 * **Listening history:** History is stored locally, with optional Google sign-in and Cloudflare Worker/D1 sync. Signing out does not delete it.
 * **Windows desktop beta:** The optional Rust/Tauri app reuses the browser interface in WebView2. Desktop audio capture, the visualizer, automatic BPM, and automatic update installation remain disabled in release builds. See the [desktop guide](./desktop/README.md) for limitations.

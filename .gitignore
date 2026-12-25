@@ -5,6 +5,7 @@ cloudflare/wrangler.local.toml
 node_modules/
 *.mp3
 *.wav
+!tests/fixtures/tone.mp3
 dist/
 # Third-party Winamp skins for local testing; never commit or publish them.
 skins/

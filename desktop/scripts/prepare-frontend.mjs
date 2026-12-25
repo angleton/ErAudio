@@ -7,7 +7,7 @@ const root = resolve(desktop, '..');
 const output = join(desktop, 'frontend');
 await mkdir(output, { recursive: true });
 
-for (const name of ['ErAudio.json', 'app.js', 'history.js', 'history-sync.js', 'styles.css', 'privacy.html']) {
+for (const name of ['ErAudio.json', 'app.js', 'history.js', 'history-sync.js', 'local-audio.js', 'styles.css', 'privacy.html']) {
   await cp(join(root, name), join(output, name));
 }
 for (const name of ['bpm', 'visualizer', 'skin']) {

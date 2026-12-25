@@ -15,6 +15,7 @@ function openDesktop(invoke) {
   const accountControls = { after(element) { notices.set(element.id, element); } };
   const main = { prepend(element) { notices.set(element.id, element); } };
   const document = {
+    documentElement: { classList: { contains: () => false } },
     querySelector(selector) {
       return {
         '#btn-video': toggle, '.main-window': main, '#account-controls': accountControls,

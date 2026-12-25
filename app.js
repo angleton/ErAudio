@@ -170,6 +170,17 @@ const markerCommentSource = document.querySelector('#marker-comment-source');
 const markerInfo = document.querySelector('#marker-info');
 const markerSourceToggle = document.querySelector('#marker-source-toggle');
 const markerViewToggle = document.querySelector('#marker-view-toggle');
+const localAudioStatus = document.querySelector('#local-audio-status');
+const localAudioList = document.querySelector('#local-audio-list');
+const localAudioFiles = document.querySelector('#local-audio-files');
+const localAudio = new Audio();
+const localQueue = { id: 'local-audio', tracks: [] };
+const localQueueStorageKey = 'eraudio:local-audio-queue';
+let localAudioUrl = null;
+let localReselect = null;
+let localPendingPosition = 0;
+let localSelectionBusy = false;
+const isLocalAudio = (track = playingTrack) => track?.source === 'mp3' || track?.source === 'wav';
 const timeDisplay = document.querySelector('#time-display');
 const timerButton = document.querySelector('#timer-display');
 let showTimeRemaining = false;
@@ -211,6 +222,181 @@ function writeStoredValue(key, value) {
     fallbackStorage.set(key, value);
   }
 }
+
+function showPlaylistView(local) {
+  document.querySelector('#marker-panel').hidden = local;
+  document.querySelector('#local-audio-panel').hidden = !local;
+  document.querySelector('#show-markers').setAttribute('aria-pressed', String(!local));
+  document.querySelector('#show-local-audio').setAttribute('aria-pressed', String(local));
+  markerSourceToggle.hidden = local;
+  markerViewToggle.hidden = local || !playingTrack?.markers;
+  markerInfo.hidden = local;
+}
+
+document.querySelector('#show-markers').addEventListener('click', () => {
+  showPlaylistView(false);
+  markerRenderKey = '';
+  renderMarkers();
+});
+document.querySelector('#show-local-audio').addEventListener('click', () => showPlaylistView(true));
+
+function localAudioError(message, error) {
+  localAudioStatus.textContent = message;
+  if (error) console.error(message, error);
+  announceEvent({ type: 'error', name: message });
+}
+
+function persistLocalQueue() {
+  try {
+    localStorage.setItem(localQueueStorageKey, JSON.stringify(localQueue.tracks.map(({ videoId, title, source }) =>
+      ({ videoId, title, source }))));
+  } catch (error) {
+    localAudioError('The local queue could not be saved and may be lost after closing ErAudio.', error);
+  }
+}
+
+function renderLocalQueue() {
+  if (!localQueue.tracks.length) {
+    const empty = document.createElement('div');
+    empty.className = 'playlist-empty';
+    empty.textContent = 'Add local MP3 or WAV files to the queue.';
+    localAudioList.replaceChildren(empty);
+    return;
+  }
+  localAudioList.replaceChildren(...localQueue.tracks.map((track) => {
+    const row = document.createElement('div');
+    row.className = 'local-audio-row';
+    const play = document.createElement('button');
+    play.type = 'button';
+    play.className = 'playlist-item';
+    play.dataset.localAudioId = track.videoId;
+    play.textContent = `${track.title}${track.file ? '' : ' (select file again)'}`;
+    play.dataset.source = track.source;
+    play.setAttribute('aria-label', `${track.source.toUpperCase()} local file: ${play.textContent}`);
+    setNowPlaying(play, playbackHighlight?.videoId === track.videoId);
+    play.addEventListener('click', () => playLocalTrack(track));
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'pl-btn';
+    remove.textContent = '−';
+    remove.setAttribute('aria-label', `Remove ${track.title} from local queue`);
+    remove.addEventListener('click', () => {
+      if (playingTrack === track) {
+        stopPlayback();
+        playingTrack = null;
+        playingList = null;
+        if (localAudioUrl) {
+          URL.revokeObjectURL(localAudioUrl);
+          localAudioUrl = null;
+          localAudio.removeAttribute('src');
+          localAudio.load();
+        }
+        updateNowPlaying();
+      }
+      localQueue.tracks = localQueue.tracks.filter((candidate) => candidate !== track);
+      persistLocalQueue();
+      renderLocalQueue();
+    });
+    row.append(play, remove);
+    return row;
+  }));
+}
+
+function restoreLocalQueue() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(localQueueStorageKey) || '[]');
+    if (!Array.isArray(saved) || saved.some((entry) => !entry || !/^file_[A-Za-z0-9_-]{43}$/.test(entry.videoId)
+      || !['mp3', 'wav'].includes(entry.source) || typeof entry.title !== 'string'
+      || /[\\/]/.test(entry.title) || entry.title.length > 300)) throw new Error('Invalid local queue.');
+    localQueue.tracks = saved.map(({ videoId, source, title }) => ({ videoId, source, title }));
+  } catch (error) {
+    localAudioError('Could not restore the local queue. Existing saved data was not changed.', error);
+  }
+  renderLocalQueue();
+}
+
+function chooseLocalFiles(track = null, position = 0) {
+  if (localSelectionBusy) {
+    localAudioError('Wait for the current files to finish being identified.');
+    return;
+  }
+  localReselect = track ? { track, position } : null;
+  localAudioFiles.value = '';
+  localAudioFiles.click();
+}
+
+document.querySelector('#local-audio-add').addEventListener('click', () => chooseLocalFiles());
+localAudioFiles.addEventListener('change', async () => {
+  const files = Array.from(localAudioFiles.files);
+  const reselect = localReselect;
+  localReselect = null;
+  if (!files.length) return;
+  localSelectionBusy = true;
+  localAudioStatus.textContent = 'Identifying local audio files…';
+  let matched = false;
+  try {
+    for (const file of files) {
+      const { videoId, source } = await ErAudioLocalAudio.identify(file);
+      if (reselect && videoId !== reselect.track.videoId) continue;
+      let track = localQueue.tracks.find((entry) => entry.videoId === videoId);
+      if (!track) {
+        const title = file.name.split(/[\\/]/).pop().replace(/[\x00-\x1f\x7f]/g, '').slice(0, 300) || 'Local audio';
+        track = { videoId, source, title };
+        localQueue.tracks.push(track);
+      }
+      track.file = file;
+      matched = true;
+      if (reselect) playLocalTrack(track, reselect.position);
+    }
+    if (reselect && !matched) localAudioError('The selected file does not match the requested track. Select the original file.');
+    else localAudioStatus.textContent = 'Files stay on this device. Select a track to play it.';
+  } catch (error) {
+    localAudioError(`Could not add local audio: ${error.message}`, error);
+  } finally {
+    localSelectionBusy = false;
+    persistLocalQueue();
+    renderLocalQueue();
+  }
+});
+
+function requestLocalPlayback(track, position = 0) {
+  if (track.file) return true;
+  showPlaylistView(true);
+  if (document.querySelector('#playlist-window').hidden) document.querySelector('#btn-pl').click();
+  localAudioStatus.textContent = `Select ${track.title} again to play it.`;
+  chooseLocalFiles(track, position);
+  return false;
+}
+
+function playLocalTrack(track, position = 0) {
+  if (!requestLocalPlayback(track, position)) return;
+  cancelNudgePreview(true);
+  stopSpeedRamp();
+  listeningHistory.endSession();
+  playingList = localQueue;
+  playingTrack = track;
+  track.markers ||= { chapters: [], timestamps: [], duration: 0 };
+  pendingPlayerPlayback = false;
+  if (ytReady) ytPlayer.stopVideo();
+  localAudio.pause();
+  if (localAudioUrl) URL.revokeObjectURL(localAudioUrl);
+  localAudioUrl = URL.createObjectURL(track.file);
+  localPendingPosition = position;
+  localAudio.src = localAudioUrl;
+  localAudio.volume = Number(controls.volume.value) / 100;
+  localAudio.playbackRate = currentSpeedRate();
+  updateNowPlaying();
+  resetTransportDisplay();
+  renderLocalQueue();
+  void localAudio.play().catch((error) => {
+    if (playingTrack !== track) return;
+    localAudioError(`Could not play ${track.title}: ${error.message}`, error);
+    playbackWarning.textContent = 'Local audio could not start. Press Play to retry, or select a supported file.';
+    playbackWarning.hidden = false;
+  });
+}
+
+restoreLocalQueue();
 
 function parseYouTubeInput(value) {
   const input = String(value || '').trim();
@@ -989,20 +1175,33 @@ function updateNowPlaying() {
   renderMarkers();
   renderSavedLocations();
   if (!playingTrack) {
+    delete trackTitleDisplay.dataset.source;
+    trackTitleDisplay.removeAttribute('aria-label');
     trackTitleDisplay.textContent = idleTitle;
     return;
   }
   const index = (playingList?.tracks || []).indexOf(playingTrack);
+  trackTitleDisplay.dataset.source = isLocalAudio() ? playingTrack.source : 'youtube';
   trackTitleDisplay.textContent = `${index >= 0 ? `${index + 1}. ` : ''}${playingTrack.title}`;
+  trackTitleDisplay.setAttribute('aria-label', `${isLocalAudio() ? `Local ${playingTrack.source.toUpperCase()} file` : 'YouTube video'}: ${playingTrack.title}`);
 }
 
 function applyControl(name, value) {
+  if (isLocalAudio()) {
+    if (name === 'volume') localAudio.volume = Number(value) / 100;
+    if (name === 'speed') localAudio.playbackRate = Number(value);
+    return;
+  }
   if (!ytReady) return;
   if (name === 'volume') ytPlayer.setVolume(Number(value));
   if (name === 'speed') ytPlayer.setPlaybackRate(Number(value));
 }
 
 function updateActualSpeed() {
+  if (isLocalAudio()) {
+    speedActual.textContent = `Local actual: ${formatValue('speed', localAudio.playbackRate)} (${localAudio.playbackRate.toFixed(4)}x)`;
+    return;
+  }
   if (speedPlaybackError) {
     speedActual.textContent = 'YouTube actual: unavailable (video could not be played)';
     return;
@@ -1350,6 +1549,9 @@ function setPlaybackHighlight(next) {
     playlistList.querySelectorAll('[data-video-id]').forEach((item) => {
       setNowPlaying(item, item.dataset.videoId === next?.videoId);
     });
+    localAudioList.querySelectorAll('[data-local-audio-id]').forEach((item) => {
+      setNowPlaying(item, item.dataset.localAudioId === next?.videoId);
+    });
   }
   highlightPlayingMarker();
   historyList.querySelectorAll('[data-history-location]').forEach(highlightHistoryEntry);
@@ -1491,6 +1693,11 @@ function requireVisiblePlayer({ reveal = false } = {}) {
 }
 
 function pauseHiddenPlayback(message) {
+  if (isLocalAudio()) {
+    const state = ytReady && ytPlayer ? ytPlayer.getPlayerState() : null;
+    if (ytReady && (state === YT.PlayerState.PLAYING || state === YT.PlayerState.BUFFERING)) ytPlayer.pauseVideo();
+    return;
+  }
   const state = ytReady && ytPlayer ? ytPlayer.getPlayerState() : null;
   if (!pendingPlayerPlayback && (!ytReady || !ytPlayer
     || (state !== YT.PlayerState.PLAYING && state !== YT.PlayerState.BUFFERING))) return;
@@ -1509,6 +1716,10 @@ function pauseInvisiblePlayer() {
 }
 
 function handlePlayerViewportChange() {
+  if (isLocalAudio()) {
+    pauseHiddenPlayback();
+    return;
+  }
   const state = ytReady && ytPlayer ? ytPlayer.getPlayerState() : null;
   const playing = ytReady && ytPlayer && (state === YT.PlayerState.PLAYING || state === YT.PlayerState.BUFFERING);
   if (!playerVisible() && !document.hidden && !document.fullscreenElement
@@ -1591,6 +1802,14 @@ function seekToMarker(index) {
 }
 
 function playTrack(list, track, startSeconds, { automatic = false } = {}) {
+  if (isLocalAudio(track)) {
+    if (automatic && !track.file) {
+      localAudioError(`Select ${track.title} again before it can play.`);
+      return;
+    }
+    playLocalTrack(track, startSeconds || 0);
+    return;
+  }
   const canPlay = requireVisiblePlayer({ reveal: !automatic });
   if (!canPlay && !automatic) return;
   cancelNudgePreview(true);
@@ -1598,6 +1817,13 @@ function playTrack(list, track, startSeconds, { automatic = false } = {}) {
   listeningHistory.endSession();
   playingList = list;
   playingTrack = track;
+  localAudio.pause();
+  if (localAudioUrl) {
+    URL.revokeObjectURL(localAudioUrl);
+    localAudioUrl = null;
+    localAudio.removeAttribute('src');
+    localAudio.load();
+  }
   pendingPlayerPlayback = canPlay;
   updateNowPlaying();
   ensureMarkers(track);
@@ -1615,7 +1841,7 @@ function loadTrackIntoPlayer(list, track) {
   if (track === playingTrack) return;
   cancelNudgePreview(true);
   stopSpeedRamp();
-  const wasPlaying = ytReady && playingTrack
+  const wasPlaying = isLocalAudio() ? !localAudio.paused : ytReady && playingTrack
     && ytPlayer.getPlayerState() === YT.PlayerState.PLAYING;
   if (wasPlaying) {
     playTrack(list, track);
@@ -1624,6 +1850,13 @@ function loadTrackIntoPlayer(list, track) {
   listeningHistory.endSession();
   playingList = list;
   playingTrack = track;
+  localAudio.pause();
+  if (localAudioUrl) {
+    URL.revokeObjectURL(localAudioUrl);
+    localAudioUrl = null;
+    localAudio.removeAttribute('src');
+    localAudio.load();
+  }
   pendingPlayerPlayback = false;
   updateNowPlaying();
   ensureMarkers(track);
@@ -1636,6 +1869,10 @@ function stopPlayback() {
   cancelNudgePreview(true);
   listeningHistory.endSession();
   pendingPlayerPlayback = false;
+  if (isLocalAudio()) {
+    localAudio.pause();
+    if (Number.isFinite(localAudio.duration)) localAudio.currentTime = 0;
+  }
   if (ytReady) ytPlayer.stopVideo();
   resetTransportDisplay();
 }
@@ -2069,7 +2306,8 @@ function resetLiveTempo({ forgetBeat = false } = {}) {
 function seekPlayback(position) {
   cancelScrubberDrag();
   resetLiveTempo();
-  ytPlayer.seekTo(position, true);
+  if (isLocalAudio()) localAudio.currentTime = position;
+  else ytPlayer.seekTo(position, true);
 }
 
 document.addEventListener('visibilitychange', () => resetLiveTempo());
@@ -2307,6 +2545,17 @@ async function requestLiveLevels() {
 }
 
 function togglePlayback() {
+  if (isLocalAudio()) {
+    if (!playingTrack.file) {
+      requestLocalPlayback(playingTrack);
+    } else if (localAudio.paused) {
+      const track = playingTrack;
+      void localAudio.play().catch((error) => {
+        if (playingTrack === track) localAudioError(`Could not play ${track.title}: ${error.message}`, error);
+      });
+    } else localAudio.pause();
+    return;
+  }
   const wasPlaying = ytReady && playingTrack && !nudgePreview
     && ytPlayer.getPlayerState() === YT.PlayerState.PLAYING;
   cancelNudgePreview(true);
@@ -3164,6 +3413,7 @@ function trackHistoryMeta(track) {
   const markers = track.markers;
   return {
     videoId: track.videoId,
+    ...(isLocalAudio(track) ? { source: track.source } : {}),
     title: track.title,
     duration: (track === playingTrack && activeVideoDuration()) || markers?.duration || 0,
     chapters: markers?.chapters,
@@ -3173,6 +3423,15 @@ function trackHistoryMeta(track) {
 
 // Feeds the playback position to the history recorder; only the active, loaded video counts.
 function recordListening(state = ytReady ? ytPlayer.getPlayerState() : -1) {
+  if (isLocalAudio()) {
+    const track = playingTrack;
+    listeningHistory.update({
+      videoId: track.videoId, position: localAudio.currentTime,
+      playing: !localAudio.paused && !localAudio.ended,
+      rate: localAudio.playbackRate, getMeta: () => trackHistoryMeta(track),
+    });
+    return;
+  }
   if (!ytReady || !playingTrack) {
     listeningHistory.close();
     return;
@@ -3259,7 +3518,8 @@ function historyEntries(videos, spans, historyView) {
     segmentStats(videoSpans, segments).forEach((stat, index) => {
       if (!(stat.seconds > 0)) return;
       const segment = segments[index];
-      const name = segment.lead ? 'Before first marker' : segment.title || (markers.length ? `Part ${index + 1}` : 'Whole video');
+      const name = segment.lead ? 'Before first marker' : segment.title
+        || (markers.length ? `Part ${index + 1}` : localFile ? 'Whole track' : 'Whole video');
       entries.push({
         videoId: video.videoId,
         source,
@@ -3307,9 +3567,20 @@ function updateHistoryColumns(historyView) {
   });
 }
 
-function playHistoryEntry({ videoId, start, title }) {
+function playHistoryEntry({ videoId, start, title, source }) {
   if (videoId.startsWith('file_')) {
-    historyStatus('Select this local audio file again to play it. Local-file playback is not available yet.');
+    if (!['mp3', 'wav'].includes(source)) {
+      historyStatus('The local audio format is unavailable. Add the file to the local queue to play it.');
+      return;
+    }
+    let track = localQueue.tracks.find((entry) => entry.videoId === videoId);
+    if (!track) {
+      track = { videoId, source, title: title.split(/[\\/]/).pop().slice(0, 300) };
+      localQueue.tracks.push(track);
+      persistLocalQueue();
+      renderLocalQueue();
+    }
+    playLocalTrack(track, start);
     return;
   }
   if (!ytReady) {
@@ -3360,7 +3631,7 @@ async function renderHistory() {
   const totalSeconds = spans.reduce((sum, span) => sum + (span.end - span.start), 0);
   const totalPlays = videos.reduce((sum, video) => sum + (video.plays || 0), 0);
   historyInfo.textContent = videos.length || spans.length
-    ? `${videos.length} VIDEOS / ${videos.some((video) => video.incompletePlays) ? '≥' : ''}${totalPlays} PLAYS / ${formatDuration(totalSeconds)}`
+    ? `${videos.length} ${videos.some((video) => video.videoId.startsWith('file_')) ? 'TRACKS' : 'VIDEOS'} / ${videos.some((video) => video.incompletePlays) ? '≥' : ''}${totalPlays} PLAYS / ${formatDuration(totalSeconds)}`
     : historyPeriod.value === 'all' ? 'NO HISTORY' : 'NO HISTORY IN PERIOD';
   if (!entries.length) {
     historyResults.textContent = '';
@@ -3385,6 +3656,7 @@ async function renderHistory() {
     item.setAttribute('role', 'listitem');
     const button = document.createElement('button');
     button.className = 'playlist-item history-item';
+    button.dataset.source = entry.source || 'youtube';
     button.type = 'button';
     const barWidth = !(entry.seconds > 0) ? 0 : maxSeconds === minSeconds ? 100
       : 1 + 99 * (entry.seconds - minSeconds) / (maxSeconds - minSeconds);
@@ -3397,13 +3669,14 @@ async function renderHistory() {
     }
     highlightHistoryEntry(button);
     if (button.dataset.historyLocation === focusedLocation) nextFocus = button;
-    const title = `${entry.source ? `[${entry.source.toUpperCase()}] ` : ''}${entry.title}${entry.label ? ` / ${entry.label}` : ''}`;
+    const title = `${entry.title}${entry.label ? ` / ${entry.label}` : ''}`;
+    const sourceLabel = entry.source ? `Local ${entry.source.toUpperCase()} file` : 'YouTube video';
     const count = `${entry.incompletePlays ? '≥' : ''}${entry.listens}`;
     const time = formatDuration(entry.seconds);
     const length = entry.length === null ? '--' : formatDuration(entry.length);
     const countLabel = historyView === 'videos' ? 'PLAYS' : 'LISTENS';
-    button.dataset.copyText = `${entry.rank}. ${title} / ${countLabel} ${count} / LISTEN TIME ${time} / DURATION ${length}`;
-    button.setAttribute('aria-label', `Rank ${entry.rank}. ${title}. ${countLabel} ${count}. Listening time ${time}. Duration ${length}.`);
+    button.dataset.copyText = `${entry.rank}. ${entry.source ? `${sourceLabel}: ` : ''}${title} / ${countLabel} ${count} / LISTEN TIME ${time} / DURATION ${length}`;
+    button.setAttribute('aria-label', `Rank ${entry.rank}. ${sourceLabel}. ${title}. ${countLabel} ${count}. Listening time ${time}. Duration ${length}.`);
     const cells = [
       ['history-rank', String(entry.rank)], ['history-title', title],
       ['history-count history-metric', count], ['history-time history-metric', time],
@@ -3429,8 +3702,7 @@ function historyStatus(message) {
 
 function playRecentEntry(entry) {
   if (entry.videoId.startsWith('file_')) {
-    recentMessage.textContent = 'Select this local audio file again to play it. Local-file playback is not available yet.';
-    announceEvent({ type: 'history', name: recentMessage.textContent });
+    playHistoryEntry(entry);
     return;
   }
   if (!ytReady) {
@@ -3484,15 +3756,17 @@ async function renderRecentHistory() {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'playlist-item recent-item';
+      button.dataset.source = entry.source || 'youtube';
       button.dataset.recentKey = entry.key;
       button.dataset.videoId = entry.videoId;
       button.dataset.recentStart = String(entry.start);
       const date = new Date(entry.playedAt).toLocaleString();
       const start = formatClock(entry.start);
-      const title = `${entry.source ? `[${entry.source.toUpperCase()}] ` : ''}${entry.title}`;
-      const text = `${date}. ${title}. Start ${start}.${entry.legacy ? ' Older recorded range; session unknown.' : ''}`;
+      const title = entry.title;
+      const sourceLabel = entry.source ? `Local ${entry.source.toUpperCase()} file` : 'YouTube video';
+      const text = `${date}. ${entry.source ? `${sourceLabel}. ` : ''}${title}. Start ${start}.${entry.legacy ? ' Older recorded range; session unknown.' : ''}`;
       button.dataset.copyText = text;
-      button.setAttribute('aria-label', text);
+      button.setAttribute('aria-label', entry.source ? text : `${sourceLabel}. ${text}`);
       if (entry.key === focusedKey) nextFocus = button;
       for (const [className, value] of [['recent-date', date], ['recent-title', title], ['recent-start', start]]) {
         const cell = document.createElement('span');
@@ -3727,6 +4001,10 @@ async function checkForAppUpdate() {
 appUpdateButtons.forEach((button) => button.addEventListener('click', () => window.location.reload()));
 
 function onPlayerStateChange(event) {
+  if (isLocalAudio()) {
+    if (event.data === YT.PlayerState.PLAYING || event.data === YT.PlayerState.BUFFERING) ytPlayer.pauseVideo();
+    return;
+  }
   if (event.data === YT.PlayerState.PLAYING && !requireVisiblePlayer()) {
     pendingPlayerPlayback = false;
     ytPlayer.pauseVideo();
@@ -3784,6 +4062,7 @@ function onPlayerStateChange(event) {
 }
 
 function onPlayerError(event) {
+  if (isLocalAudio()) return;
   window.ErAudioDesktop?.playbackError();
   cancelScrubberDrag();
   playerIsPlaying = false;
@@ -3816,7 +4095,7 @@ function initYouTubePlayer() {
         onReady: () => {
           ytReady = true;
           ytPlayer.setVolume(Number(controls.volume.value));
-          if (playingTrack) {
+          if (playingTrack && !isLocalAudio()) {
             if (pendingPlayerPlayback && requireVisiblePlayer()) ytPlayer.loadVideoById(playingTrack.videoId);
             else {
               pendingPlayerPlayback = false;
@@ -3826,6 +4105,7 @@ function initYouTubePlayer() {
         },
         onStateChange: onPlayerStateChange,
         onPlaybackRateChange: (event) => {
+          if (isLocalAudio()) return;
           const rate = Number(event?.data);
           if (liveTempoRate !== null && Number.isFinite(rate) && rate > 0) {
             liveTempo.scaleBeat(rate / liveTempoRate, performance.now());
@@ -3855,6 +4135,16 @@ function initYouTubePlayer() {
 
   setInterval(() => {
     updateActualSpeed();
+    if (isLocalAudio()) {
+      recordListening();
+      if (!localAudio.paused) setPlaybackHighlight({ videoId: playingTrack.videoId, position: localAudio.currentTime });
+      if (!scrubbing) {
+        const duration = currentDuration();
+        updateTimeDisplay(localAudio.currentTime, duration);
+        if (duration > 0) controls.scrubber.value = (localAudio.currentTime / duration) * 100;
+      }
+      return;
+    }
     if (!ytReady || !playingTrack) return;
     renderSavedLocations();
     const state = ytPlayer.getPlayerState();
@@ -3869,6 +4159,62 @@ function initYouTubePlayer() {
     if (duration > 0) controls.scrubber.value = (position / duration) * 100;
   }, 250);
 }
+
+localAudio.addEventListener('loadedmetadata', () => {
+  if (!isLocalAudio()) return;
+  if (localPendingPosition > 0) {
+    localAudio.currentTime = Math.min(localPendingPosition, localAudio.duration);
+    localPendingPosition = 0;
+  }
+  if (!Number.isFinite(localAudio.duration) || localAudio.duration <= 0) return;
+  playingTrack.duration = formatClock(localAudio.duration);
+  playingTrack.markers.duration = localAudio.duration;
+  updateTimeDisplay(localAudio.currentTime, localAudio.duration);
+  refreshHeat();
+});
+localAudio.addEventListener('play', () => {
+  if (!isLocalAudio() || localAudio.paused) return;
+  playerIsPlaying = true;
+  liveLevelsPaused = false;
+  liveTempoRate = localAudio.playbackRate;
+  updateBeatLight();
+  playbackWarning.hidden = true;
+  updatePlayButton(true);
+  window.ErAudioDesktop?.playbackState(1);
+  setPlaybackHighlight({ videoId: playingTrack.videoId, position: localAudio.currentTime });
+  recordListening();
+});
+localAudio.addEventListener('ratechange', () => {
+  if (!isLocalAudio()) return;
+  const rate = localAudio.playbackRate;
+  if (liveTempoRate !== null) liveTempo.scaleBeat(rate / liveTempoRate, performance.now());
+  liveTempoRate = rate;
+  resetLiveTempo();
+  updateActualSpeed();
+});
+localAudio.addEventListener('pause', () => {
+  if (!isLocalAudio() || !localAudio.paused) return;
+  recordListening();
+  playerIsPlaying = false;
+  liveLevelsPaused = true;
+  resetLiveTempo();
+  updatePlayButton(false);
+  setPlaybackHighlight(null);
+  window.ErAudioDesktop?.playbackState(2);
+});
+localAudio.addEventListener('ended', () => {
+  if (!isLocalAudio()) return;
+  listeningHistory.endSession();
+  if (!stepTrack(1, { wrap: false, automatic: true })) resetTransportDisplay();
+});
+localAudio.addEventListener('error', () => {
+  if (!isLocalAudio() || !localAudio.error) return;
+  const message = 'This local file could not be decoded. It may be damaged or use an unsupported audio encoding.';
+  localAudioError(message);
+  playbackWarning.textContent = message;
+  playbackWarning.hidden = false;
+  window.ErAudioDesktop?.playbackError();
+});
 
 function addTrack(videoId) {
   const list = favoriteLists[0];
@@ -3926,6 +4272,7 @@ function announceEvent(detail) {
 
 // The player reports 0 until a video has loaded, so fall back to the track's known duration.
 function currentDuration() {
+  if (isLocalAudio()) return Number.isFinite(localAudio.duration) ? localAudio.duration : 0;
   const playerDuration = ytReady ? ytPlayer.getDuration() : 0;
   if (playerDuration > 0) return playerDuration;
   const [minutes, seconds] = String(playingTrack?.duration || '').split(':').map(Number);
@@ -3966,6 +4313,7 @@ function loadSavedLocations() {
 }
 
 function activeVideoDuration() {
+  if (isLocalAudio()) return Number.isFinite(localAudio.duration) && localAudio.duration > 0 ? localAudio.duration : 0;
   if (!ytReady || !playingTrack || ytPlayer.getVideoData?.()?.video_id !== playingTrack.videoId) return 0;
   const duration = ytPlayer.getDuration();
   return Number.isFinite(duration) && duration > 0 ? duration : 0;
@@ -4056,6 +4404,10 @@ function renderSavedLocations() {
 }
 
 function addSavedLocation() {
+  if (isLocalAudio()) {
+    memoryError('Saved locations for local files are not available yet.');
+    return;
+  }
   const duration = activeVideoDuration();
   const state = ytReady ? ytPlayer.getPlayerState() : null;
   if (!duration || (state !== YT.PlayerState.PLAYING && state !== YT.PlayerState.PAUSED)) {
@@ -4465,7 +4817,7 @@ document.querySelectorAll('[data-control]').forEach((control) => {
       const duration = currentDuration();
       const target = (Number(control.value) / 100) * duration;
       updateTimeDisplay(target, duration);
-      if (ytReady && playingTrack) seekPlayback(target);
+      if ((ytReady || isLocalAudio()) && playingTrack) seekPlayback(target);
     }
     const value = control.dataset.control === 'speed' ? String(currentSpeedRate()) : control.value;
     announceEvent({ type: 'change', name: control.dataset.control, value });
@@ -4480,7 +4832,7 @@ function cancelScrubberDrag(event) {
   scrubberPreview.hidden = true;
   if (controls.scrubber.hasPointerCapture(pointerId)) controls.scrubber.releasePointerCapture(pointerId);
   const duration = currentDuration();
-  const position = ytReady ? ytPlayer.getCurrentTime() : 0;
+  const position = isLocalAudio() ? localAudio.currentTime : ytReady ? ytPlayer.getCurrentTime() : 0;
   controls.scrubber.value = duration > 0 ? (position / duration) * 100 : 0;
   updateTimeDisplay(position, duration);
   announceEvent({ type: 'cancel', name: 'scrubber' });
@@ -4497,7 +4849,7 @@ controls.scrubber.addEventListener('pointerdown', (event) => {
   if (event.button !== 0 || !event.isPrimary || scrubberDrag) return;
   event.preventDefault();
   const duration = currentDuration();
-  if (!ytReady || !playingTrack || !(duration > 0)) {
+  if ((!ytReady && !isLocalAudio()) || !playingTrack || !(duration > 0)) {
     announceEvent({ type: 'error', name: 'Load a video with a known duration before seeking.' });
     return;
   }
@@ -4566,7 +4918,7 @@ controls.scrubber.addEventListener('keydown', (event) => {
   event.preventDefault();
   if (scrubberDrag) return;
   const duration = currentDuration();
-  if (!ytReady || !playingTrack || !(duration > 0)) {
+  if ((!ytReady && !isLocalAudio()) || !playingTrack || !(duration > 0)) {
     announceEvent({ type: 'error', name: 'Load a video with a known duration before seeking.' });
     return;
   }
@@ -4750,7 +5102,8 @@ document.addEventListener('click', (event) => {
   if (button.dataset.action === 'add-url') showInputDialog('add');
 
   if (button.dataset.action === 'play') togglePlayback();
-  if (button.dataset.action === 'pause' && ytReady && playingTrack) {
+  if (button.dataset.action === 'pause' && isLocalAudio()) togglePlayback();
+  else if (button.dataset.action === 'pause' && ytReady && playingTrack) {
     cancelNudgePreview(true);
     if (ytPlayer.getPlayerState() === YT.PlayerState.PAUSED) {
       if (requireVisiblePlayer({ reveal: true })) ytPlayer.playVideo();
@@ -4761,7 +5114,7 @@ document.addEventListener('click', (event) => {
   if (button.dataset.action === 'next' || button.dataset.action === 'previous') {
     const step = button.dataset.action === 'next' ? 1 : -1;
     announceEvent({ type: 'click', name: button.dataset.action });
-    if (transportMode === 'markers') stepMarker(step);
+    if (transportMode === 'markers' && !isLocalAudio()) stepMarker(step);
     else stepTrack(step);
     return;
   }
@@ -4836,6 +5189,7 @@ const copyNotice = document.querySelector('#copy-notice');
 const copyMenu = document.querySelector('#copy-menu');
 const copyMenuItems = [...copyMenu.querySelectorAll('[role="menuitem"]')];
 const removeVideoMenuItem = copyMenu.querySelector('[data-remove-video]');
+const copyLinkMenuItem = copyMenu.querySelector('[data-copy="link"]');
 let copyNoticeTimer = null;
 let copySelection = null;
 
@@ -4866,6 +5220,7 @@ function closeCopyMenu(restoreFocus = false) {
         : isRecentItem ? Number(item.dataset.recentStart)
           : isHistoryItem && item.hasAttribute('data-history-end') ? Number(item.dataset.historyStart) : null,
     };
+    copyLinkMenuItem.hidden = copySelection.videoId?.startsWith('file_') === true;
     removeVideoMenuItem.hidden = !track || videoList !== favoriteLists[0];
     copyMenu.hidden = false;
     const itemRect = item.getBoundingClientRect();
@@ -5144,7 +5499,8 @@ async function startSpeedRamp(direction) {
   await stepConfigReady;
   if (speedRamp !== ramp) return;
 
-  const availableRates = ytReady && playingTrack ? ytPlayer.getAvailablePlaybackRates() : [];
+  const availableRates = isLocalAudio() ? [speedLimits.min, speedLimits.max]
+    : ytReady && playingTrack ? ytPlayer.getAvailablePlaybackRates() : [];
   const rates = availableRates.filter((rate) => Number.isFinite(rate) && rate > 0);
   if (!rates.length) {
     stopSpeedRamp();
@@ -5167,7 +5523,8 @@ async function startSpeedRamp(direction) {
     return;
   }
 
-  speedRampMessage.textContent = 'YouTube playback changes in supported rate steps, not continuously.';
+  speedRampMessage.textContent = isLocalAudio() ? 'Local playback speed changes smoothly.'
+    : 'YouTube playback changes in supported rate steps, not continuously.';
   const startedAt = performance.now();
   const ratePerMs = stepConfig.ramp.percentPerSecond / 100 / 1000;
   ramp.timer = setInterval(() => {
@@ -5455,6 +5812,18 @@ function nudgePosition(direction) {
     return;
   }
   const duration = activeVideoDuration();
+  if (isLocalAudio()) {
+    if (!duration || !Number.isFinite(localAudio.currentTime)) {
+      nudgeError('Play or pause a loaded audio file before nudging.');
+      return;
+    }
+    const target = Math.max(0, Math.min(duration, localAudio.currentTime + direction * 60 / bpm / 16));
+    seekPlayback(target);
+    controls.scrubber.value = target / duration * 100;
+    updateTimeDisplay(target, duration);
+    nudgeMessage.textContent = `Moved to ${formatLocationTime(target)}.`;
+    return;
+  }
   const state = ytReady ? ytPlayer.getPlayerState() : null;
   if (!duration || (!nudgePreview && state !== YT.PlayerState.PLAYING && state !== YT.PlayerState.PAUSED)) {
     nudgeError('Play or pause a loaded video before nudging.');

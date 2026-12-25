@@ -33,7 +33,7 @@ const fixture = zipSync({
 for (const [name, engine] of [['chromium', chromium], ['firefox', firefox]]) {
   test(`classic skins lock native size and restore the resizable player (${name})`, async (t) => {
     const root = new URL('../', import.meta.url);
-    const allowed = new Set(['index.html', 'styles.css', 'app.js', 'history.js', 'history-sync.js',
+    const allowed = new Set(['index.html', 'styles.css', 'app.js', 'history.js', 'history-sync.js', 'local-audio.js',
       'bpm/tempo.js', 'visualizer/spectrum.js', 'visualizer/drawn-spectrum.js',
       'skin/skin.js', 'skin/vendor/fflate.js']);
     const server = createServer(async (req, res) => {
@@ -99,7 +99,7 @@ for (const [name, engine] of [['chromium', chromium], ['firefox', firefox]]) {
       assert.match(await pane.locator('.title-bar').evaluate((el) => getComputedStyle(el).backgroundImage), /data:image\/png/);
       assert.match(await pane.evaluate((el) => getComputedStyle(el).backgroundImage), /data:image\/png/);
       assert.match(await pane.locator('.playlist-footer').evaluate((el) => getComputedStyle(el).backgroundImage), /data:image\/png/);
-      assert.match(await pane.locator('.playlist-list').evaluate((el) => getComputedStyle(el).fontFamily), /Arial/i);
+      assert.match(await pane.locator('.playlist-list:visible').evaluate((el) => getComputedStyle(el).fontFamily), /Arial/i);
     }
     for (const action of ['add-url', 'remove-track', 'select-all']) {
       const button = page.locator(`#videos-window [data-action="${action}"]`);
