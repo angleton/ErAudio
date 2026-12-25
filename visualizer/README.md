@@ -39,7 +39,7 @@ In [drawn-spectrum.js](./drawn-spectrum.js), `lifetimeMs` controls how long a co
 
 ## How the renderer is called
 
-`new ErAudioSpectrum(canvas, drawing, sampleRate, fftSize, now)` creates a renderer for a canvas and its 2D context. `sampleRate` and `fftSize` describe the frequency data, and `now` is the starting time in milliseconds.
+`new ErAudioSpectrum(canvas, drawing, sampleRate, fftSize, now, options)` creates a renderer for a canvas and its 2D context. `sampleRate` and `fftSize` describe the frequency data, and `now` is the starting time in milliseconds. The optional `options` object accepts `idleStartup: true` to show the one-time startup sweep; it defaults to false.
 
 On each animation frame, the caller invokes `draw(bins, bandCount, now, paused, ratio, showPeaks)`:
 
@@ -50,7 +50,11 @@ On each animation frame, the caller invokes `draw(bins, bandCount, now, paused, 
 - `showPeaks` is optional and defaults to true. When false, peak markers are hidden while their timing continues; the player exposes this as **DECAYING PEAKS** in the right-click settings.
 - After `draw()`, `bandLevels` contains the normalized live levels used by the freehand spectra.
 
+Call `cancelIdleStartup()` when playback starts to immediately clear an active sweep and its synthetic peaks, even before audio arrives. It has no effect after the sweep has ended or been canceled.
+
 The player handles capture and calls the renderer; the preview creates its own synthetic bins. Neither the renderer nor the preview needs a Google account.
+
+When audio sharing starts while playback is idle, the player opts into a one-time full-height startup sweep. The fill falls at `peakFallPerMs`, the same rate as the existing peak markers, to show that capture started even in silence. Playback or detected audio immediately cancels the sweep and its synthetic peaks; actual audio levels remain separate from this visual effect and continue to drive BPM detection and freehand spectra. Starting sharing during playback skips the sweep. The standalone preview does not opt in.
 
 In the player, the visualizer's **−** button hides the spectrum, leaving the timer-and-title strip; **+** shows it again and restores the previous player height. The layout is controlled by `.visualizer-minimized` in [../styles.css](../styles.css), and the toggle is wired in [../app.js](../app.js). Drawing pauses while hidden, but audio capture and BPM detection continue.
 

@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const SpectrumVisualizer = require('../visualizer/spectrum.js');
 
-function fixture() {
+function fixture(options) {
   const canvas = { clientWidth: 320, clientHeight: 80, width: 0, height: 0 };
   const drawing = {
     lines: [],
@@ -28,8 +28,64 @@ function fixture() {
     arc(x, y) { this.dots.push([x, y]); },
     roundRect(x, y, width, height, radius) { this.peaks.push([x, y, width, height, radius]); },
   };
-  return { canvas, drawing, visualizer: new SpectrumVisualizer(canvas, drawing, 32000, 64, 0) };
+  return { canvas, drawing, visualizer: new SpectrumVisualizer(canvas, drawing, 32000, 64, 0, options) };
 }
+
+test('idle sharing starts full and decays at the normal peak rate without inventing audio levels', () => {
+  const { drawing, visualizer } = fixture({ idleStartup: true });
+  const silence = new Float32Array(32).fill(-Infinity);
+  visualizer.draw(silence, 512, 0, true, 1);
+  assert.equal(drawing.lines[1][1], 0);
+  assert.ok(drawing.dots.length > 0);
+  assert.ok(visualizer.bandLevels.every((level) => level === 0));
+
+  visualizer.draw(silence, 512, 500, true, 1);
+  assert.ok(Math.abs(drawing.lines[1][1] - 32) < 0.001);
+  assert.ok(drawing.dots[0][1] > 0);
+  visualizer.draw(silence, 512, 1250, true, 1);
+  assert.equal(drawing.lines[1][1], 80);
+  visualizer.draw(silence, 512, 1500, true, 1);
+  assert.equal(drawing.dots.length, 0);
+  visualizer.draw(silence, 16, 2000, true, 1);
+  assert.equal(drawing.peaks.length, 0);
+
+  const hiddenPeaks = fixture({ idleStartup: true });
+  hiddenPeaks.visualizer.draw(silence, 16, 0, true, 1, false);
+  assert.equal(hiddenPeaks.visualizer.bandTops[0], 0);
+  assert.equal(hiddenPeaks.drawing.peaks.length, 0);
+  const ordinary = fixture();
+  ordinary.visualizer.draw(silence, 512, 0, false, 1);
+  assert.equal(ordinary.drawing.lines[1][1], 80);
+});
+
+test('live audio or playback immediately replaces the idle startup sweep', () => {
+  const { drawing, visualizer } = fixture({ idleStartup: true });
+  const bins = new Float32Array(32).fill(-Infinity);
+  visualizer.draw(bins, 512, 0, false, 1);
+  bins.fill(-55);
+  visualizer.draw(bins, 512, 100, false, 1);
+  const actualLevel = 35 / 65;
+  assert.ok(Math.abs(drawing.lines[1][1] - 80 * (1 - actualLevel)) < 0.001);
+  assert.ok(Math.abs(visualizer.heldPeaks[0] - actualLevel) < 0.001);
+  bins.fill(-Infinity);
+  visualizer.draw(bins, 512, 200, false, 1);
+  assert.equal(drawing.lines[1][1], 80, 'the sweep does not restart after sound stops');
+
+  const silentPlayback = fixture({ idleStartup: true });
+  silentPlayback.visualizer.draw(bins, 512, 0, false, 1);
+  silentPlayback.visualizer.cancelIdleStartup();
+  silentPlayback.visualizer.draw(bins, 512, 10, false, 1);
+  assert.equal(silentPlayback.drawing.lines[1][1], 80);
+  assert.equal(silentPlayback.drawing.dots.length, 0);
+
+  const trailingPeaks = fixture({ idleStartup: true });
+  trailingPeaks.visualizer.draw(bins, 512, 0, false, 1);
+  trailingPeaks.visualizer.draw(bins, 512, 1250, false, 1);
+  bins.fill(-88);
+  trailingPeaks.visualizer.draw(bins, 512, 1260, false, 1);
+  assert.ok(Math.abs(trailingPeaks.visualizer.heldPeaks[0] - 2 / 65) < 0.001,
+    'quiet audio also replaces synthetic peaks after the fill has finished falling');
+});
 
 test('pause holds the spectrum fill while its peak dot holds and falls', () => {
   const { drawing, visualizer } = fixture();

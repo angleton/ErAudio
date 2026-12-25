@@ -1161,6 +1161,7 @@ test('live spectrum uses the shared renderer and stops sampling while paused', {
     });
     window.MediaStream = class {};
     window.spectrumReads = 0;
+    window.spectrumValue = -55;
     window.AudioContext = class {
       sampleRate = 44100;
       state = 'running';
@@ -1168,7 +1169,7 @@ test('live spectrum uses the shared renderer and stops sampling while paused', {
         return {
           fftSize: 0,
           get frequencyBinCount() { return this.fftSize / 2; },
-          getFloatFrequencyData(bins) { window.spectrumReads++; bins.fill(-55); },
+          getFloatFrequencyData(bins) { window.spectrumReads++; bins.fill(window.spectrumValue); },
         };
       }
       createMediaStreamSource() { return { connect() {} }; }
@@ -1183,16 +1184,26 @@ test('live spectrum uses the shared renderer and stops sampling while paused', {
   });
   await page.goto(origin);
   await page.evaluate(() => {
+    window.spectrumFrames = [];
     const draw = ErAudioSpectrum.prototype.draw;
     ErAudioSpectrum.prototype.draw = function (...args) {
       window.lastShowPeaks = args[5];
-      return draw.apply(this, args);
+      const result = draw.apply(this, args);
+      window.spectrumFrames.push({
+        top: this.bandTops[0] / this.canvas.height,
+        level: this.bandLevels[0],
+        peak: this.heldPeaks[0],
+      });
+      return result;
     };
   });
   const share = page.getByRole('button', { name: 'SHARE TAB AUDIO FOR VISUALIZER' });
   assert.match(await page.locator('#live-level-status').textContent(), /Enable the visualizer and BPM/);
   await share.click();
   await page.waitForFunction(() => window.spectrumReads > 2);
+  const firstAudibleFrame = await page.evaluate(() => window.spectrumFrames[0]);
+  assert.ok(firstAudibleFrame.top > 0 && firstAudibleFrame.level > 0,
+    'already-audible audio takes precedence over the startup sweep');
   await page.evaluate(() => { playerIsPlaying = true; });
   await page.waitForFunction(() => liveTempo.previous !== null);
   assert.ok(await page.evaluate(() => Math.abs(performance.now() - liveTempo.previous.now) < 250),
@@ -1226,6 +1237,53 @@ test('live spectrum uses the shared renderer and stops sampling while paused', {
   await page.evaluate(() => window.stopSharedAudio());
   assert.equal(await share.isVisible(), true);
   assert.match(await page.locator('#live-level-status').textContent(), /restore the visualizer and BPM/);
+
+  await page.evaluate(() => {
+    window.spectrumValue = -Infinity;
+    window.spectrumFrames = [];
+    liveLevelsPaused = true;
+  });
+  await share.click();
+  await page.waitForFunction(() => window.spectrumFrames.some((frame) => frame.top > 0 && frame.top < 1));
+  const idleFrame = await page.evaluate(() => window.spectrumFrames[0]);
+  assert.equal(idleFrame.top, 0, 'silent sharing starts full even while paused');
+  assert.equal(idleFrame.level, 0, 'synthetic levels do not reach the audio-reactive display');
+  await page.evaluate(() => {
+    window.spectrumFrames = [];
+    playerIsPlaying = true;
+    liveLevelsPaused = false;
+  });
+  await page.waitForFunction(() => window.spectrumFrames.length > 0);
+  assert.equal(await page.evaluate(() => window.spectrumFrames[0].top), 1,
+    'starting playback cancels the sweep even before audio arrives');
+  await page.evaluate(() => window.stopSharedAudio());
+
+  await page.evaluate(() => {
+    playerIsPlaying = false;
+    window.spectrumFrames = [];
+  });
+  await share.click();
+  assert.equal(await page.evaluate(() => window.spectrumFrames[0].top), 0,
+    'restarting sharing starts a fresh confirmation');
+  await page.evaluate(() => {
+    window.spectrumFrames = [];
+    window.spectrumValue = -55;
+  });
+  await page.waitForFunction(() => window.spectrumFrames.length > 0);
+  const liveFrame = await page.evaluate(() => window.spectrumFrames[0]);
+  assert.ok(liveFrame.top > 0 && liveFrame.top < 1 && liveFrame.level > 0 && liveFrame.peak < 1,
+    'audio immediately replaces both the synthetic fill and peaks');
+  await page.evaluate(() => window.stopSharedAudio());
+
+  await page.evaluate(() => {
+    playerIsPlaying = true;
+    window.spectrumValue = -Infinity;
+    window.spectrumFrames = [];
+  });
+  await share.click();
+  assert.equal(await page.evaluate(() => window.spectrumFrames[0].top), 1,
+    'sharing during playback skips the sweep even before audio arrives');
+  await page.evaluate(() => window.stopSharedAudio());
   assert.deepEqual(errors, []);
   await page.reload();
   await openSpectrumSettings();

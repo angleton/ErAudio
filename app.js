@@ -2260,8 +2260,10 @@ async function requestLiveLevels() {
     if (stopped) return;
     liveLevelSetup.hidden = true;
     const startTime = performance.now();
-    const visualizer = new ErAudioSpectrum(spectrum, drawing, context.sampleRate, analyzer.fftSize, startTime);
+    const visualizer = new ErAudioSpectrum(spectrum, drawing, context.sampleRate, analyzer.fftSize, startTime,
+      { idleStartup: !playerIsPlaying });
     function drawSpectrum(now) {
+      if (playerIsPlaying) visualizer.cancelIdleStartup();
       if (playerIsPlaying && !scrubbing && !nudgePreview && !document.hidden) {
         tempoAnalyzer.getFloatFrequencyData(tempoBins);
         for (let band = 0; band < levels.length; band++) {

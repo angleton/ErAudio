@@ -14,13 +14,21 @@
   const ledMaxHeight = 16;
 
   class SpectrumVisualizer {
-    constructor(canvas, drawing, sampleRate, fftSize, now) {
+    constructor(canvas, drawing, sampleRate, fftSize, now, { idleStartup = false } = {}) {
       this.canvas = canvas;
       this.drawing = drawing;
       this.highHz = Math.min(highHzLimit, sampleRate / 2);
       this.hzPerBin = sampleRate / fftSize;
       this.bandEdges = [];
       this.lastFrameTime = now;
+      this.idleStartupAt = idleStartup ? now : null;
+    }
+
+    cancelIdleStartup() {
+      if (this.idleStartupAt === null) return;
+      this.idleStartupAt = null;
+      this.heldPeaks?.fill(0);
+      this.holdUntil?.fill(0);
     }
 
     draw(bins, bandCount, now, paused, ratio, showPeaks = true) {
@@ -35,6 +43,11 @@
         this.bandTops = new Float32Array(bandCount);
         this.bandLevels = new Float32Array(bandCount);
       }
+      if (this.idleStartupAt !== null && bins.some((level) => level > quietDb)) {
+        this.cancelIdleStartup();
+      }
+      const startupLevel = this.idleStartupAt === null
+        ? 0 : Math.max(0, 1 - Math.max(0, now - this.idleStartupAt) * peakFallPerMs);
       if (canvas.width !== width) canvas.width = width;
       if (canvas.height !== height) canvas.height = height;
       drawing.clearRect(0, 0, width, height);
@@ -61,8 +74,9 @@
         if (peak === -Infinity && this.bandEdges[band] < bins.length) {
           peak = bins[this.bandEdges[band]];
         }
-        const level = Math.min(1, Math.max(0, (peak - quietDb) / (loudDb - quietDb)));
-        this.bandLevels[band] = level;
+        const actualLevel = Math.min(1, Math.max(0, (peak - quietDb) / (loudDb - quietDb)));
+        this.bandLevels[band] = actualLevel;
+        const level = Math.max(actualLevel, startupLevel);
         spectrumTop = height * (1 - level);
         const ledTop = height - Math.round(level * rowCount) * rowHeight;
         this.bandTops[band] = spectrumTop + (ledTop - spectrumTop) * ledStrength;
@@ -73,12 +87,15 @@
         colors.addColorStop(center, `hsl(${hue} 100% 55%)`);
         const fallingMs = Math.max(0, now - Math.max(this.lastFrameTime, this.holdUntil[band]));
         const fallingPeak = Math.max(0, this.heldPeaks[band] - fallingMs * peakFallPerMs);
-        if (!paused && level > 0 && level >= fallingPeak) {
+        if ((!paused || startupLevel > 0) && level > 0 && level >= fallingPeak) {
           this.heldPeaks[band] = level;
           this.holdUntil[band] = now + peakHoldMs;
         } else {
           this.heldPeaks[band] = fallingPeak;
         }
+      }
+      if (this.idleStartupAt !== null && startupLevel === 0 && this.heldPeaks.every((peak) => peak === 0)) {
+        this.idleStartupAt = null;
       }
       drawing.lineTo(width, spectrumTop);
       drawing.lineTo(width, height);
