@@ -290,7 +290,7 @@ body {
 }
 
 .video-window {
-  --video-resize-height: 8px;
+  --video-resize-height: 12px;
   position: relative;
   z-index: 31;
   container-type: inline-size;
@@ -342,15 +342,20 @@ body {
   z-index: 31;
   display: grid;
   grid-template-rows: 24px auto var(--video-resize-height);
-  width: calc(var(--video-width) + 2px);
+  width: var(--video-width);
   height: auto;
   min-height: 0;
   aspect-ratio: auto;
   overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  pointer-events: none;
 }
 
 .video-window.video-floating.video-expanded {
-  --video-width: min(480px, max(200px, 100vw - 2px));
+  --video-width: min(480px, max(200px, 100vw));
 }
 
 .video-window.video-floating #yt-player {
@@ -359,12 +364,14 @@ body {
   width: 100%;
   height: auto;
   aspect-ratio: 16 / 9;
+  pointer-events: auto;
 }
 
 .title-bar.video-floating-title {
   height: 24px;
   touch-action: none;
   cursor: grab;
+  pointer-events: auto;
 }
 
 .video-floating-title[hidden] {
@@ -395,23 +402,23 @@ body {
   right: auto;
   bottom: auto;
   display: block;
-  width: 100%;
-  height: 8px;
-  padding: 0 4px;
+  justify-self: end;
+  width: 24px;
+  height: 12px;
+  padding: 0;
   border: 0;
-  border-top: 1px solid #666677;
-  background: #202028;
+  background: transparent;
   color: var(--accent-gold);
   cursor: nwse-resize;
   touch-action: none;
-  text-align: right;
+  pointer-events: auto;
 }
 
 .video-resize::before {
   content: '';
   position: absolute;
-  right: 4px;
-  bottom: 1px;
+  right: 3px;
+  bottom: 3px;
   width: 5px;
   height: 5px;
   border-top: 2px solid currentColor;

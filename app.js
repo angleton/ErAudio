@@ -1675,8 +1675,8 @@ videoWindow.addEventListener('pointermove', (event) => {
 });
 videoWindow.addEventListener('lostpointercapture', () => { videoDrag = null; });
 function resizeFloatingVideo(width, custom = true) {
-  const barHeight = parseFloat(getComputedStyle(videoWindow).getPropertyValue('--video-resize-height'));
-  const maxWidth = Math.max(200, Math.min(innerWidth - 2, (innerHeight - 26 - barHeight) * 16 / 9));
+  const handleHeight = parseFloat(getComputedStyle(videoWindow).getPropertyValue('--video-resize-height'));
+  const maxWidth = Math.max(200, Math.min(innerWidth, (innerHeight - 24 - handleHeight) * 16 / 9));
   const videoWidth = Math.max(200, Math.min(width, maxWidth));
   videoCustomWidth = custom ? videoWidth : null;
   videoWindow.style.setProperty('--video-width', `${videoWidth}px`);

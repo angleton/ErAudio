@@ -2379,7 +2379,7 @@ for (const browserType of [chromium, firefox]) test(`VID floats the same playing
     assert.equal(await frame.evaluate((element) => element === window.originalPlayerFrame), true);
     assert.deepEqual(await page.evaluate(() => window.playerEvents), events);
     const largeFrame = await frame.boundingBox();
-    assert.equal(largeFrame.width, Math.min(480, width - 2));
+    assert.equal(largeFrame.width, Math.min(480, width));
     assert.ok(Math.abs(largeFrame.height - largeFrame.width * 9 / 16) < 1);
     const closeBox = await page.locator('#video-close').boundingBox();
     assert.ok(closeBox.y + closeBox.height <= largeFrame.y, 'controls must not cover the player');
@@ -2531,8 +2531,13 @@ for (const browserType of [chromium, firefox]) test(`floating video resizes with
   assert.equal(await page.evaluate(() => ytPlayer.getCurrentTime()), 42);
   assert.equal(await frame.evaluate((element) => element === window.originalPlayerFrame), true);
   const grip = await resize.boundingBox();
-  assert.ok(grip.y >= box.y + box.height, 'resize grip must not cover the player');
-  assert.equal(grip.height, 8);
+  assert.equal(grip.y, box.y + box.height, 'resize handle must sit outside the video');
+  assert.equal(grip.x + grip.width, box.x + box.width, 'resize handle must align with the right edge');
+  assert.equal(grip.height, 12);
+  assert.deepEqual(await pane.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { border: style.borderWidth, background: style.backgroundColor, shadow: style.boxShadow };
+  }), { border: '0px', background: 'rgba(0, 0, 0, 0)', shadow: 'none' });
   const arrowDirection = await resize.evaluate((element) => {
     const transform = new DOMMatrix(getComputedStyle(element, '::before').transform);
     const tip = new DOMPoint(1, -1).matrixTransform(transform);
@@ -2541,12 +2546,19 @@ for (const browserType of [chromium, firefox]) test(`floating video resizes with
   assert.deepEqual(arrowDirection, { x: 1, y: 1 }, 'resize arrow must point down and right');
   assert.equal(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.id,
     { x: box.x + 10, y: box.y + 10 }), 'yt-player');
+  assert.equal(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.id,
+    { x: box.x + box.width - 1, y: box.y + box.height - 1 }), 'yt-player');
+  assert.equal(await page.evaluate(({ x, y }) => Boolean(document.elementFromPoint(x, y)?.closest('#video-window')),
+    { x: box.x + 10, y: grip.y + grip.height / 2 }), false);
 
   await page.evaluate(() => positionFloatingVideo(0, 50));
   await drag(360, 200);
   box = await frame.boundingBox();
-  assert.equal(box.width, 998);
-  assert.ok(Math.abs(box.height - 998 * 9 / 16) < 1);
+  assert.equal(box.width, 1000);
+  assert.ok(Math.abs(box.height - 1000 * 9 / 16) < 1);
+  await page.evaluate(() => positionFloatingVideo(10000, 10000));
+  const edgeGrip = await resize.boundingBox();
+  assert.ok(edgeGrip.x >= 0 && edgeGrip.y >= 0 && edgeGrip.x + edgeGrip.width <= 1000 && edgeGrip.y + edgeGrip.height <= 800);
   assert.equal(await page.evaluate(() => playerVisible()), true);
   await drag(-900, -600);
   box = await frame.boundingBox();
@@ -2587,7 +2599,7 @@ for (const browserType of [chromium, firefox]) test(`floating video resizes with
   await page.locator('#video-expand').click();
   assert.equal(await resize.isHidden(), true);
   await page.locator('#btn-video').click();
-  assert.equal((await frame.boundingBox()).width, 218);
+  assert.equal((await frame.boundingBox()).width, 220);
   await page.locator('#video-close').click();
   assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 2);
 });
