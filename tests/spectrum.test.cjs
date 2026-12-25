@@ -40,11 +40,12 @@ test('idle sharing starts full and decays at the normal peak rate without invent
   assert.ok(visualizer.bandLevels.every((level) => level === 0));
 
   visualizer.draw(silence, 512, 500, true, 1);
-  assert.ok(Math.abs(drawing.lines[1][1] - 32) < 0.001);
+  assert.ok(Math.abs(drawing.lines[1][1] - 40) < 0.001);
   assert.ok(drawing.dots[0][1] > 0);
-  visualizer.draw(silence, 512, 1250, true, 1);
+  visualizer.draw(silence, 512, 1000, true, 1);
   assert.equal(drawing.lines[1][1], 80);
-  visualizer.draw(silence, 512, 1500, true, 1);
+  assert.ok(drawing.dots.length > 0);
+  visualizer.draw(silence, 512, 1250, true, 1);
   assert.equal(drawing.dots.length, 0);
   visualizer.draw(silence, 16, 2000, true, 1);
   assert.equal(drawing.peaks.length, 0);
@@ -80,9 +81,10 @@ test('live audio or playback immediately replaces the idle startup sweep', () =>
 
   const trailingPeaks = fixture({ idleStartup: true });
   trailingPeaks.visualizer.draw(bins, 512, 0, false, 1);
-  trailingPeaks.visualizer.draw(bins, 512, 1250, false, 1);
+  trailingPeaks.visualizer.draw(bins, 512, 1000, false, 1);
+  assert.ok(trailingPeaks.visualizer.heldPeaks[0] > 2 / 65);
   bins.fill(-88);
-  trailingPeaks.visualizer.draw(bins, 512, 1260, false, 1);
+  trailingPeaks.visualizer.draw(bins, 512, 1010, false, 1);
   assert.ok(Math.abs(trailingPeaks.visualizer.heldPeaks[0] - 2 / 65) < 0.001,
     'quiet audio also replaces synthetic peaks after the fill has finished falling');
 });
