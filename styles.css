@@ -416,7 +416,7 @@ body {
   height: 5px;
   border-top: 2px solid currentColor;
   border-right: 2px solid currentColor;
-  transform: rotate(45deg);
+  transform: rotate(90deg);
 }
 
 .video-resize:focus-visible {

@@ -2533,6 +2533,12 @@ for (const browserType of [chromium, firefox]) test(`floating video resizes with
   const grip = await resize.boundingBox();
   assert.ok(grip.y >= box.y + box.height, 'resize grip must not cover the player');
   assert.equal(grip.height, 8);
+  const arrowDirection = await resize.evaluate((element) => {
+    const transform = new DOMMatrix(getComputedStyle(element, '::before').transform);
+    const tip = new DOMPoint(1, -1).matrixTransform(transform);
+    return { x: tip.x, y: tip.y };
+  });
+  assert.deepEqual(arrowDirection, { x: 1, y: 1 }, 'resize arrow must point down and right');
   assert.equal(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.id,
     { x: box.x + 10, y: box.y + 10 }), 'yt-player');
 
