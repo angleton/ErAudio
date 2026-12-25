@@ -7,8 +7,8 @@ broader installed-app behavior, and incremental cross-device history sync still
 need verification. The installer is not Windows code-signed. Continue using the
 browser player for normal use.
 
-Get the [beta release and notes](https://github.com/angleton/ErAudio/releases/tag/desktop-beta-5)
-or download the [Windows x64 installer](https://github.com/angleton/ErAudio/releases/download/desktop-beta-5/ErAudio-Desktop-beta-5-x64-setup.exe).
+Get the [beta release and notes](https://github.com/angleton/ErAudio/releases/tag/desktop-beta-6)
+or download the [Windows x64 installer](https://github.com/angleton/ErAudio/releases/download/desktop-beta-6/ErAudio-Desktop-beta-6-x64-setup.exe).
 
 The **VID** button moves the video between its pane and a draggable floating
 player without pausing. Its video area stays at 16:9 and starts at up to
@@ -113,7 +113,7 @@ On Windows the prototype requests exclusive access to its WebView2 profile for
 audio isolation. If the profile cannot be opened, startup reports an error
 instead of using a shared profile. An experimental process-loopback capture is
 available in the current source's debug and release builds when the user clicks
-**ENABLE DESKTOP AUDIO VISUALIZER**. The published beta 5 installer does not
+**ENABLE DESKTOP AUDIO VISUALIZER**. The published beta 6 installer does not
 include it yet. A device-backed test verifies isolation between
 two synthetic audio processes. An opt-in integration test also exercises a
 local WAV in the actual desktop WebView, checks that the spectrum responds,

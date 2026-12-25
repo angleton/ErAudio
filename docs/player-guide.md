@@ -58,7 +58,7 @@ The embedded YouTube player appears in a video pane with a thin beveled border a
 
 ### Enable live audio levels
 
-In the Windows desktop build from current source, click **ENABLE DESKTOP AUDIO VISUALIZER** to analyze the app's player audio locally for the spectrum and automatic BPM. It does not use screen or tab sharing, and playback still works if capture fails. Audio-device changes still need testing; the published beta 5 installer does not include desktop capture.
+In the Windows desktop build from current source, click **ENABLE DESKTOP AUDIO VISUALIZER** to analyze the app's player audio locally for the spectrum and automatic BPM. It does not use screen or tab sharing, and playback still works if capture fails. Audio-device changes still need testing; the published beta 6 installer does not include desktop capture.
 
 In the browser:
 
