@@ -7,15 +7,15 @@ broader installed-app behavior, and incremental cross-device history sync still
 need verification. The installer is not Windows code-signed. Continue using the
 browser player for normal use.
 
-Get the [beta release and notes](https://github.com/angleton/ErAudio/releases/tag/desktop-beta-7)
-or download the [Windows x64 installer](https://github.com/angleton/ErAudio/releases/download/desktop-beta-7/ErAudio-Desktop-beta-7-x64-setup.exe).
+Get the [beta release and notes](https://github.com/angleton/ErAudio/releases/tag/desktop-beta-8)
+or download the [Windows x64 installer](https://github.com/angleton/ErAudio/releases/download/desktop-beta-8/ErAudio-Desktop-beta-8-x64-setup.exe).
 
 The **VID** button moves the video between its pane and a draggable floating
 player without pausing. Its video area stays at 16:9 and starts at up to
 480×270 when space permits; minimize reduces it to 200×112.5, and maximize
-returns it to the pane. In the current source, drag the arrow just below the
+returns it to the pane. Drag the arrow just below the
 video's bottom-right corner, or focus it and use the arrow keys, to resize down
-to 200×112.5. Beta 7 instead uses a bottom resize bar.
+to 200×112.5.
 Closing it pauses
 YouTube playback. For local audio, **VID** instead hides or reopens the video
 pane without pausing. Visualizer fullscreen keeps the floating video visible. Playback
@@ -113,7 +113,7 @@ details. Logging failures during startup and playback are displayed in the app.
 On Windows the prototype requests exclusive access to its WebView2 profile for
 audio isolation. If the profile cannot be opened, startup reports an error
 instead of using a shared profile. An experimental process-loopback capture is
-available in beta 7 and in the current source's debug and release builds when
+available in beta 8 and in the current source's debug and release builds when
 the user clicks **ENABLE DESKTOP AUDIO VISUALIZER**. A device-backed test verifies isolation between
 two synthetic audio processes. An opt-in integration test also exercises a
 local WAV in the actual desktop WebView, checks that the spectrum responds,

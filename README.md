@@ -8,7 +8,7 @@
 
 Open [ErAudio](https://ericangleton.com/eraudio/) in your browser for Winamp-inspired YouTube playback, precise speed controls, and private listening statistics. Google sign-in is optional for history sync; live audio visualization and automatic BPM detection require permission to share the ErAudio tab's audio.
 
-An optional Windows desktop beta is available from [GitHub Releases](https://github.com/angleton/ErAudio/releases/tag/desktop-beta-7), including a [Windows x64 installer](https://github.com/angleton/ErAudio/releases/download/desktop-beta-7/ErAudio-Desktop-beta-7-x64-setup.exe). It is an early prerelease with the limitations described below.
+An optional Windows desktop beta is available from [GitHub Releases](https://github.com/angleton/ErAudio/releases/tag/desktop-beta-8), including a [Windows x64 installer](https://github.com/angleton/ErAudio/releases/download/desktop-beta-8/ErAudio-Desktop-beta-8-x64-setup.exe). It is an early prerelease with the limitations described below.
 
 Select the **?** button in the main title bar to open this documentation on GitHub.
 
@@ -60,7 +60,7 @@ On desktop, YouTube playback pauses if the window is minimized, including while 
 
 Visualizer fullscreen keeps the video visible in its floating player. If the video pane scrolls mostly out of view during playback, the player floats automatically. Playback pauses when the page is in a background tab, the player cannot be kept visible, or a modal dialog opens; it does not resume automatically. Dialogs temporarily hide the player so their contents and backdrop do not cover it.
 
-See the [desktop guide](./desktop/README.md) for development, build, and installer details, and the [beta release notes](https://github.com/angleton/ErAudio/releases/tag/desktop-beta-7) for known limitations.
+See the [desktop guide](./desktop/README.md) for development, build, and installer details, and the [beta release notes](https://github.com/angleton/ErAudio/releases/tag/desktop-beta-8) for known limitations.
 
 ## Guides
 
