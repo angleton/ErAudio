@@ -2,7 +2,6 @@
 title: "ErAudio Desktop: Bringing the Web Player to Windows"
 date: 2026-12-22
 description: Bringing ErAudio to Windows, and the work of keeping YouTube's player visible in the desktop beta.
-pinned: true
 ---
 
 ErAudio began as a browser-based YouTube player inspired by Winamp and Pitchfork: open a page, start listening, and have fine-grained control over playback speed without installing an app or extension. Along the way it grew a DJ pane, listening history, and a live visualizer. The browser remains the easiest way to use it, and that is not changing.
