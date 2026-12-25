@@ -4,7 +4,7 @@
   const quietDb = -90;
   const loudDb = -25;
   const peakHoldMs = 200;
-  const peakFallPerMs = 0.0003;
+  const peakFallPerMs = 0.001;
   const peakColor = '#fff';
   const ledTransitionBands = 512;
   const ledMinimumBands = 16;
