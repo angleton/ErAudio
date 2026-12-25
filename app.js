@@ -2280,7 +2280,7 @@ function renderMainBpm() {
   liveBpm.classList.toggle('active', bpm !== null);
   const description = tappedBpm !== null ? 'Manually tapped tempo'
     : 'Estimated tempo of the shared tab audio at the current playback speed';
-  liveBpm.title = `${description}. Tap in time with the music to measure BPM.`;
+  liveBpm.title = `${description}. Tap here or press either Shift key in time with the music to measure BPM.`;
   liveBpm.setAttribute('aria-label', `${label}. Tap to measure BPM`);
 }
 
@@ -2644,16 +2644,16 @@ document.addEventListener('keydown', (event) => {
   const editableTarget = isEditableKeyboardTarget(target);
   if (event.key !== ' ') return;
   if (editableTarget) return;
-  if (!event.shiftKey && target instanceof Element && target.closest('.skin-pane-toggle')) return;
+  if (event.shiftKey) {
+    // Prevent native button activation from turning Shift+Space into a BPM tap.
+    if (target instanceof Element && target.closest('#live-bpm, [data-bpm]')) event.preventDefault();
+    return;
+  }
+  if (target instanceof Element && target.closest('.skin-pane-toggle')) return;
   event.preventDefault();
   event.stopPropagation();
   if (event.repeat) return;
-  if (event.shiftKey) {
-    const bpmButton = target instanceof Element ? target.closest('[data-bpm]') : null;
-    tapBpm(bpmButton || liveBpm);
-  } else {
-    togglePlayback();
-  }
+  togglePlayback();
 }, { capture: true });
 
 // Single place that applies a resolved video title to the playlist and now-playing display.
