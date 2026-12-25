@@ -24,6 +24,103 @@ test('update checkpoints preserve listening history', async (t) => {
   t.after(() => browser.close());
   const origin = `http://127.0.0.1:${server.address().port}`;
 
+  await t.test('local-file history exports and imports without changing legacy exports', async () => {
+    const page = await browser.newPage();
+    try {
+      await page.goto(origin);
+      const result = await page.evaluate(async () => {
+        const source = new ErAudioHistory.ListeningHistory('local-file-export');
+        const destination = new ErAudioHistory.ListeningHistory('local-file-import');
+        await source.init();
+        await destination.init();
+        const fileId = `file_${'A'.repeat(43)}`;
+        const legacy = ErAudioHistory.ListeningHistory.exportSnapshot({ videos: [], spans: [] });
+        const input = {
+          type: 'eraudio-listening-history', version: 2,
+          videos: [{ videoId: fileId, title: 'tone.mp3', source: 'mp3', duration: 12,
+            chapters: [], timestamps: [], plays: 1, lastPlayed: 100 }],
+          spans: [{ videoId: fileId, start: 0, end: 10, playedAt: 100 }],
+        };
+        await source.importData(input);
+        const exported = await source.exportData();
+        await destination.importData(exported);
+        const restored = await destination.getAll();
+        const legacyError = await destination.importData({ ...input, version: 1 })
+          .then(() => null, (error) => error.message);
+        const pathError = await destination.importData({
+          ...input, videos: [{ ...input.videos[0], title: 'C:\\private\\tone.mp3' }],
+        }).then(() => null, (error) => error.message);
+        source.db.close();
+        destination.db.close();
+        return { legacy, exported, restored, legacyError, pathError };
+      });
+      assert.equal(result.legacy.version, 1);
+      assert.equal(result.exported.version, 2);
+      assert.equal(result.restored.videos[0].source, 'mp3');
+      assert.equal(result.restored.spans[0].end, 10);
+      assert.match(result.legacyError, /invalid entries/i);
+      assert.match(result.pathError, /invalid entries/i);
+    } finally {
+      await page.close();
+    }
+  });
+
+  await t.test('older clients see only YouTube history and cannot erase local-file history', async () => {
+    const page = await browser.newPage();
+    try {
+      await page.goto(origin);
+      const result = await page.evaluate(async () => {
+        const history = new ErAudioHistory.ListeningHistory('rollback-history');
+        await history.init();
+        const fileId = `file_${'A'.repeat(43)}`;
+        const youtubeId = 'abcdefghijk';
+        await history.importData({
+          type: 'eraudio-listening-history', version: 2,
+          videos: [
+            { videoId: fileId, title: 'tone.wav', source: 'wav' },
+            { videoId: youtubeId, title: 'YouTube' },
+          ],
+          spans: [
+            { videoId: fileId, start: 0, end: 10, playedAt: 100 },
+            { videoId: youtubeId, start: 0, end: 10, playedAt: 100 },
+          ],
+        });
+        history.closeDatabase();
+        const legacyDb = await new Promise((resolve, reject) => {
+          const open = indexedDB.open('rollback-history', 2);
+          open.onsuccess = () => resolve(open.result);
+          open.onerror = () => reject(open.error);
+        });
+        const tx = legacyDb.transaction(['videos', 'spans'], 'readwrite');
+        const legacyVideos = await new Promise((resolve, reject) => {
+          const req = tx.objectStore('videos').getAll();
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+        tx.objectStore('videos').clear();
+        tx.objectStore('spans').clear();
+        await new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onabort = () => reject(tx.error); });
+        legacyDb.close();
+        const updated = new ErAudioHistory.ListeningHistory('rollback-history');
+        await updated.init();
+        const restored = await updated.getAll();
+        await updated.clear({ preserveLocalFiles: true });
+        const preserved = await updated.getAll();
+        await updated.clear();
+        const cleared = await updated.getAll();
+        updated.closeDatabase();
+        return { legacyVideos, restored, preserved, cleared };
+      });
+      assert.deepEqual(result.legacyVideos.map((entry) => entry.videoId), ['abcdefghijk']);
+      assert.equal(result.restored.videos[0].source, 'wav');
+      assert.equal(result.restored.spans.length, 1);
+      assert.equal(result.preserved.videos[0].source, 'wav');
+      assert.deepEqual(result.cleared, { videos: [], spans: [] });
+    } finally {
+      await page.close();
+    }
+  });
+
   await t.test('a counted play resumes without losing time or counting twice', async () => {
     const page = await browser.newPage();
     try {

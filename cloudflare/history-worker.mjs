@@ -4,6 +4,7 @@ const googleKeysUrl = 'https://www.googleapis.com/oauth2/v3/certs';
 const googleTokenUrl = 'https://oauth2.googleapis.com/token';
 const youtubeScope = 'https://www.googleapis.com/auth/youtube.readonly';
 const videoId = /^[A-Za-z0-9_-]{11}$/;
+const localFileId = /^file_[A-Za-z0-9_-]{43}$/;
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 const decode = (part) => Uint8Array.from(atob(part.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 const parse = (part) => JSON.parse(new TextDecoder().decode(decode(part)));
@@ -112,7 +113,7 @@ const markersValid = (markers) => Array.isArray(markers)
 
 function normalize(row, device) {
   const data = row?.data;
-  if (typeof data?.videoId !== 'string' || !videoId.test(data.videoId)) return null;
+  if (typeof data?.videoId !== 'string' || (!videoId.test(data.videoId) && !localFileId.test(data.videoId))) return null;
   if (row.type === 'span' && nonnegative(data.start) && nonnegative(data.end) && data.end > data.start
     && nonnegative(data.playedAt)) {
     const { videoId, start, end, playedAt, playedUntil, sessionId, sessionStartedAt } = data;
@@ -126,11 +127,14 @@ function normalize(row, device) {
   }
   if (row.type === 'video' && typeof data.title === 'string' && data.title.length <= 300
     && nonnegative(data.duration) && Number.isSafeInteger(data.plays) && data.plays >= 0
-    && nonnegative(data.lastPlayed) && markersValid(data.chapters) && markersValid(data.timestamps)) {
-    const { videoId, title, duration, chapters, timestamps, plays, lastPlayed } = data;
+    && nonnegative(data.lastPlayed) && markersValid(data.chapters) && markersValid(data.timestamps)
+    && (localFileId.test(data.videoId)
+      ? ['mp3', 'wav'].includes(data.source) && !/[\\/]/.test(data.title) : data.source === undefined)) {
+    const { videoId, title, duration, chapters, timestamps, plays, lastPlayed, source } = data;
     const clean = (markers) => markers.map(({ start, title }) => ({ start, title }));
     return { key: `v:${device}:${videoId}`, payload: JSON.stringify({
       videoId, title, duration, chapters: clean(chapters), timestamps: clean(timestamps), plays, lastPlayed,
+      ...(source ? { source } : {}),
     }), span: false };
   }
   return null;
@@ -470,7 +474,7 @@ export default {
           await db.prepare('INSERT OR IGNORE INTO history_accounts (account) VALUES (?)').bind(account).run();
           state = await db.prepare('SELECT epoch, revision FROM history_accounts WHERE account = ?').bind(account).first();
         }
-        return reply({ account, email, ...state, periodHistory: true,
+        return reply({ account, email, ...state, periodHistory: true, localFiles: true,
           ...(identity.paired ? { paired: true, expiresAt: identity.expiresAt } : {}) });
       }
       if (request.method === 'GET' && url.pathname === '/rows') {
@@ -486,9 +490,10 @@ export default {
             ORDER BY revision, id LIMIT 100`).bind(account, from, id, until),
         ]);
         if (state.results[0]?.epoch !== epoch) return reply({ error: 'History was cleared. Refresh sync.' }, 409);
-        const rows = page.results.map(({ item_key, payload }) => ({ key: item_key, data: JSON.parse(payload) }));
+        const rows = page.results.map(({ item_key, payload }) => ({ key: item_key, data: JSON.parse(payload) }))
+          .filter(({ data }) => url.searchParams.get('localFiles') === '1' || !localFileId.test(data.videoId));
         const last = page.results.at(-1);
-        return reply({ rows, next: rows.length === 100 ? [last.revision, last.id] : null });
+        return reply({ rows, next: page.results.length === 100 ? [last.revision, last.id] : null });
       }
       if (request.method === 'POST' && url.pathname === '/rows') {
         const reader = request.body?.getReader();
@@ -541,13 +546,20 @@ export default {
         if (!url.searchParams.has('epoch') || !Number.isSafeInteger(epoch) || epoch < 0) {
           return reply({ error: 'Invalid history generation.' }, 400);
         }
+        const includesLocalFiles = url.searchParams.get('localFiles') === '1' ? 1 : 0;
         const [removed, updated] = await db.batch([
           db.prepare(`DELETE FROM history_rows WHERE account = ?1
-            AND EXISTS (SELECT 1 FROM history_accounts WHERE account = ?1 AND epoch = ?2)`).bind(account, epoch),
+            AND EXISTS (SELECT 1 FROM history_accounts WHERE account = ?1 AND epoch = ?2)
+            AND (?3 = 1 OR NOT EXISTS (SELECT 1 FROM history_rows
+              WHERE account = ?1 AND substr(json_extract(payload, '$.videoId'), 1, 5) = 'file_'))`)
+            .bind(account, epoch, includesLocalFiles),
           db.prepare(`UPDATE history_accounts SET epoch = epoch + 1, revision = revision + 1
-            WHERE account = ? AND epoch = ? RETURNING epoch, revision`).bind(account, epoch),
+            WHERE account = ?1 AND epoch = ?2
+            AND (?3 = 1 OR NOT EXISTS (SELECT 1 FROM history_rows
+              WHERE account = ?1 AND substr(json_extract(payload, '$.videoId'), 1, 5) = 'file_'))
+            RETURNING epoch, revision`).bind(account, epoch, includesLocalFiles),
         ]);
-        if (!updated.results.length) return reply({ error: 'History was already cleared. Refresh sync.' }, 409);
+        if (!updated.results.length) return reply({ error: 'History changed or includes local files. Update ErAudio and refresh sync before clearing it.' }, 409);
         return reply({ ...updated.results[0], removed: removed.meta.changes });
       }
       return reply({ error: 'Not found.' }, 404);

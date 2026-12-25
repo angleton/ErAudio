@@ -11,6 +11,89 @@ const origin = 'http://localhost:8000';
 const endpoint = 'http://localhost:8787';
 const videoId = 'abcdefghijk';
 
+test('local-file history syncs across devices while older clients receive only YouTube records', async (t) => {
+  const db = testDatabase();
+  t.after(() => db.close());
+  const env = { APP_ORIGINS: origin, GOOGLE_CLIENT_ID: audience, HISTORY_DB: db };
+  t.mock.method(globalThis, 'fetch', (url, init) => {
+    if (String(url) === 'https://www.googleapis.com/oauth2/v3/certs') {
+      return Response.json({ keys: [jwk] }, { headers: { 'Cache-Control': 'max-age=3600' } });
+    }
+    const request = new Request(url, init);
+    request.headers.set('Origin', origin);
+    return worker.fetch(request, env);
+  });
+  const credential = token('10000001');
+  const first = new client.HistorySync(endpoint, credential, crypto.randomUUID());
+  const second = new client.HistorySync(endpoint, credential, crypto.randomUUID());
+  const fileId = `file_${'A'.repeat(43)}`;
+  await first.pull(await first.state());
+  await first.upload({
+    videos: [{ videoId: fileId, title: 'Test tone.mp3', source: 'mp3', duration: 12,
+      chapters: [], timestamps: [], plays: 1, lastPlayed: 100 }],
+    spans: Array.from({ length: 101 }, (_, index) =>
+      ({ videoId: fileId, start: index, end: index + 10, playedAt: index + 100 })),
+  });
+  await first.upload({
+    videos: [{ videoId, title: 'YouTube video', duration: 60, chapters: [], timestamps: [], plays: 1, lastPlayed: 300 }],
+    spans: [{ videoId, start: 0, end: 10, playedAt: 300 }],
+  });
+  await second.pull(await second.state());
+  const combined = client.combine(second.rows, { videos: [], spans: [] }, second.device);
+  assert.equal(combined.videos.find((entry) => entry.videoId === fileId).source, 'mp3');
+  assert.equal(combined.spans.filter((entry) => entry.videoId === fileId).length, 101);
+  assert.ok(combined.videos.some((entry) => entry.videoId === videoId));
+
+  const state = await first.state();
+  let cursor = [0, Number.MAX_SAFE_INTEGER];
+  const legacyRows = [];
+  let pages = 0;
+  do {
+    const [from, id] = cursor;
+    const page = await first.request(`/rows?epoch=${state.epoch}&from=${from}&until=${state.revision}&id=${id}`);
+    legacyRows.push(...page.rows);
+    cursor = page.next;
+    pages++;
+  } while (cursor);
+  assert.ok(pages > 1, 'filtered pages retain their pagination cursor');
+  assert.ok(legacyRows.length > 0);
+  assert.ok(legacyRows.every((row) => row.data.videoId === videoId));
+
+  const invalid = { videoId: fileId, title: 'bad', source: 'youtube', duration: 1,
+    chapters: [], timestamps: [], plays: 0, lastPlayed: 1 };
+  await assert.rejects(first.upload({ videos: [invalid], spans: [] }), { status: 400 });
+  await assert.rejects(first.upload({
+    videos: [{ ...invalid, source: 'mp3', title: 'C:\\private\\tone.mp3' }], spans: [],
+  }), { status: 400 });
+  await assert.rejects(first.request(`/rows?epoch=${state.epoch}`, 'DELETE'), { status: 409 });
+  await second.pull(await second.state());
+  assert.ok(client.combine(second.rows, { videos: [], spans: [] }, second.device)
+    .videos.some((entry) => entry.videoId === fileId), 'old clients cannot delete unseen local-file history');
+  await first.clear();
+  await second.pull(await second.state());
+  assert.equal(second.rows.size, 0, 'an informed current client can clear all history');
+});
+
+test('an older history service still receives YouTube data and reports unsupported local files', async () => {
+  const sync = new client.HistorySync(endpoint, 'test', crypto.randomUUID());
+  sync.epoch = 0;
+  sync.localFiles = false;
+  const uploaded = [];
+  sync.request = async (_path, method, body) => {
+    assert.equal(method, 'POST');
+    uploaded.push(...JSON.parse(body).rows);
+    return { revision: 1 };
+  };
+  await assert.rejects(sync.upload({
+    videos: [],
+    spans: [
+      { videoId, start: 0, end: 10, playedAt: 100 },
+      { videoId: `file_${'A'.repeat(43)}`, start: 0, end: 10, playedAt: 100 },
+    ],
+  }), /local-file history.*cannot sync/i);
+  assert.deepEqual(uploaded.map((row) => row.data.videoId), [videoId]);
+});
+
 test('exchanges Google codes for verified identity and only returns access tokens with YouTube permission', async (t) => {
   const db = testDatabase();
   t.after(() => db.close());

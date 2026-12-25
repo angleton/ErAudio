@@ -32,5 +32,7 @@ Sync checks about once a minute while the page is in use, and when you open **TO
 
 Period-specific play details require the updated history Worker. If the app connects to an older Worker, ordinary history continues to sync, while period details remain in the local account database and a sync warning is shown. Deploy the updated Worker to sync those details; no D1 schema migration is required.
 
+Local MP3/WAV playback is not available yet. The history compatibility groundwork stores local-file records separately from the existing YouTube database so older app versions cannot mistake them for videos. Exports containing those records use format version 2; YouTube-only exports remain version 1. When local-file playback is added, its filename and content fingerprint may sync, but the file itself and its path must not be uploaded. Older Workers cannot sync local-file history.
+
 While signed in, **EXPORT** includes the combined history, **IMPORT** adds to the active account history, and confirmed deletion under **MANAGE HISTORY** deletes it from the service. Other browsers see the deletion on their next sync; pending changes from before the clear cannot restore it. Any separate signed-out history is unaffected. Existing JSON imports deduplicate identical spans, but old backups only have per-video play counts, so copying the same old backup from multiple browsers may overcount plays.
 

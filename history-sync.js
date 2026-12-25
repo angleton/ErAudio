@@ -5,8 +5,8 @@
     ...(playedUntil !== undefined ? { playedUntil } : {}),
     ...(sessionId !== undefined ? { sessionId, sessionStartedAt } : {}),
   });
-  const videoFields = ({ videoId, title, duration, chapters, timestamps, plays, lastPlayed }) =>
-    ({ videoId, title, duration, chapters, timestamps, plays, lastPlayed });
+  const videoFields = ({ videoId, title, duration, chapters, timestamps, plays, lastPlayed, source }) =>
+    ({ videoId, title, duration, chapters, timestamps, plays, lastPlayed, ...(source ? { source } : {}) });
 
   async function createPairing(serverTime = Math.floor(Date.now() / 1000)) {
     if (!Number.isSafeInteger(serverTime) || serverTime < 0 || serverTime > 0xffffffff - 300) {
@@ -95,15 +95,18 @@
       return this.request('/state');
     }
 
-    async pull({ epoch, revision, periodHistory }) {
+    async pull({ epoch, revision, periodHistory, localFiles }) {
       this.periodHistory = periodHistory === true;
-      if (epoch === this.epoch && revision === this.revision) return;
-      const current = epoch === this.epoch;
+      const supportsLocalFiles = localFiles === true;
+      const capabilityChanged = this.localFiles !== undefined && this.localFiles !== supportsLocalFiles;
+      this.localFiles = supportsLocalFiles;
+      if (!capabilityChanged && epoch === this.epoch && revision === this.revision) return;
+      const current = !capabilityChanged && epoch === this.epoch;
       const rows = new Map(current ? this.rows : []);
       let cursor = [current ? this.revision ?? 0 : 0, Number.MAX_SAFE_INTEGER];
       do {
         const [from, id] = cursor;
-        const page = await this.request(`/rows?epoch=${epoch}&from=${from}&until=${revision}&id=${id}`);
+        const page = await this.request(`/rows?epoch=${epoch}&from=${from}&until=${revision}&id=${id}${this.localFiles ? '&localFiles=1' : ''}`);
         for (const { key, data } of page.rows) rows.set(key, data);
         cursor = page.next;
       } while (cursor !== null);
@@ -115,6 +118,8 @@
     async upload({ videos, spans }) {
       let batch = [];
       let size = 0;
+      const localFilesUnavailable = !this.localFiles
+        && [...videos, ...spans].some((item) => item.videoId.startsWith('file_'));
       const encoder = new TextEncoder();
       const send = async () => {
         await this.request('/rows', 'POST',
@@ -131,6 +136,7 @@
         size += bytes;
       };
       for (const span of spans) {
+        if (!this.localFiles && span.videoId.startsWith('file_')) continue;
         const { videoId, start, end, playedAt } = span;
         const data = this.periodHistory ? spanFields(span) : { videoId, start, end, playedAt };
         const remote = this.rows.get(spanKey(data));
@@ -140,6 +146,7 @@
         }
       }
       for (const video of videos) {
+        if (!this.localFiles && video.videoId.startsWith('file_')) continue;
         const data = videoFields(video);
         const remote = this.rows.get(`v:${this.device}:${data.videoId}`);
         if (!remote || remote.lastPlayed < data.lastPlayed || remote.plays < data.plays
@@ -147,13 +154,18 @@
           await append('video', data);
         }
       }
-      if (!batch.length) return false;
-      await send();
-      return true;
+      const changed = batch.length > 0;
+      if (changed) await send();
+      if (localFilesUnavailable) {
+        const error = new Error('Local-file history is saved on this device but cannot sync until the history service is updated.');
+        error.code = 'LOCAL_FILES_UNSUPPORTED';
+        throw error;
+      }
+      return changed;
     }
 
     clear() {
-      return this.request(`/rows?epoch=${this.epoch}`, 'DELETE');
+      return this.request(`/rows?epoch=${this.epoch}${this.localFiles ? '&localFiles=1' : ''}`, 'DELETE');
     }
   }
 

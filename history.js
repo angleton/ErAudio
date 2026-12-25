@@ -8,6 +8,8 @@
   const FLUSH_INTERVAL_MS = 15000;
   const EXPORT_TYPE = 'eraudio-listening-history';
   const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
+  const LOCAL_FILE_ID = /^file_[A-Za-z0-9_-]{43}$/;
+  const validHistoryId = (id) => typeof id === 'string' && (VIDEO_ID.test(id) || LOCAL_FILE_ID.test(id));
   const SESSION_ID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
   const UPDATE_VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
   const UPDATE_CHECKPOINT_KEY = 'desktopUpdateCheckpoint';
@@ -135,6 +137,7 @@
 
   function recentPlays({ videos, spans }) {
     const titles = new Map(videos.map((video) => [video.videoId, video.title]));
+    const sources = new Map(videos.map((video) => [video.videoId, video.source]));
     const sessions = new Map();
     for (const span of spans) {
       // Older history cannot distinguish sessions, so retain each recorded range.
@@ -144,7 +147,9 @@
       if (!previous || span.playedAt < previous.firstPlayedAt
         || (span.playedAt === previous.firstPlayedAt && span.start < previous.start)) {
         sessions.set(key, {
-          key, videoId: span.videoId, title: titles.get(span.videoId) || `YouTube video ${span.videoId}`,
+          key, videoId: span.videoId,
+          title: titles.get(span.videoId) || (LOCAL_FILE_ID.test(span.videoId) ? 'Local audio file' : `YouTube video ${span.videoId}`),
+          ...(LOCAL_FILE_ID.test(span.videoId) ? { source: sources.get(span.videoId) || 'file' } : {}),
           start: span.start, firstPlayedAt: span.playedAt,
           playedAt: span.sessionStartedAt ?? span.playedAt, legacy: !span.sessionId,
         });
@@ -204,6 +209,7 @@
     constructor(dbName = DB_NAME) {
       this.dbName = dbName;
       this.db = null;
+      this.fileDb = null;
       this.available = false;
       this.persisted = false;
       this.queue = Promise.resolve();
@@ -233,17 +239,34 @@
           open.onerror = () => reject(open.error);
           open.onblocked = () => reject(new Error('Database blocked'));
         });
-        this.db.onversionchange = () => {
+        this.fileDb = await new Promise((resolve, reject) => {
+          const open = indexedDB.open(`${this.dbName}-local-files`, 1);
+          open.onupgradeneeded = () => {
+            const db = open.result;
+            db.createObjectStore('videos', { keyPath: 'videoId' });
+            db.createObjectStore('spans', { keyPath: 'id', autoIncrement: true })
+              .createIndex('videoId', 'videoId');
+          };
+          open.onsuccess = () => resolve(open.result);
+          open.onerror = () => reject(open.error);
+          open.onblocked = () => reject(new Error('Local-file database blocked'));
+        });
+        const versionChanged = () => {
           this.db.close();
+          this.fileDb.close();
           this.available = false;
           this.onChange?.(null);
         };
+        this.db.onversionchange = versionChanged;
+        this.fileDb.onversionchange = versionChanged;
         this.available = true;
         // A browser permission prompt must not hold up history or sign-in.
         navigator.storage?.persist?.().then((granted) => {
           this.persisted = granted;
         }).catch((error) => console.warn('Could not request persistent history storage.', error));
       } catch (error) {
+        this.db?.close();
+        this.fileDb?.close();
         this.available = false;
         this.error = error;
       }
@@ -256,22 +279,33 @@
       return run;
     }
 
+    closeDatabase() {
+      this.db?.close();
+      this.fileDb?.close();
+      this.available = false;
+    }
+
     getSpans(videoId) {
       return this.enqueue(async () => {
         if (!this.available) return [];
-        return request(this.db.transaction('spans').objectStore('spans').index('videoId').getAll(videoId));
+        const db = LOCAL_FILE_ID.test(videoId) ? this.fileDb : this.db;
+        return request(db.transaction('spans').objectStore('spans').index('videoId').getAll(videoId));
       });
     }
 
     getAll() {
       return this.enqueue(async () => {
         if (!this.available) return { videos: [], spans: [] };
-        const tx = this.db.transaction(['videos', 'spans']);
-        const [videos, spans] = await Promise.all([
-          request(tx.objectStore('videos').getAll()),
-          request(tx.objectStore('spans').getAll()),
-        ]);
-        return { videos, spans };
+        const read = async (db) => {
+          const tx = db.transaction(['videos', 'spans']);
+          const [videos, spans] = await Promise.all([
+            request(tx.objectStore('videos').getAll()),
+            request(tx.objectStore('spans').getAll()),
+          ]);
+          return { videos, spans };
+        };
+        const [youtube, files] = await Promise.all([read(this.db), read(this.fileDb)]);
+        return { videos: [...youtube.videos, ...files.videos], spans: [...youtube.spans, ...files.spans] };
       });
     }
 
@@ -287,15 +321,24 @@
     }
 
     async writeVideo(meta, { incrementPlays = false, onlyIfExists = false } = {}) {
-      const tx = this.db.transaction('videos', 'readwrite');
+      const db = LOCAL_FILE_ID.test(meta.videoId) ? this.fileDb : this.db;
+      const tx = db.transaction('videos', 'readwrite');
       const store = tx.objectStore('videos');
       const existing = await request(store.get(meta.videoId));
       if (!existing && onlyIfExists) return;
       const chapters = normalizeMarkers(meta.chapters);
       const timestamps = normalizeMarkers(meta.timestamps);
+      const source = meta.source || existing?.source;
+      if (LOCAL_FILE_ID.test(meta.videoId) && !['mp3', 'wav'].includes(source)) {
+        throw new Error('Local-file history requires a supported audio format.');
+      }
+      if (LOCAL_FILE_ID.test(meta.videoId) && /[\\/]/.test(meta.title || existing?.title || '')) {
+        throw new Error('Local-file history cannot contain a file path.');
+      }
       store.put({
         videoId: meta.videoId,
         title: String(meta.title || existing?.title || '').slice(0, 300),
+        ...(LOCAL_FILE_ID.test(meta.videoId) ? { source } : {}),
         duration: meta.duration > 0 ? round(meta.duration) : (existing?.duration || 0),
         chapters: chapters ?? existing?.chapters ?? [],
         timestamps: timestamps ?? existing?.timestamps ?? [],
@@ -317,7 +360,8 @@
       return this.enqueue(async () => {
         const record = spanFields({ ...span, start: round(span.start), end: round(span.end),
           sessionId: span.session.id, sessionStartedAt: span.session.startedAt });
-        const tx = this.db.transaction('spans', 'readwrite');
+        const db = LOCAL_FILE_ID.test(span.videoId) ? this.fileDb : this.db;
+        const tx = db.transaction('spans', 'readwrite');
         const store = tx.objectStore('spans');
         if (span.id === undefined) span.id = await request(store.add(record));
         else store.put({ ...record, id: span.id });
@@ -553,7 +597,7 @@
       this.session = null;
     }
 
-    clear() {
+    clear({ preserveLocalFiles = false } = {}) {
       this.checkpointGeneration += 1;
       this.current = null;
       this.last = null;
@@ -565,6 +609,12 @@
         tx.objectStore('spans').clear();
         tx.objectStore('settings').delete(UPDATE_CHECKPOINT_KEY);
         await transactionDone(tx);
+        if (!preserveLocalFiles) {
+          const files = this.fileDb.transaction(['videos', 'spans'], 'readwrite');
+          files.objectStore('videos').clear();
+          files.objectStore('spans').clear();
+          await transactionDone(files);
+        }
         this.onChange?.(null);
       });
     }
@@ -573,7 +623,7 @@
       return {
         app: 'ErAudio',
         type: EXPORT_TYPE,
-        version: 1,
+        version: [...videos, ...spans].some((entry) => LOCAL_FILE_ID.test(entry.videoId)) ? 2 : 1,
         exportedAt: new Date().toISOString(),
         videos,
         spans: spans.map(spanFields),
@@ -586,12 +636,13 @@
 
     // Merges an export into the existing history, skipping spans that are already stored.
     async importData(data) {
-      if (!data || data.type !== EXPORT_TYPE || data.version !== 1
+      if (!data || data.type !== EXPORT_TYPE || ![1, 2].includes(data.version)
         || !Array.isArray(data.videos) || !Array.isArray(data.spans)) {
         throw new Error('This file is not an ErAudio listening history export.');
       }
       const spans = data.spans.map((span) => {
-        if (!span || !VIDEO_ID.test(span.videoId) || !Number.isFinite(span.start) || !Number.isFinite(span.end)
+        if (!span || !validHistoryId(span.videoId) || (data.version === 1 && LOCAL_FILE_ID.test(span.videoId))
+          || !Number.isFinite(span.start) || !Number.isFinite(span.end)
           || span.start < 0 || span.end <= span.start || !Number.isFinite(span.playedAt)) {
           throw new Error('The listening history file contains invalid entries. Nothing was imported.');
         }
@@ -603,11 +654,14 @@
         return spanFields({ ...span, start: round(span.start), end: round(span.end) });
       });
       const videos = data.videos.map((video) => {
-        if (!video || !VIDEO_ID.test(video.videoId)) {
+        if (!video || !validHistoryId(video.videoId) || (data.version === 1 && LOCAL_FILE_ID.test(video.videoId))
+          || (LOCAL_FILE_ID.test(video.videoId)
+            && (!['mp3', 'wav'].includes(video.source) || /[\\/]/.test(video.title || '')))) {
           throw new Error('The listening history file contains invalid entries. Nothing was imported.');
         }
         return {
           videoId: video.videoId,
+          ...(LOCAL_FILE_ID.test(video.videoId) ? { source: video.source } : {}),
           title: String(video.title || '').slice(0, 300),
           duration: Number.isFinite(video.duration) && video.duration > 0 ? round(video.duration) : 0,
           chapters: normalizeMarkers(video.chapters) || [],
@@ -618,40 +672,51 @@
       });
       return this.enqueue(async () => {
         if (!this.available) throw new Error('Listening history storage is unavailable.');
-        const tx = this.db.transaction(['videos', 'spans'], 'readwrite');
-        const spanStore = tx.objectStore('spans');
-        const videoStore = tx.objectStore('videos');
-        const keyOf = (span) => `${span.videoId}|${span.start}|${span.playedAt}`;
-        const known = new Map((await request(spanStore.getAll())).map((span) => [keyOf(span), span]));
+        const merge = async (db, selectedVideos, selectedSpans) => {
+          const tx = db.transaction(['videos', 'spans'], 'readwrite');
+          const spanStore = tx.objectStore('spans');
+          const videoStore = tx.objectStore('videos');
+          const keyOf = (span) => `${span.videoId}|${span.start}|${span.playedAt}`;
+          const known = new Map((await request(spanStore.getAll())).map((span) => [keyOf(span), span]));
+          let added = 0;
+          for (const span of selectedSpans) {
+            const previous = known.get(keyOf(span));
+            if (!previous) {
+              const id = await request(spanStore.add(span));
+              known.set(keyOf(span), { ...span, id });
+              added += 1;
+            } else if (span.end > previous.end || (span.sessionId && !previous.sessionId)
+              || (span.playedUntil !== undefined && span.playedUntil > (previous.playedUntil ?? -1))) {
+              const merged = { ...previous, ...span, end: Math.max(previous.end, span.end),
+                ...(previous.playedUntil !== undefined || span.playedUntil !== undefined
+                  ? { playedUntil: Math.max(previous.playedUntil ?? 0, span.playedUntil ?? 0) } : {}) };
+              known.set(keyOf(span), merged);
+              spanStore.put(merged);
+            }
+          }
+          for (const video of selectedVideos) {
+            const existing = await request(videoStore.get(video.videoId));
+            videoStore.put(existing ? {
+              ...video,
+              title: video.title || existing.title,
+              duration: video.duration || existing.duration,
+              chapters: video.chapters.length ? video.chapters : existing.chapters,
+              timestamps: video.timestamps.length ? video.timestamps : existing.timestamps,
+              plays: Math.max(video.plays, existing.plays || 0),
+              lastPlayed: Math.max(video.lastPlayed, existing.lastPlayed || 0),
+            } : video);
+          }
+          await transactionDone(tx);
+          return added;
+        };
         let added = 0;
-        for (const span of spans) {
-          const previous = known.get(keyOf(span));
-          if (!previous) {
-            const id = await request(spanStore.add(span));
-            known.set(keyOf(span), { ...span, id });
-            added += 1;
-          } else if (span.end > previous.end || (span.sessionId && !previous.sessionId)
-            || (span.playedUntil !== undefined && span.playedUntil > (previous.playedUntil ?? -1))) {
-            const merged = { ...previous, ...span, end: Math.max(previous.end, span.end),
-              ...(previous.playedUntil !== undefined || span.playedUntil !== undefined
-                ? { playedUntil: Math.max(previous.playedUntil ?? 0, span.playedUntil ?? 0) } : {}) };
-            known.set(keyOf(span), merged);
-            spanStore.put(merged);
+        for (const [db, local] of [[this.db, false], [this.fileDb, true]]) {
+          const selectedVideos = videos.filter((video) => LOCAL_FILE_ID.test(video.videoId) === local);
+          const selectedSpans = spans.filter((span) => LOCAL_FILE_ID.test(span.videoId) === local);
+          if (selectedVideos.length || selectedSpans.length) {
+            added += await merge(db, selectedVideos, selectedSpans);
           }
         }
-        for (const video of videos) {
-          const existing = await request(videoStore.get(video.videoId));
-          videoStore.put(existing ? {
-            ...video,
-            title: video.title || existing.title,
-            duration: video.duration || existing.duration,
-            chapters: video.chapters.length ? video.chapters : existing.chapters,
-            timestamps: video.timestamps.length ? video.timestamps : existing.timestamps,
-            plays: Math.max(video.plays, existing.plays || 0),
-            lastPlayed: Math.max(video.lastPlayed, existing.lastPlayed || 0),
-          } : video);
-        }
-        await transactionDone(tx);
         this.onChange?.(null);
         return { spans: added, videos: videos.length };
       });

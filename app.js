@@ -2450,14 +2450,14 @@ let historyRenderId = 0;
 let historySortMode = 'rank';
 let historySortDirection = 'ascending';
 
-function changeHistoryStore(store, { erasePrevious = false } = {}) {
+function changeHistoryStore(store, { erasePrevious = false, preserveLocalFiles = true } = {}) {
   const previous = listeningHistory;
   previous.endSession();
   previous.onChange = null;
-  const cleanup = erasePrevious ? previous.clear() : previous.queue;
+  const cleanup = erasePrevious ? previous.clear({ preserveLocalFiles }) : previous.queue;
   if (previous !== localHistory) {
     cleanup.catch(() => historyStatus('Could not remove the old local copy of cleared history.'))
-      .finally(() => previous.db?.close());
+      .finally(() => previous.closeDatabase());
   }
   listeningHistory = store;
   store.onChange = refreshHistoryViews;
@@ -2471,6 +2471,7 @@ function changeHistoryStore(store, { erasePrevious = false } = {}) {
   recentRowLimit = maxHistoryRows;
   historyInfo.textContent = 'LOADING HISTORY';
   refreshHistoryViews(null);
+  return cleanup;
 }
 
 async function openSyncedHistory(sync, epoch) {
@@ -2644,7 +2645,9 @@ setupPanelResize(mainWindow, document.querySelector('#player-resize'),
 
 function reportHistorySyncError(error) {
   console.warn('Listening history sync failed:', error.message);
-  if (historySync && error.status === 401) {
+  if (historySync && error.code === 'LOCAL_FILES_UNSUPPORTED') {
+    showHistorySync(error.message);
+  } else if (historySync && error.status === 401) {
     historySync.token = null;
     if (!historySync.paired) {
       accountLoginHint = '';
@@ -2670,7 +2673,7 @@ async function syncHistory() {
     if (cleared) {
       const store = await openSyncedHistory(sync, state.epoch);
       try { await sync.pull(state); } catch (error) {
-        store.db.close();
+        store.closeDatabase();
         throw error;
       }
       changeHistoryStore(store, { erasePrevious: true });
@@ -2757,7 +2760,7 @@ function setupHistorySync(config) {
       showHistorySync('Connected. Syncing private history…');
       return true;
     } catch (error) {
-      store?.db.close();
+      store?.closeDatabase();
       reportHistorySyncError(error);
       return false;
     } finally {
@@ -3240,11 +3243,13 @@ function historyEntries(videos, spans, historyView) {
   });
   const entries = [];
   byVideo.forEach(({ video, spans: videoSpans }) => {
-    const title = video.title || `YouTube video ${video.videoId}`;
+    const localFile = video.videoId.startsWith('file_');
+    const title = video.title || (localFile ? 'Local audio file' : `YouTube video ${video.videoId}`);
+    const source = localFile ? (video.source || 'file') : undefined;
     const total = videoSpans.reduce((sum, span) => sum + (span.end - span.start), 0);
     if (historyView === 'videos') {
       if (video.plays || total) {
-        entries.push({ videoId: video.videoId, start: 0, title, label: '', listens: video.plays || 0,
+        entries.push({ videoId: video.videoId, start: 0, title, source, label: '', listens: video.plays || 0,
           incompletePlays: video.incompletePlays, seconds: total, length: video.duration > 0 ? video.duration : null });
       }
       return;
@@ -3257,6 +3262,7 @@ function historyEntries(videos, spans, historyView) {
       const name = segment.lead ? 'Before first marker' : segment.title || (markers.length ? `Part ${index + 1}` : 'Whole video');
       entries.push({
         videoId: video.videoId,
+        source,
         start: segment.start,
         end: !video.duration && index === segments.length - 1 ? Infinity : segment.end,
         title,
@@ -3302,6 +3308,10 @@ function updateHistoryColumns(historyView) {
 }
 
 function playHistoryEntry({ videoId, start, title }) {
+  if (videoId.startsWith('file_')) {
+    historyStatus('Select this local audio file again to play it. Local-file playback is not available yet.');
+    return;
+  }
   if (!ytReady) {
     historyStatus('The YouTube player is not ready yet. Try again once it loads.');
     return;
@@ -3387,7 +3397,7 @@ async function renderHistory() {
     }
     highlightHistoryEntry(button);
     if (button.dataset.historyLocation === focusedLocation) nextFocus = button;
-    const title = `${entry.title}${entry.label ? ` / ${entry.label}` : ''}`;
+    const title = `${entry.source ? `[${entry.source.toUpperCase()}] ` : ''}${entry.title}${entry.label ? ` / ${entry.label}` : ''}`;
     const count = `${entry.incompletePlays ? '≥' : ''}${entry.listens}`;
     const time = formatDuration(entry.seconds);
     const length = entry.length === null ? '--' : formatDuration(entry.length);
@@ -3418,6 +3428,11 @@ function historyStatus(message) {
 }
 
 function playRecentEntry(entry) {
+  if (entry.videoId.startsWith('file_')) {
+    recentMessage.textContent = 'Select this local audio file again to play it. Local-file playback is not available yet.';
+    announceEvent({ type: 'history', name: recentMessage.textContent });
+    return;
+  }
   if (!ytReady) {
     recentMessage.textContent = 'The YouTube player is not ready yet. Try again once it loads.';
     announceEvent({ type: 'history', name: recentMessage.textContent });
@@ -3474,11 +3489,12 @@ async function renderRecentHistory() {
       button.dataset.recentStart = String(entry.start);
       const date = new Date(entry.playedAt).toLocaleString();
       const start = formatClock(entry.start);
-      const text = `${date}. ${entry.title}. Start ${start}.${entry.legacy ? ' Older recorded range; session unknown.' : ''}`;
+      const title = `${entry.source ? `[${entry.source.toUpperCase()}] ` : ''}${entry.title}`;
+      const text = `${date}. ${title}. Start ${start}.${entry.legacy ? ' Older recorded range; session unknown.' : ''}`;
       button.dataset.copyText = text;
       button.setAttribute('aria-label', text);
       if (entry.key === focusedKey) nextFocus = button;
-      for (const [className, value] of [['recent-date', date], ['recent-title', entry.title], ['recent-start', start]]) {
+      for (const [className, value] of [['recent-date', date], ['recent-title', title], ['recent-start', start]]) {
         const cell = document.createElement('span');
         cell.className = className;
         cell.textContent = value;
@@ -3646,7 +3662,7 @@ historyManageForm.addEventListener('submit', async (event) => {
       try {
         const store = await openSyncedHistory(sync, state.epoch);
         sync.epoch = state.epoch;
-        changeHistoryStore(store, { erasePrevious: true });
+        await changeHistoryStore(store, { erasePrevious: true, preserveLocalFiles: false });
       } catch (error) {
         await previous.clear();
         refreshHistoryViews(null);

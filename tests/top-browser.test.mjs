@@ -1328,6 +1328,21 @@ async function openHistory(t, data) {
   return page;
 }
 
+test('local-file history shows its format and does not send its identifier to YouTube', async (t) => {
+  const fileId = `file_${'A'.repeat(43)}`;
+  const data = {
+    type: 'eraudio-listening-history', version: 2,
+    videos: [{ videoId: fileId, title: 'Test tone.mp3', source: 'mp3', duration: 12,
+      chapters: [], timestamps: [], plays: 1, lastPlayed: Date.now() }],
+    spans: [{ videoId: fileId, start: 0, end: 10, playedAt: Date.now() }],
+  };
+  const page = await openHistory(t, data);
+  const entry = page.locator('#history-list [data-history-location]').first();
+  assert.match(await entry.innerText(), /\[MP3\] Test tone\.mp3/);
+  await entry.click();
+  assert.match(await page.locator('#history-message').innerText(), /local-file playback is not available yet/i);
+});
+
 test('playback start offers an optional refresh when a newer build is published', { timeout: 20000 }, async (t) => {
   const currentBuild = 'a'.repeat(40);
   let publishedBuild = currentBuild;
