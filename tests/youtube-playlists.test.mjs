@@ -50,6 +50,12 @@ const playerScript = `
         this.videoId = typeof video === 'string' ? video : video.videoId;
         this.position = 0;
         this.rate = 1;
+        if (window.blockAutoplay) {
+          this.state = -1;
+          window.playerEvents.push(['blocked', this.videoId]);
+          queueMicrotask(() => this.options.events.onAutoplayBlocked());
+          return;
+        }
         this.state = 1;
         window.playerEvents.push(['play', this.videoId]);
       }
@@ -59,7 +65,15 @@ const playerScript = `
       getCurrentTime() { return this.position || 0; }
       seekTo(position) { this.position = position; window.playerEvents.push(['seek', position]); }
       getVideoData() { return { video_id: this.videoId }; }
-      playVideo() { this.state = 1; }
+      playVideo() {
+        if (window.blockManualPlayback) {
+          this.state = -1;
+          window.playerEvents.push(['blocked', this.videoId]);
+          queueMicrotask(() => this.options.events.onAutoplayBlocked());
+          return;
+        }
+        this.state = 1;
+      }
       pauseVideo() { this.state = 2; }
       stopVideo() { this.state = -1; }
     },
@@ -73,18 +87,24 @@ function item(id, videoId, title) {
 }
 
 async function setup(t, initScript, { unifiedSignIn = false, combinedSignIn = false, productionSignIn = false,
-  browserType = chromium, reducedMotion, speedConfig = {} } = {}) {
+  browserType = chromium, reducedMotion, speedConfig = {}, siteRoot = false, initialPath = '/' } = {}) {
   const productionHistory = productionSignIn
     ? JSON.parse(await readFile(new URL('../ErAudio.json', import.meta.url), 'utf8')).historySync : null;
   const server = createServer(async (req, res) => {
     try {
-      if (req.url === '/ErAudio.json') return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(
+      let path = new URL(req.url, 'http://localhost').pathname;
+      if (siteRoot && path === '/') {
+        const home = await readFile(new URL('../site/index.njk', import.meta.url), 'utf8');
+        return res.writeHead(200, { 'Content-Type': 'text/html' }).end(home.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, ''));
+      }
+      if (siteRoot && path.startsWith('/eraudio/')) path = `/${path.slice('/eraudio/'.length)}`;
+      if (path === '/ErAudio.json') return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(
         { ...speedConfig, ...(unifiedSignIn || combinedSignIn || productionSignIn
           ? { historySync: { ...productionHistory, endpoint: 'https://history.example.test',
             googleClientId: 'test.apps.googleusercontent.com',
             ...(!productionSignIn ? { combinedGoogleSignIn: combinedSignIn } : {}) } } : {}) },
       ));
-      const asset = assets.get(req.url);
+      const asset = assets.get(path);
       if (!asset) return res.writeHead(404).end();
       const [file, type] = asset;
       res.writeHead(200, { 'Content-Type': type }).end(await readFile(new URL(`../${file}`, import.meta.url)));
@@ -218,7 +238,10 @@ async function setup(t, initScript, { unifiedSignIn = false, combinedSignIn = fa
     if (path === 'videos') return route.fulfill({ json: { items: [] } });
     return route.abort();
   });
-  await page.goto(origin);
+  await page.goto(`${origin}${initialPath}`);
+  if (siteRoot && initialPath.startsWith('/?')) {
+    await page.waitForURL((url) => url.pathname === '/eraudio/');
+  }
   await page.waitForFunction(() => ytReady);
   return { page, requests, historyRequests, releaseSlow,
     setHistoryStateStatus: (status) => { historyStateStatus = status; } };
@@ -2755,6 +2778,96 @@ test('optional panes minimize independently and reopen from the main player', { 
     assert.equal(await pane.isVisible(), true);
     assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
   }
+});
+
+for (const [name, browserType] of [['Chromium', chromium], ['Firefox', firefox]]) {
+  for (const query of ['dwDQAdNgyCA', 'video=dwDQAdNgyCA']) {
+    test(`shared video ${query} is ready for Space or Play when autoplay is blocked (${name})`, async (t) => {
+      const saved = { videoId: 'aaaaaaaaaaa', title: 'Earlier video', duration: '3:00', local: false };
+      const { page } = await setup(t, () => {
+        window.blockAutoplay = true;
+        localStorage.setItem('eraudio:last-played', JSON.stringify({
+          videoId: 'aaaaaaaaaaa', title: 'Earlier video', duration: '3:00', local: false,
+        }));
+      }, { browserType, siteRoot: true, initialPath: `/?${query}` });
+      await page.waitForFunction(() => window.playerEvents.some(([event]) => event === 'blocked'));
+      await page.locator('#playback-warning').waitFor({ state: 'visible' });
+      assert.equal(new URL(page.url()).pathname, '/eraudio/');
+      assert.equal(new URL(page.url()).search, `?${query}`);
+      assert.match(await page.locator('#playback-warning').textContent(), /press play or space/i);
+      assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('eraudio:last-played'))), saved);
+      assert.equal(await page.evaluate(() => favoriteLists[0].tracks.some((track) => track.videoId === 'dwDQAdNgyCA')), false);
+      assert.equal(await page.evaluate(() => ytPlayer.videoId), 'dwDQAdNgyCA');
+      await page.keyboard.press('Space');
+      assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
+      assert.equal(await page.evaluate(() => ytPlayer.videoId), 'dwDQAdNgyCA');
+
+      await page.reload();
+      await page.waitForFunction(() => window.playerEvents.some(([event]) => event === 'blocked'));
+      await page.getByRole('button', { name: 'Play', exact: true }).click();
+      assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
+      assert.equal(await page.evaluate(() => ytPlayer.videoId), 'dwDQAdNgyCA');
+    });
+  }
+}
+
+test('shared video attempts playback when visible and accepts ordinary tracking parameters', async (t) => {
+  const { page } = await setup(t, undefined, { siteRoot: true, initialPath: '/eraudio/?dwDQAdNgyCA&utm_source=share' });
+  await page.waitForFunction(() => window.playerEvents.length > 0);
+  assert.deepEqual(await page.evaluate(() => window.playerEvents), [['play', 'dwDQAdNgyCA']]);
+  assert.equal(await page.evaluate(() => playerVisible()), true);
+  await page.goto(new URL('/eraudio/?_A9-aaaabbb', page.url()).href);
+  await page.waitForFunction(() => ytReady && window.playerEvents.length > 0);
+  assert.deepEqual(await page.evaluate(() => window.playerEvents), [['play', '_A9-aaaabbb']]);
+  await page.goto(new URL('/eraudio/?utm_source=share&video=dwDQAdNgyCA', page.url()).href);
+  await page.waitForFunction(() => ytReady && window.playerEvents.length > 0);
+  assert.deepEqual(await page.evaluate(() => window.playerEvents), [['play', 'dwDQAdNgyCA']]);
+});
+
+test('a shared video opened in a background tab is cued until the listener starts it', async (t) => {
+  const { page } = await setup(t, () => {
+    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+  }, { siteRoot: true, initialPath: '/?dwDQAdNgyCA' });
+  await page.waitForFunction(() => window.playerEvents.length > 0);
+  assert.deepEqual(await page.evaluate(() => window.playerEvents), [['cue', 'dwDQAdNgyCA']]);
+  await page.evaluate(() => { delete document.hidden; });
+  await page.keyboard.press('Space');
+  assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
+  assert.equal(await page.evaluate(() => ytPlayer.videoId), 'dwDQAdNgyCA');
+});
+
+test('a browser that also blocks Play directs the listener to the video', async (t) => {
+  const { page } = await setup(t, () => {
+    window.blockAutoplay = true;
+    window.blockManualPlayback = true;
+  }, { siteRoot: true, initialPath: '/?dwDQAdNgyCA' });
+  await page.waitForFunction(() => window.playerEvents.length === 1);
+  await page.keyboard.press('Space');
+  await page.waitForFunction(() => window.playerEvents.length === 2);
+  assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), -1);
+  assert.match(await page.locator('#playback-warning').textContent(), /still blocked, click the video/i);
+});
+
+test('invalid shared IDs are reported while ordinary query parameters retain normal startup', async (t) => {
+  const { page } = await setup(t, () => {
+    localStorage.setItem('eraudio:last-played', JSON.stringify({
+      videoId: 'aaaaaaaaaaa', title: 'Earlier video', duration: '3:00', local: false,
+    }));
+  }, { siteRoot: true, initialPath: '/?not-an-id' });
+  await page.waitForFunction(() => window.playerEvents.length > 0);
+  assert.deepEqual(await page.evaluate(() => window.playerEvents), [['cue', 'aaaaaaaaaaa']]);
+  assert.match(await page.locator('#playback-warning').textContent(), /valid 11-character youtube video id/i);
+  for (const query of ['video=', 'video=bad', 'video=dwDQAdNgyCA&video=aaaaaaaaaaa',
+    'dwDQAdNgyCA&video=aaaaaaaaaaa']) {
+    await page.goto(new URL(`/eraudio/?${query}`, page.url()).href);
+    await page.waitForFunction(() => ytReady && window.playerEvents.length > 0);
+    assert.deepEqual(await page.evaluate(() => window.playerEvents), [['cue', 'aaaaaaaaaaa']]);
+    assert.match(await page.locator('#playback-warning').textContent(), /exactly one valid 11-character youtube video id/i);
+  }
+  await page.goto(new URL('/eraudio/?utm_source=share', page.url()).href);
+  await page.waitForFunction(() => ytReady && window.playerEvents.length > 0);
+  assert.deepEqual(await page.evaluate(() => window.playerEvents), [['cue', 'aaaaaaaaaaa']]);
+  assert.equal(await page.locator('#playback-warning').isHidden(), true);
 });
 
 test('last played local video is selected and cued on reload, not an unplayed selection', { timeout: 20000 }, async (t) => {

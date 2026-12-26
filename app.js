@@ -593,6 +593,27 @@ function restoreLastPlayed() {
   ensureMarkers(playingTrack);
 }
 
+function loadSharedVideo() {
+  const [first] = location.search.slice(1).split('&');
+  const bareId = first && !first.includes('=') ? first : null;
+  const namedIds = new URLSearchParams(location.search).getAll('video');
+  if (!bareId && !namedIds.length) return false;
+  const videoId = bareId ?? namedIds[0];
+  if (namedIds.length > 1 || (bareId && namedIds.length) || !/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
+    const reason = 'The shared link must contain exactly one valid 11-character YouTube video ID.';
+    playbackWarning.textContent = reason;
+    playbackWarning.hidden = false;
+    announceEvent({ type: 'error', name: reason });
+    return false;
+  }
+  playingList = null;
+  playingTrack = { videoId, title: `YouTube video ${videoId}`, duration: '--:--' };
+  pendingPlayerPlayback = true;
+  ensureMarkers(playingTrack);
+  void resolveTrackTitle(playingTrack);
+  return true;
+}
+
 function clearLastPlayed() {
   lastPlayedVideoId = null;
   lastPlayedWasLocal = false;
@@ -4184,6 +4205,7 @@ function initYouTubePlayer() {
           ytReady = true;
           ytPlayer.setVolume(Number(controls.volume.value));
           if (playingTrack && !isLocalAudio()) {
+            if (pendingPlayerPlayback && !playerVisible()) handlePlayerViewportChange();
             if (pendingPlayerPlayback && requireVisiblePlayer()) ytPlayer.loadVideoById(playingTrack.videoId);
             else {
               pendingPlayerPlayback = false;
@@ -4208,7 +4230,8 @@ function initYouTubePlayer() {
             cancelNudgePreview(true);
             nudgeError('The browser blocked the nudge preview. Check playback permissions and try again.');
           } else {
-            const reason = 'Automatic playback was blocked. Press Play to continue.';
+            pendingPlayerPlayback = false;
+            const reason = 'Playback was blocked. Press Play or Space; if still blocked, click the video.';
             playbackWarning.textContent = reason;
             playbackWarning.hidden = false;
             announceEvent({ type: 'error', name: reason });
@@ -6183,7 +6206,7 @@ document.querySelectorAll('[data-bpm]').forEach((button) => {
 refreshAutoBpmButtons();
 loadSavedLocations();
 initializeFavorites();
-restoreLastPlayed();
+if (!loadSharedVideo()) restoreLastPlayed();
 initYouTubePlayer();
 updateNowPlaying();
 if (credentialsLoadError) showLoginError(credentialsLoadError);

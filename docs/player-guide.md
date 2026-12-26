@@ -52,6 +52,9 @@ In **PL**, select **LOCAL FILES**, add one or more files, and select a queue ent
 
 The embedded YouTube player appears in a video pane with a thin beveled border and no ErAudio toolbar or title bar. The video fills the pane; YouTube handles letterboxing for different video aspect ratios. The pane starts open. In the browser, hiding it pauses playback without reloading the player; showing it again leaves playback paused, and pressing Play opens it if needed and resumes. Single-left-click the video picture to pause or resume through YouTube's native player; ErAudio's playback indicators follow the player state. Clicks on native controls keep their normal function. YouTube's native auto-hiding overlay includes playback controls, Settings (including Quality when available), and CC for videos with captions. YouTube controls which options appear and their styling; ErAudio cannot show only Quality and CC or customize the overlay's transparency.
 
+To share a video directly in ErAudio, put its 11-character YouTube ID after `?`:
+<https://ericangleton.com/?dwDQAdNgyCA>. The longer <https://ericangleton.com/?video=dwDQAdNgyCA> is also supported. ErAudio attempts playback when the player is visible; if autoplay is blocked, press **Play** or **Space** with focus in ErAudio. If the browser still blocks playback, click the video itself. A background tab cues the video until playback is requested. The link overrides the last-played selection for that visit without adding the video to Local Videos.
+
 ![ErAudio player showing saved locations, Pitchfork controls, videos, and chapters](../screenshot-ui.png)
 <br>
 *Earlier interface with example videos, chapters, BPM, and saved locations; playback is simulated for this screenshot.*
