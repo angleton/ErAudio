@@ -2073,6 +2073,7 @@ let beatLightEnabled = storedBeatLight !== 'false';
 let beatLightFrame = null;
 let liveTempoRate = null;
 let detectedBpm = null;
+let detectedBpmSource = null;
 let tappedBpm = null;
 let tappedBpmTimer;
 let spectrumBandSettingBeforeEdit = spectrumBandCount;
@@ -2342,13 +2343,16 @@ function renderMainBpm() {
   if (liveBpm.textContent !== label) liveBpm.textContent = label;
   liveBpm.classList.toggle('active', bpm !== null);
   const description = tappedBpm !== null ? 'Manually tapped tempo'
-    : 'Estimated tempo of the shared tab audio at the current playback speed';
+    : detectedBpmSource === 'tap' ? 'Manually tapped tempo; audio is unconfirmed'
+      : detectedBpmSource === 'guided' ? 'Tap-guided tempo estimate at the current playback speed'
+      : 'Estimated tempo of the shared tab audio at the current playback speed';
   liveBpm.title = `${description}. Tap here or press either Shift key in time with the music to measure BPM.`;
-  liveBpm.setAttribute('aria-label', `${label}. Tap to measure BPM`);
+  liveBpm.setAttribute('aria-label', `${label}. ${description}. Tap to measure BPM`);
 }
 
 function renderBeatLight(now) {
-  const beat = beatLightEnabled && playerIsPlaying ? liveTempo.beatAt(now, { continueWhenUncertain: true }) : null;
+  const beat = beatLightEnabled && playerIsPlaying
+    ? liveTempo.beatAt(now, { continueWhenUncertain: true, preferTapTempo: tappedBpm !== null }) : null;
   beatLight.classList.toggle('lit', Boolean(beat?.lit));
   beatLight.dataset.boundary = beat?.boundary || 'beat';
   pitchforkBpmButtons.forEach((button) => {
@@ -2396,9 +2400,11 @@ beatLight.addEventListener('click', () => {
 });
 updateBeatLight();
 
-function showLiveTempo(bpm) {
-  if (detectedBpm === bpm) return;
+function showLiveTempo(bpm, source = 'audio') {
+  if (bpm === null) source = null;
+  if (detectedBpm === bpm && detectedBpmSource === source) return;
   detectedBpm = bpm;
+  detectedBpmSource = source;
   renderMainBpm();
   refreshAutoBpmButtons();
 }
@@ -2410,11 +2416,12 @@ function clearTappedBpm() {
 }
 
 // Pauses, seeks, and speed changes keep the last beat so the light resumes immediately; new tracks forget it.
-function resetLiveTempo({ forgetBeat = false } = {}) {
-  liveTempo.reset({ preserveBeat: !forgetBeat });
+function resetLiveTempo({ forgetBeat = false, preserveTapHint = false } = {}) {
+  liveTempo.reset({ preserveBeat: !forgetBeat, preserveTapHint });
   showLiveTempo(null);
   clearTappedBpm();
   bpmTaps.forEach((taps) => { taps.length = 0; });
+  bpmTapStarts.clear();
   updateBeatLight();
 }
 
@@ -2623,7 +2630,8 @@ async function requestLiveLevels() {
           levels[band] = ErAudioLiveTempo.bandLevel(tempoBins, tempoEdges[band], tempoEdges[band + 1]);
         }
         if (isAutomaticBpmEnabled()) {
-          showLiveTempo(liveTempo.update(now, levels));
+          const bpm = liveTempo.update(now, levels);
+          showLiveTempo(bpm, liveTempo.tempoSource);
         }
       }
       if (!mainWindow.classList.contains('visualizer-minimized')) {
@@ -4217,11 +4225,12 @@ function initYouTubePlayer() {
         onPlaybackRateChange: (event) => {
           if (isLocalAudio()) return;
           const rate = Number(event?.data);
-          if (liveTempoRate !== null && Number.isFinite(rate) && rate > 0) {
+          const preserveTapHint = liveTempoRate !== null && Number.isFinite(rate) && rate > 0;
+          if (preserveTapHint) {
             liveTempo.scaleBeat(rate / liveTempoRate, performance.now());
           }
           if (Number.isFinite(rate) && rate > 0) liveTempoRate = rate;
-          resetLiveTempo();
+          resetLiveTempo({ preserveTapHint });
           updateActualSpeed();
         },
         onError: onPlayerError,
@@ -4299,8 +4308,9 @@ localAudio.addEventListener('ratechange', () => {
   if (!isLocalAudio()) return;
   const rate = localAudio.playbackRate;
   if (liveTempoRate !== null) liveTempo.scaleBeat(rate / liveTempoRate, performance.now());
+  const preserveTapHint = liveTempoRate !== null;
   liveTempoRate = rate;
-  resetLiveTempo();
+  resetLiveTempo({ preserveTapHint });
   updateActualSpeed();
 });
 localAudio.addEventListener('pause', () => {
@@ -5826,6 +5836,7 @@ stepButtons.forEach((button) => {
 
 const bpmValues = new Map();
 const bpmTaps = new Map();
+const bpmTapStarts = new Map();
 const bpmModes = new Map();
 const bpmMessage = document.querySelector('#bpm-message');
 const bpmAutoStorageKey = 'eraudio:bpm-auto';
@@ -5854,7 +5865,7 @@ function readStoredBpmAutoModes() {
 
 function stopAutomaticBpmIfDisabled() {
   if (isAutomaticBpmEnabled()) return;
-  liveTempo.reset();
+  liveTempo.reset({ preserveBeat: true, preserveTapHint: true });
   showLiveTempo(null);
   updateBeatLight();
 }
@@ -6017,6 +6028,7 @@ function useManualBpm(button, value) {
 function setBpmMode(button, automatic) {
   if ((bpmModes.get(button.id) === 'AUTO') === automatic) return;
   bpmTaps.get(button.id).length = 0;
+  bpmTapStarts.delete(button.id);
   if (automatic) useAutoBpm(button, { preserveReading: true });
   else useManualBpm(button, bpmValues.get(button.id));
 }
@@ -6083,6 +6095,7 @@ bpmAutoMenu.addEventListener('click', (event) => {
 function resetBpm() {
   bpmValues.clear();
   bpmTaps.forEach((taps) => { taps.length = 0; });
+  bpmTapStarts.clear();
   clearTappedBpm();
   liveTempo.clearTempoHint();
   document.querySelectorAll('[data-bpm]').forEach((button) => useAutoBpm(button));
@@ -6128,7 +6141,7 @@ document.querySelectorAll('[data-pf]').forEach((button) => {
 });
 
 // Each BPM button is a tap counter; the tap math is in bpm/tempo.js.
-function updateTappedTempo(bpm, taps) {
+function updateTappedTempo(bpm, taps, buttonId) {
   tappedBpm = bpm;
   clearTimeout(tappedBpmTimer);
   tappedBpmTimer = setTimeout(clearTappedBpm, tappedBpmDisplayTimeoutMs);
@@ -6138,15 +6151,19 @@ function updateTappedTempo(bpm, taps) {
   liveTempo.rememberBeat(bpm, taps.at(-1));
   const steadyBpm = ErAudioLiveTempo.steadyTapBpm(taps);
   if (steadyBpm !== null) {
-    liveTempo.setTempoHint(steadyBpm);
-    liveTempo.setBeatTapHint(steadyBpm, taps.at(-1));
-  }
+    if (!bpmTapStarts.has(buttonId)) bpmTapStarts.set(buttonId, taps.at(-4));
+    const start = bpmTapStarts.get(buttonId);
+    const tapBpm = ErAudioLiveTempo.tapBpm(taps.filter((tap) => tap >= start));
+    liveTempo.setTempoHint(tapBpm, taps.at(-1) - start, taps.at(-1));
+    liveTempo.setBeatTapHint(tapBpm, taps.at(-1));
+  } else bpmTapStarts.delete(buttonId);
   updateBeatLight();
 }
 
 function tapBpm(button, time = performance.now()) {
   const taps = bpmTaps.get(button.id);
   ErAudioLiveTempo.addTap(taps, time);
+  if (taps.length === 1) bpmTapStarts.delete(button.id);
   if (button !== liveBpm) useManualBpm(button, bpmValues.get(button.id));
   if (taps.length < 2) {
     announceEvent({ type: 'button', name: button.id });
@@ -6161,7 +6178,7 @@ function tapBpm(button, time = performance.now()) {
   }
   bpmMessage.textContent = '';
   if (button !== liveBpm) useManualBpm(button, displayedBpm);
-  updateTappedTempo(displayedBpm, taps);
+  updateTappedTempo(displayedBpm, taps, button.id);
   announceEvent({ type: 'bpm', name: button.id, value: bpm.toFixed(1) });
 }
 

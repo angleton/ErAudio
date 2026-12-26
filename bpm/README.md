@@ -69,9 +69,9 @@ Once there are at least 6 seconds of history (300 samples) and an onset in the l
 2. **Autocorrelate.** For every lag between 15 samples (300 ms, 200 BPM) and 55 samples (1100 ms, about 55 BPM), the detector computes the normalized correlation between the signal and a copy of itself shifted by that lag. A repeating beat produces high scores at its period and at multiples of it. A lag is only scored if at least 75% of its sample pairs are present (not `null`).
 3. **Find peaks.** Local maxima of the score curve are candidate periods.
 4. **Avoid half tempo.** Strong beats repeat at their own period, but also at every multiple of it, so the strongest peak is often two beats long. The detector picks the *shortest* peak scoring at least 0.38 and at least 88% of the best peak. Then, if a peak at about half that lag scores at least 0.34 and at least 45% of the chosen peak, it uses the shorter lag instead. This catches quieter off-beats between strong accents (for example, kick on 1 and 3, snare on 2 and 4).
-5. **Apply a tap hint, if any** (see section 7).
+5. **Apply a tap hint, if any** to favor a nearby audio peak (see section 7).
 6. **Refine.** A parabola is fitted through the chosen peak and its two neighbors for sub-sample precision. Without this, 20 ms resolution would only allow coarse steps such as 120 and 125 BPM.
-7. **Convert.** `BPM = 60000 / (lag × 20 ms)`, rounded and limited to 55–200 BPM.
+7. **Convert.** `BPM = 60000 / (lag × 20 ms)`, rounded and limited to 55–200 BPM. The displayed tempo can then be blended with the tapped tempo (section 7).
 
 If no peak qualifies, the estimate is `null`, and the previous estimate stays visible until it expires (see section 9).
 
@@ -104,16 +104,18 @@ Tapping the main BPM readout or either DJ BPM button uses three static helpers:
 - `LiveTempo.tapBpm(taps)` averages the tap intervals into a BPM once there are at least 2 taps. The player displays it on the main readout for 3 seconds after the last tap.
 - `LiveTempo.steadyTapBpm(taps)` returns a tempo only if the last 4 taps are evenly spaced, each interval within 12% of their average.
 
-While playing, every tapped tempo is passed to `rememberBeat()`, so the beat light can start from just two taps (section 8). When `steadyTapBpm()` finds a steady tempo, the player also calls:
+While playing, every tapped tempo is passed to `rememberBeat()`, so the beat light can start from just two taps (section 8). After four steady taps, the player averages up to the last eight taps in that steady sequence and tracks how long the sequence has lasted. Each new steady tap refreshes two hints:
 
-- `setTempoHint(bpm)`: only while audio is being analyzed. For 30 seconds, `estimateTempo()` favors autocorrelation peaks within 8% of the tapped tempo. The hint is at full strength for 10 seconds, then fades over 20 seconds. It lowers the score a nearby peak needs but never invents one, so the audio still has to support the tapped tempo.
-- `setBeatTapHint(bpm, lastTap)`: for 30 seconds, the beat light follows the tapped timing. When an audio estimate agrees with the tapped tempo, `estimateBeatPhase()` runs again with onsets near the tapped beats weighted up to four times more heavily. If that finds a phase within ±25% of a period of the tap timing, the tap timing is nudged toward it by 15% of the difference, at most 15 ms per second. This gradually lines the taps up with the music without jumping.
+- `setTempoHint(bpm, duration, lastTap)`: the tap weight rises linearly with the duration of steady tapping, reaching 100% after 10 seconds. That weight holds for 30 seconds after the last tap, then fades to zero over the next 30 seconds. It also favors autocorrelation peaks within 8% of the tapped tempo. The displayed BPM is a weighted average of that audio estimate and the tapped BPM, so it can reflect the listener's beat even when audio disagrees. If no audio estimate is available while analysis is running, the display uses the tapped BPM and identifies it as unconfirmed, until the hint expires. Without audio analysis, the main readout still shows a manual tap for 3 seconds.
+- `setBeatTapHint(bpm, lastTap)`: for 60 seconds, the beat light follows the tapped timing. While the main readout shows a fresh tap it uses the tapped tempo; afterward it follows the blended BPM, re-anchoring to the nearest beat when the tempo changes. When an audio estimate agrees with the tapped tempo, `estimateBeatPhase()` runs again with onsets near the tapped beats weighted up to four times more heavily. If that finds a phase within ±25% of a period of the tap timing, the tap timing is nudged toward it by 15% of the difference, at most 15 ms per second. This gradually lines the taps up with the music without jumping. Conflicting or unavailable audio leaves the timing marked uncertain.
+
+An uneven sequence must become steady again to build a new weight; a gap of more than 2.5 seconds starts a new sequence. The tempo calculation still uses at most eight recent taps even when the sequence lasts longer.
 
 ## 8. Beat light timing: `beatAt()`
 
 The player calls `beatAt(now, { continueWhenUncertain: true })` on every animation frame while the light is on and the video is playing. It chooses a beat source in this order:
 
-1. **Active tap hint** (from steady taps, within 30 seconds).
+1. **Active tap hint** (from steady taps, within 60 seconds).
 2. **Confirmed audio beat**, if its tempo is within 8% of the current estimate and it was confirmed in the last 3 seconds.
 3. **Remembered beat** (`lastBeat`): the most recent beat from either source, or a tempo-only fallback. If the detector knows a tempo but has no reliable phase, the remembered beat starts at the current time.
 
@@ -127,15 +129,15 @@ The result is `{ lit, confidence, boundary? }`:
 
 The light should keep flashing whenever it's on and music is playing. Detection, however, regularly restarts: when there's less than 6 seconds of history, after pauses, seeks, tab switches, and speed changes. To bridge those restarts:
 
-- `reset({ preserveBeat: true })` clears all detection state but keeps `lastBeat`. The player uses this for pauses, seeks, scrubbing, buffering, tab switches, frame gaps, and speed changes. The light is dark while paused and resumes immediately at the remembered tempo, marked uncertain until audio confirms it again.
-- `scaleBeat(factor, now)` rescales the remembered tempo when playback speed changes. The YouTube player reports the new rate, and the player passes `newRate / oldRate`. The beat is anchored at the nearest predicted beat so the light continues smoothly. For example, 120 BPM becomes 180 BPM at 1.5×. Speed changes are frequent in DJ use, so they must not silence the light.
+- `reset({ preserveBeat: true })` clears detection and tap hints but keeps `lastBeat`. The player uses this for pauses, seeks, scrubbing, buffering, tab switches, and frame gaps. The light is dark while paused and resumes immediately at the remembered tempo, marked uncertain until audio confirms it again.
+- `scaleBeat(factor, now)` rescales the remembered tempo and active tap hints when playback speed changes. The YouTube player reports the new rate, and the player passes `newRate / oldRate`. The beat is anchored at the nearest predicted beat so the light continues smoothly. A subsequent `reset({ preserveBeat: true, preserveTapHint: true })` restarts audio analysis without extending the hint's expiration. For example, 120 BPM becomes 180 BPM at 1.5×. Speed changes are frequent in DJ use, so they must not silence the light.
 - `reset()` without `preserveBeat` forgets everything. The player uses this only when the track changes or playback fails, because a new song has a new tempo.
 
 With no detected or tapped tempo yet, there is no default: the light waits rather than flashing at a guessed tempo.
 
 ## 9. When an estimate expires
 
-At the end of each `update()`, the detected tempo is cleared if there has been no onset for 2 seconds or no confident estimate for 3 seconds (`confidenceHoldMs`). That keeps the last estimate visible through short breakdowns while stopping it from claiming a tempo during silence or ambient sections. The bar and phrase history is cleared at the same time. The remembered beat for the light is not cleared.
+At the end of each `update()`, the audio estimate is cleared if there has been no onset for 2 seconds or no confident estimate for 3 seconds (`confidenceHoldMs`). That keeps the last estimate visible through short breakdowns while stopping it from claiming audio confirmation during silence or ambient sections. An active tap hint can still supply an explicitly unconfirmed BPM. The bar and phrase history is cleared at the same time. The remembered beat for the light is not cleared.
 
 ## Tuning
 
@@ -151,7 +153,8 @@ All tuning constants are at the top of [tempo.js](./tempo.js):
 | `phaseConfidence` | 0.45 | Required beat alignment for a phase. Lower accepts looser grooves but risks wrong timing. |
 | `confidenceHoldMs` | 3000 | How long an estimate or confirmed beat stays valid without reconfirmation. |
 | `maxInterpolationMs`, `maxGapMs` | 120, 500 | Frame gaps that are treated as missing data, and gaps that restart detection. |
-| `tempoHintMs`, `tempoHintFadeMs` | 30000, 20000 | Tap hint lifetime and the duration of its fade. |
+| `tempoHintMs`, `tempoHintFadeMs` | 60000, 30000 | Tap hint lifetime and the duration of its fade. |
+| `tapFullWeightMs` | 10000 | Duration of steady tapping needed for full tap weight. |
 | `phaseWindowFraction` | 0.25 | Portion of a period treated as "near" a beat for hints and structure. |
 | `phaseCorrection`, `maxPhaseCorrectionMs` | 0.15, 15 | How quickly audio corrects tapped timing. |
 | `beatFlashMs` | 100 | Length of each beat-light flash. |
@@ -160,7 +163,7 @@ All tuning constants are at the top of [tempo.js](./tempo.js):
 | `tapMaxGapMs`, `tapMaxCount` | 2500, 8 | Tap measurement window. |
 | `steadyTapCount`, `steadyTapTolerance` | 4, 0.12 | Number and evenness of taps needed for a hint. |
 
-The tempo range (55–200 BPM) is set by `minLag`, `maxLag`, and the final clamp in `estimateTempo()`, and is also checked by the hint setters.
+The audio detection and new tap-hint range (55–200 BPM) is set by `minLag`, `maxLag`, the final clamp in `estimateTempo()`, and the hint setters. A retained hint can scale outside that range when playback speed changes.
 
 The half-tempo thresholds (0.38, 0.88, 0.34, 0.45) and the tap-hint thresholds (0.25, 0.35, 0.65) are inline in `estimateTempo()`. Change them one at a time and recheck the tests and some real tracks.
 

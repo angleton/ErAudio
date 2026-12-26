@@ -7,8 +7,9 @@
   const confidenceHoldMs = 3000;
   const maxInterpolationMs = 120;
   const maxGapMs = 500;
-  const tempoHintMs = 30000;
-  const tempoHintFadeMs = 20000;
+  const tempoHintMs = 60000;
+  const tempoHintFadeMs = 30000;
+  const tapFullWeightMs = 10000;
   const phaseConfidence = 0.45;
   const phaseWindowFraction = 0.25;
   const phaseCorrection = 0.15;
@@ -26,6 +27,10 @@
 
   function phaseDifference(time, reference, period) {
     return ((time - reference + period / 2) % period + period) % period - period / 2;
+  }
+
+  function tempoHintStrength(hint, now) {
+    return hint ? hint.strength * Math.min(1, Math.max(0, (hint.expiresAt - now) / tempoHintFadeMs)) : 0;
   }
 
   function estimateBeatPhase(onsets, lastSample, bpm, now, hint, strength) {
@@ -195,8 +200,10 @@
       return Math.log10(1 + power * 1e8) / 6.5;
     }
 
-    reset({ preserveBeat = false } = {}) {
+    reset({ preserveBeat = false, preserveTapHint = false } = {}) {
       const lastBeat = preserveBeat ? this.lastBeat : null;
+      const tempoHint = preserveTapHint ? this.tempoHint : null;
+      const beatHint = preserveTapHint ? this.beatHint : null;
       this.previous = null;
       this.onsets = [];
       this.structureOnsets = [];
@@ -204,8 +211,10 @@
       this.lastConfidentAt = -Infinity;
       this.nextEstimate = 0;
       this.bpm = null;
-      this.clearTempoHint();
-      this.beatHint = null;
+      this.audioBpm = null;
+      this.tempoSource = null;
+      this.tempoHint = tempoHint;
+      this.beatHint = beatHint;
       this.audioBeat = null;
       this.structure = null;
       this.lastBeat = lastBeat;
@@ -215,15 +224,18 @@
       this.tempoHint = null;
     }
 
-    setTempoHint(bpm) {
-      if (!this.previous || !Number.isFinite(bpm) || bpm < 55 || bpm > 200) return;
-      this.tempoHint = { bpm, expiresAt: this.previous.now + tempoHintMs };
+    setTempoHint(bpm, duration = tapFullWeightMs, now = this.previous?.now) {
+      if (!Number.isFinite(now) || !Number.isFinite(duration) || duration < 0
+        || !Number.isFinite(bpm) || bpm < 55 || bpm > 200) return;
+      const strength = Math.min(1, duration / tapFullWeightMs);
+      this.tempoHint = { bpm, strength, expiresAt: now + tempoHintMs };
       this.nextEstimate = 0;
     }
 
     setBeatTapHint(bpm, now) {
       if (!Number.isFinite(now) || !Number.isFinite(bpm) || bpm < 55 || bpm > 200) return;
-      this.beatHint = { bpm, phase: now, expiresAt: now + tempoHintMs, confirmedAt: -Infinity };
+      this.beatHint = { bpm, phase: now, expiresAt: now + tempoHintMs, confirmedAt: -Infinity,
+        playback: { bpm, phase: now } };
     }
 
     rememberBeat(bpm, phase) {
@@ -232,22 +244,38 @@
     }
 
     scaleBeat(factor, now) {
-      const beat = this.lastBeat;
-      if (!beat || !Number.isFinite(factor) || factor <= 0 || !Number.isFinite(now)) return;
-      const period = 60000 / beat.bpm;
-      // Anchor at the nearest beat so the new tempo continues from the current position.
-      const anchor = beat.phase + Math.round((now - beat.phase) / period) * period;
-      this.lastBeat = null;
-      this.rememberBeat(beat.bpm * factor, anchor);
+      if (!Number.isFinite(factor) || factor <= 0 || !Number.isFinite(now)) return;
+      const scale = (beat) => {
+        const period = 60000 / beat.bpm;
+        beat.phase += Math.round((now - beat.phase) / period) * period;
+        beat.bpm *= factor;
+      };
+      if (this.lastBeat) scale(this.lastBeat);
+      if (this.tempoHint) this.tempoHint.bpm *= factor;
+      if (this.beatHint) {
+        scale(this.beatHint);
+        scale(this.beatHint.playback);
+        this.beatHint.confirmedAt = -Infinity;
+      }
     }
 
-    beatAt(now, { continueWhenUncertain = false } = {}) {
+    beatAt(now, { continueWhenUncertain = false, preferTapTempo = false } = {}) {
       if (!Number.isFinite(now)) return null;
       const hint = this.beatHint && now < this.beatHint.expiresAt ? this.beatHint : null;
       const audio = this.audioBeat && this.bpm !== null
         && Math.abs(this.audioBeat.bpm - this.bpm) <= this.bpm * beatBpmTolerance
         && now - this.audioBeat.confirmedAt < confidenceHoldMs ? this.audioBeat : null;
-      let beat = hint || audio;
+      const manual = preferTapTempo && this.lastBeat ? this.lastBeat : null;
+      let beat = manual || audio;
+      if (!manual && hint) {
+        beat = hint.playback;
+        const bpm = this.bpm ?? hint.bpm;
+        if (beat.bpm !== bpm) {
+          const period = 60000 / beat.bpm;
+          beat.phase += Math.round((now - beat.phase) / period) * period;
+          beat.bpm = bpm;
+        }
+      }
       if (beat) {
         this.rememberBeat(beat.bpm, beat.phase);
       } else if (continueWhenUncertain) {
@@ -260,9 +288,12 @@
       if (!beat) return null;
       const period = 60000 / beat.bpm;
       const offset = phaseDifference(now, beat.phase, period);
+      const manualConfirmed = manual && hint && Math.abs(manual.bpm - hint.bpm) <= hint.bpm * beatBpmTolerance
+        && Math.abs(phaseDifference(manual.phase, hint.phase, 60000 / hint.bpm)) <= 60000 / hint.bpm * phaseWindowFraction;
       const result = {
         lit: Math.abs(offset) < beatFlashMs / 2,
-        confidence: !hint && !audio || hint && now - hint.confirmedAt >= confidenceHoldMs ? 'uncertain' : 'estimated',
+        confidence: manual && !manualConfirmed || !hint && !audio
+          || hint && now - hint.confirmedAt >= confidenceHoldMs ? 'uncertain' : 'estimated',
       };
       const structure = this.structure;
       const structurePeriod = structure ? 60000 / structure.bpm : 0;
@@ -317,10 +348,10 @@
       if (now - this.lastOnset <= 2000 && this.onsets.length >= 300 && now >= this.nextEstimate) {
         this.nextEstimate = now + 1000;
         const hint = this.tempoHint;
-        const strength = hint ? Math.min(1, Math.max(0, (hint.expiresAt - now) / tempoHintFadeMs)) : 0;
+        const strength = tempoHintStrength(hint, now);
         const estimate = estimateTempo(this.onsets, hint?.bpm, strength);
         if (estimate !== null) {
-          this.bpm = estimate;
+          this.audioBpm = estimate;
           this.lastConfidentAt = now;
           const lastSample = this.nextSample - sampleMs;
           const phase = estimateBeatPhase(this.onsets, lastSample, estimate, now, null, 0);
@@ -339,7 +370,9 @@
             if (guided !== null) {
               const difference = phaseDifference(guided, beatHint.phase, 60000 / beatHint.bpm);
               if (Math.abs(difference) <= 60000 / beatHint.bpm * phaseWindowFraction) {
-                beatHint.phase += Math.max(-maxPhaseCorrectionMs, Math.min(maxPhaseCorrectionMs, difference * phaseCorrection));
+                const correction = Math.max(-maxPhaseCorrectionMs, Math.min(maxPhaseCorrectionMs, difference * phaseCorrection));
+                beatHint.phase += correction;
+                beatHint.playback.phase += correction;
                 beatHint.confirmedAt = now;
               }
             }
@@ -347,10 +380,15 @@
         }
       }
       if (now - this.lastOnset > 2000 || now - this.lastConfidentAt >= confidenceHoldMs) {
-        if (this.bpm !== null) this.structureOnsets = [];
-        this.bpm = null;
+        if (this.audioBpm !== null) this.structureOnsets = [];
+        this.audioBpm = null;
         this.structure = null;
       }
+      const hint = this.tempoHint;
+      const strength = tempoHintStrength(hint, now);
+      this.tempoSource = this.audioBpm === null ? (strength > 0 ? 'tap' : null) : (strength > 0 ? 'guided' : 'audio');
+      this.bpm = this.audioBpm === null ? (strength > 0 ? Math.round(hint.bpm) : null)
+        : Math.round(this.audioBpm + (hint ? hint.bpm - this.audioBpm : 0) * strength);
       return this.bpm;
     }
   }

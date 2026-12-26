@@ -87,38 +87,42 @@ test('uses weaker alternating beats without doubling a genuine slow tempo', () =
   assert.equal(feed(detector, 10000, 14000, alternating), 124);
 });
 
-test('a tap hint lasts beyond 15 seconds, expires after 30 seconds, and is discarded on reset', () => {
+test('steady taps increasingly influence BPM, then hold and fade back to audio', () => {
   const detector = new LiveTempo();
-  const slowBeat = beat(62);
-  const alternating = (time) => 0.65 + 0.2 * slowBeat(time) + 0.064 * slowBeat(time + 60000 / 124);
-  assert.equal(feed(detector, 0, 10000, alternating), 124);
-  detector.setTempoHint(62);
-  assert.equal(feed(detector, 10000, 12000, alternating), 62);
-  assert.equal(feed(detector, 12000, 27000, alternating), 62);
-  assert.equal(feed(detector, 27000, 42000, alternating), 124);
-  detector.setTempoHint(62);
-  detector.reset();
-  assert.equal(feed(detector, 42000, 50000, alternating), 124);
+  const pulse = beat(120);
+  assert.equal(feed(detector, 0, 10000, pulse), 120);
+  detector.setTempoHint(90, 1500);
+  assert.equal(feed(detector, 10000, 11000, pulse), 116);
+  detector.setTempoHint(90, 5000);
+  assert.equal(feed(detector, 11000, 12000, pulse), 105);
+  detector.setTempoHint(90, 10000);
+  const start = detector.previous.now;
+  assert.equal(feed(detector, 12000, start + 30000, pulse), 90);
+  assert.equal(feed(detector, start + 30000, start + 45000, pulse), 105);
+  assert.equal(feed(detector, start + 45000, start + 61000, pulse), 120);
+  assert.equal(detector.audioBpm, 120);
+  assert.equal(detector.tempoSource, 'audio');
 });
 
-test('a steady tap favors a weaker audio beat initially, then its influence fades', () => {
+test('a tap hint can favor a weaker supported audio peak', () => {
   const detector = new LiveTempo();
   const slowBeat = beat(62);
   const alternating = (time) => 0.65 + 0.2 * slowBeat(time) + 0.05 * slowBeat(time + 60000 / 124);
   assert.equal(feed(detector, 0, 10000, alternating), 62);
   detector.setTempoHint(124);
-  assert.equal(feed(detector, 10000, 20000, alternating), 124);
-  assert.equal(feed(detector, 20000, 22000, alternating), 124);
-  assert.equal(feed(detector, 22000, 30000, alternating), 62);
-  assert.equal(feed(detector, 30000, 42000, alternating), 62);
+  assert.equal(feed(detector, 10000, 12000, alternating), 124);
+  assert.equal(detector.audioBpm, 124);
 });
 
-test('a tap hint does not create an unsupported audio tempo or an estimate in silence', () => {
+test('tap BPM remains available but is marked unconfirmed during silence', () => {
   const detector = new LiveTempo();
   assert.equal(feed(detector, 0, 8000, beat(120)), 120);
   detector.setTempoHint(90);
-  assert.equal(feed(detector, 8000, 9500, beat(120)), 120);
-  assert.equal(feed(detector, 9500, 12500, () => 0), null);
+  assert.equal(feed(detector, 8000, 9500, beat(120)), 90);
+  assert.equal(detector.audioBpm, 120);
+  assert.equal(feed(detector, 9500, 12500, () => 0), 90);
+  assert.equal(detector.audioBpm, null);
+  assert.equal(detector.tempoSource, 'tap');
 });
 
 test('holds the last tempo through a brief confidence dip, then clears it if the beat does not return', () => {
@@ -186,6 +190,31 @@ test('rescales a remembered beat from the current beat when playback speed chang
   assert.deepEqual(detector.beatAt(1000 + 60000 / 180, { continueWhenUncertain: true }), { lit: true, confidence: 'uncertain' });
 });
 
+test('preserves and rescales active tap guidance across successive speed changes', () => {
+  const detector = new LiveTempo();
+  assert.equal(feed(detector, 0, 10000, beat(120)), 120);
+  detector.setTempoHint(90, 10000);
+  detector.setBeatTapHint(90, detector.previous.now);
+  assert.equal(feed(detector, 10000, 11000, beat(120)), 90);
+  detector.beatAt(11000);
+  const expiresAt = detector.tempoHint.expiresAt;
+  detector.scaleBeat(1.25, 11000);
+  detector.reset({ preserveBeat: true, preserveTapHint: true });
+  assert.equal(detector.tempoHint.bpm, 112.5);
+  assert.equal(detector.beatHint.bpm, 112.5);
+  assert.equal(detector.tempoHint.expiresAt, expiresAt);
+  assert.equal(detector.beatAt(11000).confidence, 'uncertain');
+  detector.scaleBeat(1.2, 11500);
+  detector.reset({ preserveBeat: true, preserveTapHint: true });
+  assert.equal(detector.tempoHint.bpm, 135);
+  assert.equal(detector.beatHint.bpm, 135);
+  assert.equal(feed(detector, 11500, 19000, beat(180)), 135);
+  assert.equal(detector.audioBpm, 180);
+  detector.reset({ preserveBeat: true });
+  assert.equal(detector.tempoHint, null);
+  assert.equal(detector.beatHint, null);
+});
+
 test('steady taps supply uncertain timing and audio gradually corrects a nearby phase', () => {
   const detector = new LiveTempo();
   detector.setBeatTapHint(120, 10020);
@@ -219,28 +248,30 @@ test('keeps a confident beat phase through temporary phase ambiguity', () => {
   assert.deepEqual(detector.beatAt(14120), { lit: true, confidence: 'estimated' });
 });
 
-test('conflicting taps stay uncertain and cannot create an audio tempo', () => {
+test('conflicting taps guide the displayed BPM but remain unconfirmed', () => {
   const detector = new LiveTempo();
   assert.equal(feed(detector, 0, 10000, beat(120)), 120);
   detector.setTempoHint(90);
   detector.setBeatTapHint(90, 10000);
-  assert.equal(feed(detector, 10000, 14000, beat(120)), 120);
+  assert.equal(feed(detector, 10000, 14000, beat(120)), 90);
+  assert.equal(detector.audioBpm, 120);
   assert.equal(detector.beatAt(14000).confidence, 'uncertain');
+  assert.equal(detector.beatHint.playback.bpm, detector.bpm);
 
   detector.setBeatTapHint(120, 14370);
   feed(detector, 14000, 18000, beat(120));
   assert.equal(detector.beatAt(18000).confidence, 'uncertain');
   feed(detector, 18000, 20500, () => 0);
-  assert.equal(detector.bpm, null);
+  assert.equal(detector.tempoSource, 'tap');
   assert.equal(detector.beatAt(20500).confidence, 'uncertain');
-  assert.equal(detector.beatAt(44370), null);
+  assert.equal(detector.beatAt(74370), null);
 });
 
-test('tap guidance expires after 30 seconds and capture gaps or reset discard it', () => {
+test('tap guidance expires after 60 seconds and capture gaps or reset discard it', () => {
   const detector = new LiveTempo();
   detector.setBeatTapHint(120, 1000);
-  assert.equal(detector.beatAt(30999).confidence, 'uncertain');
-  assert.equal(detector.beatAt(31000), null);
+  assert.equal(detector.beatAt(60999).confidence, 'uncertain');
+  assert.equal(detector.beatAt(61000), null);
   detector.update(1000, new Float32Array(3));
   detector.setBeatTapHint(120, 1000);
   detector.update(1600, new Float32Array(3));

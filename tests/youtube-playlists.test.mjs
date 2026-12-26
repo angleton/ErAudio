@@ -620,6 +620,131 @@ test('main BPM readout measures pointer and keyboard taps without changing playb
   assert.equal(await page.evaluate(() => ytPlayer.getPlaybackRate()), 1);
 });
 
+async function checkSustainedTaps(t, browserType) {
+  const { page } = await setup(t, undefined, { browserType });
+  await openVideo(page, 'aaaaaaaaaaa');
+  await page.getByRole('button', { name: 'DJ', exact: true }).click();
+  const clockStart = new Date();
+  await page.clock.install({ time: clockStart });
+  await page.clock.pauseAt(new Date(clockStart.getTime() + 1000));
+  await page.evaluate(() => {
+    onPlayerStateChange({ data: YT.PlayerState.PLAYING });
+    window.tempoSampleTime = performance.now() - 10000;
+    window.feedTempo = () => {
+      let bpm;
+      while (window.tempoSampleTime <= performance.now()) {
+        const period = 60000 / 160;
+        const phase = ((window.tempoSampleTime + period - 100) % period + period) % period;
+        const level = Math.max(0, 1 - Math.abs(phase - 44) / 44);
+        bpm = liveTempo.update(window.tempoSampleTime, Float32Array.of(level, level * 0.6, level * 0.3));
+        window.tempoSampleTime += 20;
+      }
+      if (bpm !== undefined) showLiveTempo(bpm, liveTempo.tempoSource);
+    };
+    window.feedTempo();
+  });
+  const mainBpm = page.locator('#live-bpm');
+  const autoBpm = page.locator('#bpm-right .pf-bpm-reading');
+  assert.equal(await autoBpm.textContent(), '160');
+  for (let tap = 0; tap <= 20; tap++) {
+    if (tap) await page.clock.runFor(500);
+    await page.evaluate(() => window.feedTempo());
+    await mainBpm.click();
+    if (tap === 3) {
+      await page.clock.runFor(20);
+      await page.evaluate(() => window.feedTempo());
+      const early = Number(await autoBpm.textContent());
+      assert.ok(early > 120 && early < 160, `early guided BPM: ${early}`);
+      assert.equal(await page.evaluate(() => liveTempo.beatHint.playback.bpm), 120);
+    }
+  }
+  await page.clock.runFor(20);
+  await page.evaluate(() => window.feedTempo());
+  assert.equal(await autoBpm.textContent(), '120');
+  assert.equal(await page.evaluate(() => liveTempo.tempoHint.strength), 1);
+  await page.clock.runFor(3000);
+  await page.evaluate(() => window.feedTempo());
+  assert.equal(await mainBpm.textContent(), '120 BPM');
+  assert.match(await mainBpm.getAttribute('title'), /tap-guided/i);
+  assert.equal(await page.locator('#beat-light').getAttribute('data-confidence'), 'uncertain');
+
+  const expiresAt = await page.evaluate(() => liveTempo.tempoHint.expiresAt);
+  await page.evaluate(() => ytPlayer.setPlaybackRate(1.25));
+  await page.waitForFunction(() => liveTempo.tempoHint?.bpm === 150);
+  await page.clock.runFor(40);
+  await page.evaluate(() => {
+    const now = performance.now();
+    liveTempo.update(now - 20, new Float32Array(3));
+    const bpm = liveTempo.update(now, new Float32Array(3));
+    showLiveTempo(bpm, liveTempo.tempoSource);
+  });
+  assert.equal(await mainBpm.textContent(), '150 BPM');
+  assert.match(await mainBpm.getAttribute('title'), /audio is unconfirmed/i);
+  assert.equal(await page.evaluate(() => liveTempo.beatHint.bpm), 150);
+  assert.equal(await page.evaluate(() => liveTempo.tempoHint.expiresAt), expiresAt);
+  await page.evaluate(() => onPlayerStateChange({ data: YT.PlayerState.PAUSED }));
+  assert.equal(await page.evaluate(() => liveTempo.tempoHint), null);
+  assert.equal(await mainBpm.textContent(), '-- BPM');
+}
+
+for (const [name, browserType] of [['Chromium', chromium], ['Firefox', firefox]]) {
+  test(`sustained taps guide the displayed BPM and follow playback speed changes (${name})`, { timeout: 30000 },
+    (t) => checkSustainedTaps(t, browserType));
+}
+
+test('a new steady tap sequence excludes earlier uneven taps', async (t) => {
+  const { page } = await setup(t);
+  await openVideo(page, 'aaaaaaaaaaa');
+  const clockStart = new Date();
+  await page.clock.install({ time: clockStart });
+  await page.clock.pauseAt(new Date(clockStart.getTime() + 1000));
+  await page.evaluate(() => onPlayerStateChange({ data: YT.PlayerState.PLAYING }));
+  const bpm = page.locator('#live-bpm');
+  await bpm.click();
+  for (const delay of [1000, 1000, 500, 500, 500]) {
+    await page.clock.runFor(delay);
+    await bpm.click();
+  }
+  assert.equal(await page.evaluate(() => liveTempo.tempoHint.bpm), 120);
+  assert.equal(await page.evaluate(() => liveTempo.beatHint.bpm), 120);
+  await page.clock.runFor(2600);
+  await bpm.click();
+  await page.clock.runFor(750);
+  await bpm.click();
+  assert.equal(await bpm.textContent(), '80 BPM');
+  const light = page.locator('#beat-light');
+  await page.evaluate(() => renderBeatLight(bpmTaps.get('live-bpm').at(-1)));
+  assert.equal(await light.evaluate((element) => element.classList.contains('lit')), true);
+  assert.equal(await light.getAttribute('data-confidence'), 'uncertain');
+  await page.evaluate(() => renderBeatLight(bpmTaps.get('live-bpm').at(-1) + 500));
+  assert.equal(await light.evaluate((element) => element.classList.contains('lit')), false);
+});
+
+test('DJ taps continue to guide the beat when both counters are manual', async (t) => {
+  const { page } = await setup(t);
+  await openVideo(page, 'aaaaaaaaaaa');
+  await page.getByRole('button', { name: 'DJ', exact: true }).click();
+  const clockStart = new Date();
+  await page.clock.install({ time: clockStart });
+  await page.clock.pauseAt(new Date(clockStart.getTime() + 1000));
+  await page.evaluate(() => onPlayerStateChange({ data: YT.PlayerState.PLAYING }));
+  await page.locator('#bpm-right').click();
+  const left = page.locator('#bpm-left');
+  await left.click();
+  for (let tap = 0; tap < 3; tap++) {
+    await page.clock.runFor(500);
+    await left.click();
+  }
+  assert.equal(await page.locator('#bpm-left-auto').isChecked(), false);
+  assert.equal(await page.locator('#bpm-right-auto').isChecked(), false);
+  assert.equal(await page.evaluate(() => liveTempo.tempoHint.bpm), 120);
+  assert.equal(await page.evaluate(() => liveTempo.beatHint.bpm), 120);
+  const light = page.locator('#beat-light');
+  await page.clock.runFor(500);
+  assert.equal(await light.getAttribute('data-confidence'), 'uncertain');
+  assert.equal(await light.evaluate((element) => element.classList.contains('lit')), true);
+});
+
 test('beat light follows steady taps, shows uncertainty, and resets without changing playback', async (t) => {
   const { page } = await setup(t);
   await openVideo(page, 'aaaaaaaaaaa');
