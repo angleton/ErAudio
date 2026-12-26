@@ -236,7 +236,7 @@
           <button class="transport-btn pause tooltip-target" type="button" data-action="pause" data-tooltip="Pause / Resume" aria-label="Pause / Resume" hidden>⏸</button>
           <button class="transport-btn stop tooltip-target" type="button" data-action="stop" data-tooltip="Stop" aria-label="Stop">⏹</button>
           <button class="transport-btn next tooltip-target" type="button" data-action="next" data-tooltip="Next track. Right-click for navigation mode." aria-label="Next track" aria-haspopup="menu" aria-expanded="false">⏭</button>
-          <button class="transport-btn eject tooltip-target" type="button" data-action="open" data-tooltip="Open a YouTube URL or video ID" aria-label="Open a YouTube URL or video ID">⏏</button>
+          <button class="transport-btn eject tooltip-target" type="button" data-action="open" data-tooltip="Open a YouTube URL, video ID, or local audio file" aria-label="Open a YouTube URL, video ID, or local audio file">⏏</button>
         </div>
 
         <!-- Volume Slider -->
@@ -498,6 +498,7 @@
         <label for="youtube-input">VIDEO URL OR ID</label>
         <input id="youtube-input" name="youtubeInput" type="text" autocomplete="url" spellcheck="false" placeholder="Paste a YouTube link or video ID" aria-describedby="youtube-input-error" autofocus>
         <p class="open-dialog-error" id="youtube-input-error" role="alert" aria-live="polite"></p>
+        <button class="pl-btn" id="open-local-files" type="button" data-action="open-local-files">OPEN LOCAL FILE</button>
       </div>
       <div class="open-dialog-actions">
         <button class="pl-btn" type="button" data-action="close-open-dialog">CANCEL</button>

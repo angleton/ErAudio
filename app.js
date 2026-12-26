@@ -87,6 +87,7 @@ const openForm = document.querySelector('#open-form');
 const openDialogTitle = document.querySelector('#open-dialog-title');
 const youtubeInput = document.querySelector('#youtube-input');
 const youtubeInputError = document.querySelector('#youtube-input-error');
+const openLocalFilesButton = document.querySelector('#open-local-files');
 const fallbackStorage = new Map();
 let googleClientId = '';
 let youtubeApiKey = '';
@@ -178,6 +179,7 @@ const localQueue = { id: 'local-audio', tracks: [] };
 const localQueueStorageKey = 'eraudio:local-audio-queue';
 let localAudioUrl = null;
 let localReselect = null;
+let localOpenSelection = false;
 let localPendingPosition = 0;
 let localSelectionBusy = false;
 const isLocalAudio = (track = playingTrack) => track?.source === 'mp3' || track?.source === 'wav';
@@ -329,11 +331,14 @@ document.querySelector('#local-audio-add').addEventListener('click', () => choos
 localAudioFiles.addEventListener('change', async () => {
   const files = Array.from(localAudioFiles.files);
   const reselect = localReselect;
+  const openSelection = localOpenSelection;
   localReselect = null;
+  localOpenSelection = false;
   if (!files.length) return;
   localSelectionBusy = true;
   localAudioStatus.textContent = 'Identifying local audio files…';
   let matched = false;
+  let openedTrack = null;
   try {
     for (const file of files) {
       const { videoId, source } = await ErAudioLocalAudio.identify(file);
@@ -347,9 +352,11 @@ localAudioFiles.addEventListener('change', async () => {
       track.file = file;
       matched = true;
       if (reselect) playLocalTrack(track, reselect.position);
+      if (openSelection && !openedTrack) openedTrack = track;
     }
     if (reselect && !matched) localAudioError('The selected file does not match the requested track. Select the original file.');
     else localAudioStatus.textContent = 'Files stay on this device. Select a track to play it.';
+    if (openSelection && openedTrack) playLocalTrack(openedTrack);
   } catch (error) {
     localAudioError(`Could not add local audio: ${error.message}`, error);
   } finally {
@@ -4367,10 +4374,11 @@ async function resolveTrackTitle(track) {
 
 function showInputDialog(mode) {
   openDialog.dataset.mode = mode;
-  openDialogTitle.textContent = mode === 'add' ? 'ADD URL TO PLAYLIST' : 'OPEN YOUTUBE VIDEO';
+  openDialogTitle.textContent = mode === 'add' ? 'ADD URL TO PLAYLIST' : 'OPEN AUDIO';
   youtubeInput.value = '';
   youtubeInputError.textContent = '';
   youtubeInput.removeAttribute('aria-invalid');
+  openLocalFilesButton.hidden = mode === 'add';
   showPlayerSafeDialog(openDialog);
   youtubeInput.focus();
 }
@@ -5278,6 +5286,18 @@ document.addEventListener('click', (event) => {
   }
 
   if (button.dataset.action === 'open') showInputDialog('open');
+
+  if (button.dataset.action === 'open-local-files') {
+    openDialog.close();
+    if (localSelectionBusy) {
+      localAudioError('Wait for the current files to finish being identified.');
+      return;
+    }
+    localReselect = null;
+    localOpenSelection = true;
+    localAudioFiles.value = '';
+    localAudioFiles.click();
+  }
 
   if (button.dataset.action === 'close-open-dialog') {
     openDialog.close();

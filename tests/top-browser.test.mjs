@@ -1409,6 +1409,16 @@ test(`local MP3 and WAV playback, history, and queue survive file reselection ($
   wav.writeUInt32LE(samples * 2, 40);
   for (let i = 0; i < samples; i++) wav.writeInt16LE(Math.round(10000 * Math.sin(2 * Math.PI * 440 * i / sampleRate)), 44 + i * 2);
   await page.goto(origin);
+  await page.locator('[data-action="open"]').click();
+  assert.equal(await page.locator('#open-local-files').isVisible(), true);
+  await page.locator('#open-dialog [data-action="open-local-files"]').click();
+  await page.locator('#local-audio-files').setInputFiles({
+    name: 'tone.mp3',
+    mimeType: 'audio/mpeg',
+    buffer: mp3,
+  });
+  await page.waitForFunction(() => !localAudio.paused && localAudio.currentTime > 0.1);
+  assert.equal(await page.locator('#track-title').getAttribute('data-source'), 'mp3');
   await page.locator('#btn-pl').click();
   await page.locator('#show-local-audio').click();
   await page.locator('#local-audio-files').setInputFiles([
