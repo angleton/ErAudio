@@ -2,6 +2,8 @@
 
 **ErAudio:** /ɛr ˈɔdi.oʊ/ (“air-AW-dee-oh”)
 
+*Quantify “I listen to this all the time” with ErAudio.*
+
 **YouTube and local audio player with Pitchfork High-Granularity Control**
 
 **No installation. No browser extension. No account required to start listening.**
