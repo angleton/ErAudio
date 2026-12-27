@@ -10,7 +10,7 @@
 
 Open [ErAudio](https://ericangleton.com/eraudio/) in your browser for Winamp-inspired YouTube playback, precise speed controls, and private listening statistics. Google sign-in is optional for history sync; live audio visualization and automatic BPM detection require permission to share the ErAudio tab's audio.
 
-An optional Windows desktop beta is available from [GitHub Releases](https://github.com/angleton/ErAudio/releases/tag/desktop-beta-10), including a [Windows x64 installer](https://github.com/angleton/ErAudio/releases/download/desktop-beta-10/ErAudio-Desktop-beta-10-x64-setup.exe). It is an early prerelease with the limitations described below.
+An optional Windows desktop beta is available from [GitHub Releases](https://github.com/angleton/ErAudio/releases/tag/desktop-beta-11), including a [Windows x64 installer](https://github.com/angleton/ErAudio/releases/download/desktop-beta-11/ErAudio-Desktop-beta-11-x64-setup.exe). It is an early prerelease with the limitations described below.
 
 Select the **?** button in the main title bar to open this documentation on GitHub.
 Select **ABOUT** for a short description and the Privacy Policy. Errors appear when
