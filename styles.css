@@ -135,6 +135,23 @@ input:focus-visible,
   background: #000000b8;
 }
 
+#credentials-dialog[open] {
+  position: fixed;
+  z-index: 30;
+  right: auto;
+  bottom: auto;
+  max-height: calc(100dvh - 40px);
+  margin: 0;
+  overflow: auto;
+}
+
+#credentials-dialog .open-dialog-actions {
+  position: sticky;
+  bottom: 0;
+  padding-top: 6px;
+  background: var(--panel-bg);
+}
+
 .open-dialog-form {
   display: flex;
   flex-direction: column;

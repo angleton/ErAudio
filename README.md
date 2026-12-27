@@ -66,7 +66,7 @@ The optional Rust/Tauri desktop app shares the browser player's interface and co
 
 On desktop, YouTube playback pauses if the window is minimized, including while the floating player is open. Local audio is not subject to that video-visibility safeguard. These safeguards still need installed-app verification and do not establish overall YouTube policy compliance.
 
-Visualizer fullscreen keeps the video visible in its floating player. If the video pane scrolls mostly out of view during playback, the player floats automatically. Playback pauses when the page is in a background tab, the player cannot be kept visible, or a modal dialog opens; it does not resume automatically. Dialogs temporarily hide the player so their contents and backdrop do not cover it.
+Visualizer fullscreen keeps the video visible in its floating player. If the video pane scrolls mostly out of view during playback, the player floats automatically. Playback pauses when the page is in a background tab, the player cannot be kept visible, or a modal dialog opens; it does not resume automatically. Dialogs temporarily hide the player so their contents and backdrop do not cover it. **API SETUP** instead opens beside the video when space permits. If it must pause playback for lack of space, immediately closing it without another interaction resumes the same video only when the player is visible again.
 
 See the [desktop guide](./desktop/README.md) for development, build, and installer details, and the [beta release notes](https://github.com/angleton/ErAudio/releases/tag/desktop-beta-10) for known limitations.
 

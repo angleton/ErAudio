@@ -1042,7 +1042,7 @@ function showCredentialsDialog(purpose = 'settings') {
     ? 'Combined sign-in uses the configured history client ID. The API key can load public chapters without signing in.'
     : 'Use CONNECT YOUTUBE after Google sign-in to authorize playlist access, or YOUTUBE LOGIN on a deployment without history sync. The API key can load public chapters without signing in.';
   credentialsError.textContent = '';
-  showPlayerSafeDialog(credentialsDialog);
+  showCredentialsPanel();
   (purpose === 'login' ? clientIdInput : apiKeyInput).focus();
 }
 
@@ -1062,7 +1062,10 @@ function resetAccountSession() {
 }
 
 youtubeSettingsButton.addEventListener('click', () => showCredentialsDialog());
-document.querySelector('#credentials-cancel').addEventListener('click', () => credentialsDialog.close());
+document.querySelector('#credentials-cancel').addEventListener('click', () => {
+  credentialsPanelDismissed = true;
+  credentialsDialog.close();
+});
 credentialsDialog.addEventListener('close', () => {
   apiKeyInput.value = '';
   clientIdInput.value = '';
@@ -1621,6 +1624,15 @@ let videoResizeDrag = null;
 let videoCustomWidth = null;
 let videoHiddenForDialog = false;
 let videoModeBeforeFullscreen = null;
+let credentialsPanelActive = false;
+let credentialsPanelHidesVideo = false;
+let credentialsPanelInteracted = false;
+let credentialsPanelDismissed = false;
+let credentialsResumeTrack = null;
+let credentialsResumePlayer = null;
+let credentialsPendingResume = null;
+let credentialsResumeTimer = 0;
+let credentialsLayoutFrame = 0;
 
 function updateVideoControls() {
   const local = isLocalAudio();
@@ -1780,7 +1792,7 @@ document.addEventListener('fullscreenchange', () => {
 
 function playerVisible() {
   if (document.hidden || videoWindow.hidden || videoWindow.inert) return false;
-  if (document.querySelector('dialog[open]')) return false;
+  if (document.querySelector('dialog:modal') || (credentialsDialog.open && credentialsPanelHidesVideo)) return false;
   if (document.fullscreenElement && !videoWindow.contains(document.fullscreenElement)
     && !document.fullscreenElement.contains(videoWindow)) return false;
   const player = videoWindow.querySelector('#yt-player');
@@ -1792,7 +1804,8 @@ function playerVisible() {
 
 function requireVisiblePlayer({ reveal = false } = {}) {
   restoreVideoAfterDialog();
-  if (reveal && !document.hidden && !document.querySelector('dialog[open]')) {
+  if (reveal && !document.hidden && !document.querySelector('dialog:modal')
+    && !(credentialsDialog.open && credentialsPanelHidesVideo)) {
     if (videoWindow.hidden) {
       if (document.fullscreenElement === document.querySelector('.winamp-container')) setVideoMode('large');
       else videoToggle.click();
@@ -1838,7 +1851,8 @@ function handlePlayerViewportChange() {
   const state = ytReady && ytPlayer ? ytPlayer.getPlayerState() : null;
   const playing = ytReady && ytPlayer && (state === YT.PlayerState.PLAYING || state === YT.PlayerState.BUFFERING);
   if (!playerVisible() && !document.hidden && !document.fullscreenElement
-    && !document.querySelector('dialog[open]') && videoMode === 'pane'
+    && !document.querySelector('dialog:modal') && !(credentialsDialog.open && credentialsPanelHidesVideo)
+    && videoMode === 'pane'
     && (pendingPlayerPlayback || playing)) {
     setVideoMode('large');
   }
@@ -1846,11 +1860,12 @@ function handlePlayerViewportChange() {
 }
 
 function restoreVideoAfterDialog() {
-  if (!videoHiddenForDialog || document.querySelector('dialog[open]')) return;
+  if (!videoHiddenForDialog || document.querySelector('dialog:modal')
+    || (credentialsDialog.open && credentialsPanelHidesVideo)) return;
   videoHiddenForDialog = false;
-  videoWindow.hidden = false;
-  videoWindow.inert = false;
-  videoWindow.setAttribute('aria-hidden', 'false');
+  videoWindow.hidden = videoMode === 'closed';
+  videoWindow.inert = videoMode === 'closed';
+  videoWindow.setAttribute('aria-hidden', String(videoMode === 'closed'));
 }
 
 function showPlayerSafeDialog(dialog) {
@@ -1873,16 +1888,16 @@ const aboutDialog = document.querySelector('#about-dialog');
 document.querySelector('#about-open').addEventListener('click', () => showPlayerSafeDialog(aboutDialog));
 document.querySelector('#about-close').addEventListener('click', () => aboutDialog.close());
 
-function positionPopupAwayFromVideo(popup, x, y) {
+function positionPopupAwayFromVideo(popup, x, y, { topLimit = 0, warn = true } = {}) {
   const rect = popup.getBoundingClientRect();
   const maxLeft = Math.max(0, innerWidth - rect.width);
-  const maxTop = Math.max(0, innerHeight - rect.height);
+  const maxTop = Math.max(topLimit, innerHeight - rect.height);
   const player = videoWindow.getBoundingClientRect();
   const candidates = [[x, y], [player.left - rect.width, y], [player.right, y],
     [x, player.top - rect.height], [x, player.bottom]];
   for (const [left, top] of candidates) {
     const px = Math.max(0, Math.min(left, maxLeft));
-    const py = Math.max(0, Math.min(top, maxTop));
+    const py = Math.max(topLimit, Math.min(top, maxTop));
     if (videoWindow.hidden || px + rect.width <= player.left || px >= player.right
       || py + rect.height <= player.top || py >= player.bottom) {
       popup.style.left = `${px}px`;
@@ -1890,13 +1905,153 @@ function positionPopupAwayFromVideo(popup, x, y) {
       return true;
     }
   }
-  playbackWarning.textContent = 'Move or reduce the video, or enlarge the window, to open this menu.';
-  playbackWarning.hidden = false;
+  if (warn) {
+    playbackWarning.textContent = 'Move or reduce the video, or enlarge the window, to open this menu.';
+    playbackWarning.hidden = false;
+  }
   return false;
 }
 
+function positionCredentialsPanel() {
+  if (credentialsPanelHidesVideo && !videoWindow.hidden) {
+    videoWindow.hidden = true;
+    videoWindow.inert = true;
+    videoWindow.setAttribute('aria-hidden', 'true');
+  }
+  const topLimit = floatingVideoTopLimit() + 4;
+  const rect = credentialsDialog.getBoundingClientRect();
+  const x = innerWidth - rect.width - 8;
+  if (positionPopupAwayFromVideo(credentialsDialog, x, topLimit, { topLimit, warn: false })) return;
+
+  const state = ytReady && !isLocalAudio() && playingTrack ? ytPlayer.getPlayerState() : null;
+  if (!credentialsPanelInteracted && ytReady && !isLocalAudio() && playingTrack
+    && (state === YT.PlayerState.PLAYING || state === YT.PlayerState.BUFFERING) && playerVisible()) {
+    credentialsResumeTrack = playingTrack;
+    credentialsResumePlayer = ytPlayer;
+  }
+  credentialsPanelHidesVideo = true;
+  videoHiddenForDialog = true;
+  pauseHiddenPlayback('Playback paused while API Setup is open because there is not enough room for the video.');
+  videoWindow.hidden = true;
+  videoWindow.inert = true;
+  videoWindow.setAttribute('aria-hidden', 'true');
+  positionPopupAwayFromVideo(credentialsDialog, x, topLimit, { topLimit, warn: false });
+}
+
+function showCredentialsPanel() {
+  cancelCredentialsResume();
+  credentialsPanelHidesVideo = false;
+  credentialsPanelInteracted = false;
+  credentialsPanelDismissed = false;
+  credentialsResumeTrack = null;
+  credentialsResumePlayer = null;
+  credentialsDialog.show();
+  credentialsPanelActive = true;
+  let lastLayout = '';
+  let windowPosition = `${window.screenX},${window.screenY}`;
+  const updatePosition = () => {
+    if (!credentialsDialog.open) return;
+    const position = `${window.screenX},${window.screenY}`;
+    if (position !== windowPosition) credentialsPanelInteracted = true;
+    windowPosition = position;
+    const video = videoWindow.getBoundingClientRect();
+    const panel = credentialsDialog.getBoundingClientRect();
+    const layout = [innerWidth, innerHeight, floatingVideoTopLimit(), videoWindow.hidden,
+      video.left, video.top, video.width, video.height, panel.width, panel.height].join(',');
+    if (layout !== lastLayout) {
+      positionCredentialsPanel();
+      lastLayout = layout;
+    }
+    credentialsLayoutFrame = requestAnimationFrame(updatePosition);
+  };
+  updatePosition();
+}
+
+function cancelCredentialsResume() {
+  if (!credentialsPendingResume) return;
+  clearTimeout(credentialsResumeTimer);
+  credentialsPendingResume = null;
+}
+
+function finishCredentialsResume(state) {
+  const pending = credentialsPendingResume;
+  if (!pending) return;
+  cancelCredentialsResume();
+  if (state === YT.PlayerState.PAUSED && !credentialsDialog.open && pending.track === playingTrack
+    && pending.player === ytPlayer && ytReady && !document.hidden && playerVisible()
+    && ytPlayer.getPlayerState() === YT.PlayerState.PAUSED) {
+    ytPlayer.playVideo();
+  }
+}
+
+document.addEventListener('pointerdown', (event) => {
+  if (!credentialsPanelActive) {
+    cancelCredentialsResume();
+  } else if (!(credentialsDialog.open && event.target instanceof Element
+    && event.target.closest('#credentials-cancel'))) {
+    credentialsPanelInteracted = true;
+  }
+}, true);
+document.addEventListener('keydown', (event) => {
+  if (!credentialsPanelActive) {
+    cancelCredentialsResume();
+    return;
+  }
+  if (credentialsDialog.open && event.key === 'Escape' && !document.querySelector('dialog:modal')) {
+    event.preventDefault();
+    credentialsPanelDismissed = true;
+    credentialsDialog.close();
+  } else if (!(credentialsDialog.open && event.target instanceof Element && event.target.closest('#credentials-cancel')
+    && ['Enter', ' '].includes(event.key))) {
+    credentialsPanelInteracted = true;
+  }
+}, true);
+for (const name of ['wheel', 'input']) {
+  document.addEventListener(name, () => {
+    if (credentialsPanelActive) credentialsPanelInteracted = true;
+    else cancelCredentialsResume();
+  }, true);
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    if (credentialsPanelActive) credentialsPanelInteracted = true;
+    else cancelCredentialsResume();
+  }
+});
+document.addEventListener('fullscreenchange', () => {
+  if (credentialsPanelActive) credentialsPanelInteracted = true;
+  else cancelCredentialsResume();
+});
+window.addEventListener('blur', () => {
+  if (credentialsPanelActive) credentialsPanelInteracted = true;
+  else cancelCredentialsResume();
+});
+window.addEventListener('resize', () => {
+  if (credentialsPanelActive) credentialsPanelInteracted = true;
+  else cancelCredentialsResume();
+});
+
 document.querySelectorAll('dialog').forEach((dialog) => {
   dialog.addEventListener('close', restoreVideoAfterDialog);
+});
+credentialsDialog.addEventListener('close', () => {
+  cancelAnimationFrame(credentialsLayoutFrame);
+  credentialsPanelActive = false;
+  credentialsPanelHidesVideo = false;
+  restoreVideoAfterDialog();
+  if (credentialsPanelDismissed && !credentialsPanelInteracted && credentialsResumeTrack
+    && credentialsResumeTrack === playingTrack
+    && credentialsResumePlayer === ytPlayer && ytReady && !document.hidden && playerVisible()) {
+    const state = ytPlayer.getPlayerState();
+    if (state === YT.PlayerState.PAUSED) {
+      ytPlayer.playVideo();
+    } else if (state === YT.PlayerState.PLAYING || state === YT.PlayerState.BUFFERING) {
+      credentialsPendingResume = { track: credentialsResumeTrack, player: credentialsResumePlayer };
+      credentialsResumeTimer = setTimeout(cancelCredentialsResume, 5000);
+    }
+  }
+  credentialsResumeTrack = null;
+  credentialsResumePlayer = null;
 });
 const dialogObserver = new MutationObserver(pauseInvisiblePlayer);
 document.querySelectorAll('dialog').forEach((dialog) => {
@@ -1907,6 +2062,8 @@ window.addEventListener('scroll', handlePlayerViewportChange, true);
 window.addEventListener('resize', handlePlayerViewportChange);
 if (window.ErAudioDesktop?.requiresVisiblePlayer) {
   window.addEventListener('eraudio-window-minimized', () => {
+    if (credentialsPanelActive) credentialsPanelInteracted = true;
+    else cancelCredentialsResume();
     pauseHiddenPlayback('Playback paused because the desktop window was minimized.');
   });
 }
@@ -2268,7 +2425,8 @@ window.addEventListener('keydown', (event) => {
     // Windows can mark the other physical Shift's first press as a repeat.
     if (firstPress && (!event.repeat || otherShiftHeld)
       && !event.isComposing && !event.altKey && !event.ctrlKey && !event.metaKey
-      && !activePointers.size && !isEditableKeyboardTarget(event.target) && !document.querySelector('dialog[open]')) {
+      && !activePointers.size && !isEditableKeyboardTarget(event.target) && !document.querySelector('dialog:modal')
+      && !(event.target instanceof Element && event.target.closest('#credentials-dialog'))) {
       pendingShiftTaps.set(event.code, performance.now());
       renderShiftIndicator();
     }
@@ -2276,7 +2434,7 @@ window.addEventListener('keydown', (event) => {
     clearShiftTaps();
   }
   if (document.fullscreenElement !== fullscreenContainer) return;
-  if (videoWindow.contains(event.target)) return;
+  if (videoWindow.contains(event.target) || credentialsDialog.contains(event.target)) return;
   if (event.key === 'Shift' || (event.key === ' ' && !event.altKey && !event.ctrlKey && !event.metaKey)) return;
   event.preventDefault();
   event.stopPropagation();
@@ -2295,7 +2453,8 @@ window.addEventListener('keyup', (event) => {
   }
   renderShiftIndicator();
   if (time !== undefined && !event.isComposing && !event.altKey && !event.ctrlKey && !event.metaKey
-    && !isEditableKeyboardTarget(event.target) && !document.querySelector('dialog[open]')) {
+    && !isEditableKeyboardTarget(event.target) && !document.querySelector('dialog:modal')
+    && !(event.target instanceof Element && event.target.closest('#credentials-dialog'))) {
     tapBpm(liveBpm, time);
   }
 }, { capture: true });
@@ -2781,6 +2940,7 @@ function togglePlayback() {
 document.addEventListener('keydown', (event) => {
   if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
   const target = event.target;
+  if (target instanceof Element && target.closest('#credentials-dialog')) return;
   if (event.key === 'Enter' && !event.shiftKey && target instanceof HTMLInputElement
     && (target.type === 'checkbox' || target.type === 'radio') && !target.disabled) {
     event.preventDefault();
@@ -4193,6 +4353,9 @@ async function checkForAppUpdate() {
 appUpdateButtons.forEach((button) => button.addEventListener('click', () => window.location.reload()));
 
 function onPlayerStateChange(event) {
+  if (credentialsPanelActive && credentialsResumePlayer
+    && event.data !== YT.PlayerState.PAUSED) credentialsPanelInteracted = true;
+  if (credentialsPendingResume) finishCredentialsResume(event.data);
   if (isLocalAudio()) {
     if (event.data === YT.PlayerState.PLAYING || event.data === YT.PlayerState.BUFFERING) ytPlayer.pauseVideo();
     return;

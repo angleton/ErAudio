@@ -421,6 +421,28 @@
       </div>
     </div>
 
+    <dialog class="open-dialog" id="credentials-dialog" aria-labelledby="credentials-title" closedby="none">
+      <form class="open-dialog-form" id="credentials-form" novalidate>
+        <div class="title-bar">
+          <h2 class="title-bar-text" id="credentials-title">YOUTUBE API SETUP</h2>
+        </div>
+        <div class="open-dialog-body">
+          <p>Enter only what you need. Values are saved in this browser, not in project files. Clear a field to remove it.</p>
+          <label for="api-key-input">YOUTUBE DATA API KEY (PUBLIC VIDEO CHAPTERS)</label>
+          <input id="api-key-input" type="password" autocomplete="off" spellcheck="false">
+          <label for="client-id-input">GOOGLE OAUTH CLIENT ID (YOUTUBE PLAYLIST ACCESS)</label>
+          <input id="client-id-input" type="password" autocomplete="off" spellcheck="false">
+          <p id="credentials-usage">Use CONNECT YOUTUBE after Google sign-in to authorize playlist access, or YOUTUBE LOGIN on a deployment without history sync. The API key can load public chapters without signing in.</p>
+          <p>Restrict your key to YouTube Data API v3 and this website. Do not enter a client secret.</p>
+          <a href="https://github.com/angleton/ErAudio#youtube-api-setup" target="_blank" rel="noopener noreferrer" data-desktop-link="youtube_setup">Setup instructions</a>
+          <p class="open-dialog-error" id="credentials-error" role="alert"></p>
+        </div>
+        <div class="open-dialog-actions">
+          <button class="pl-btn" id="credentials-cancel" type="button">CANCEL</button>
+          <button class="pl-btn open-submit" type="submit">SAVE</button>
+        </div>
+      </form>
+    </dialog>
   </div>
   <div class="recent-column">
     <div class="winamp-window playlist-window history-window" id="recent-window" hidden>
@@ -479,28 +501,6 @@
       <div class="open-dialog-actions">
         <button class="pl-btn" id="history-manage-cancel" type="button">CANCEL</button>
         <button class="pl-btn" id="history-clear" type="submit" disabled>DELETE HISTORY</button>
-      </div>
-    </form>
-  </dialog>
-  <dialog class="open-dialog" id="credentials-dialog" aria-labelledby="credentials-title" closedby="any">
-    <form class="open-dialog-form" id="credentials-form" novalidate>
-      <div class="title-bar">
-        <h2 class="title-bar-text" id="credentials-title">YOUTUBE API SETUP</h2>
-      </div>
-      <div class="open-dialog-body">
-        <p>Enter only what you need. Values are saved in this browser, not in project files. Clear a field to remove it.</p>
-        <label for="api-key-input">YOUTUBE DATA API KEY (PUBLIC VIDEO CHAPTERS)</label>
-        <input id="api-key-input" type="password" autocomplete="off" spellcheck="false">
-        <label for="client-id-input">GOOGLE OAUTH CLIENT ID (YOUTUBE PLAYLIST ACCESS)</label>
-        <input id="client-id-input" type="password" autocomplete="off" spellcheck="false">
-        <p id="credentials-usage">Use CONNECT YOUTUBE after Google sign-in to authorize playlist access, or YOUTUBE LOGIN on a deployment without history sync. The API key can load public chapters without signing in.</p>
-        <p>Restrict your key to YouTube Data API v3 and this website. Do not enter a client secret.</p>
-        <a href="https://github.com/angleton/ErAudio#youtube-api-setup" target="_blank" rel="noopener noreferrer" data-desktop-link="youtube_setup">Setup instructions</a>
-        <p class="open-dialog-error" id="credentials-error" role="alert"></p>
-      </div>
-      <div class="open-dialog-actions">
-        <button class="pl-btn" id="credentials-cancel" type="button">CANCEL</button>
-        <button class="pl-btn open-submit" type="submit">SAVE</button>
       </div>
     </form>
   </dialog>

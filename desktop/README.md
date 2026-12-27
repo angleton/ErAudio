@@ -21,7 +21,10 @@ area, so its title bar remains draggable and cannot cover the window controls.
 Closing it pauses
 YouTube playback. For local audio, **VID** instead hides or reopens the video
 pane without pausing. Visualizer fullscreen keeps the floating video visible. Playback
-pauses and temporarily hides the player while a modal dialog is open. The video
+pauses and temporarily hides the player while a modal dialog is open. **API SETUP**
+opens without a modal and stays away from the video when space permits. If it
+must pause playback for lack of space, closing it as the next interaction resumes
+the same video only if the player is visible again. The video
 floats automatically if its pane scrolls mostly out of view. Playback pauses if
 the player cannot be kept visible or the window is minimized. Starting playback brings the
 video into view; an automatic next track is cued rather than played if the

@@ -38,6 +38,194 @@ const assets = new Map([
   ['/styles.css', ['styles.css', 'text/css']],
 ]);
 
+for (const [name, engine] of [['chromium', chromium], ['firefox', firefox]]) {
+  test(`API setup preserves playback and resumes only an accidental pause (${name})`, async (t) => {
+    const origin = await serve(t, async (req, res) => {
+      if (req.url === '/desktop') {
+        const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+        return res.writeHead(200, { 'Content-Type': 'text/html' }).end(html.replace(
+          '<script src="app.js" defer></script>',
+          '<link rel="stylesheet" href="desktop.css"><script src="desktop.js" defer></script><script src="app.js" defer></script>',
+        ));
+      }
+      const asset = {
+        '/desktop.css': ['desktop/desktop.css', 'text/css'],
+        '/desktop.js': ['desktop/desktop.js', 'text/javascript'],
+      }[req.url] || assets.get(req.url);
+      if (!asset) return res.writeHead(404).end();
+      const [file, type] = asset;
+      res.writeHead(200, { 'Content-Type': type }).end(await readFile(new URL(`../${file}`, import.meta.url)));
+    });
+    const browser = await engine.launch();
+    t.after(() => browser.close());
+    for (const desktop of [false, true]) {
+      const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+      await page.route('**/*', (route) => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+      if (desktop) await page.addInitScript(() => {
+        window.__TAURI__ = { core: { invoke: async (command) => command === 'desktop_titlebar_ready' ? true : undefined } };
+      });
+      await page.goto(`${origin}${desktop ? '/desktop' : '/'}`);
+      if (desktop) await page.locator('#desktop-titlebar').waitFor();
+      await page.evaluate(() => {
+        window.YT = { PlayerState: { PLAYING: 1, PAUSED: 2, BUFFERING: 3 } };
+        window.setupPlayer = { state: 1, plays: 0, pauses: 0 };
+        ytReady = true;
+        playingTrack = { videoId: 'abcdefghijk' };
+        ytPlayer = {
+          getPlayerState: () => window.setupPlayer.state,
+          playVideo() { window.setupPlayer.state = 1; window.setupPlayer.plays++; },
+          pauseVideo() { window.setupPlayer.state = 2; window.setupPlayer.pauses++; },
+        };
+        setVideoMode('small');
+        positionFloatingVideo(0, 100);
+      });
+      const setup = page.locator('#credentials-dialog');
+      const video = page.locator('#video-window');
+      const open = page.locator('#youtube-settings');
+      const cancel = page.locator('#credentials-cancel');
+      await open.click();
+      assert.equal(await setup.evaluate((dialog) => dialog.open && !dialog.matches(':modal')), true);
+      assert.equal(await page.evaluate(() => window.setupPlayer.state), 1);
+      const [panelBox, videoBox] = await Promise.all([setup.boundingBox(), video.boundingBox()]);
+      assert.ok(panelBox.x + panelBox.width <= videoBox.x || panelBox.x >= videoBox.x + videoBox.width
+        || panelBox.y + panelBox.height <= videoBox.y || panelBox.y >= videoBox.y + videoBox.height);
+      await page.evaluate(() => positionFloatingVideo(850, 100));
+      await page.waitForFunction(() => {
+        const panel = document.querySelector('#credentials-dialog').getBoundingClientRect();
+        const video = document.querySelector('#video-window').getBoundingClientRect();
+        return panel.right <= video.left || panel.left >= video.right
+          || panel.bottom <= video.top || panel.top >= video.bottom;
+      });
+      assert.equal(await page.evaluate(() => window.setupPlayer.state), 1);
+      await page.locator('#btn-video').focus();
+      await page.keyboard.down('Shift');
+      assert.equal(await page.evaluate(() => pendingShiftTaps.size), 1);
+      await page.keyboard.up('Shift');
+      await page.locator('#api-key-input').fill('test-key');
+      await cancel.click();
+      assert.equal(await page.evaluate(() => window.setupPlayer.pauses), 0);
+
+      if (!desktop && name === 'chromium') {
+        await page.evaluate(() => {
+          visualizerFullscreenButton.hidden = false;
+          visualizerFullscreenButton.disabled = false;
+          return document.querySelector('.winamp-container').requestFullscreen();
+        });
+        await page.waitForFunction(() => document.fullscreenElement === document.querySelector('.winamp-container'));
+        await page.evaluate(() => showCredentialsDialog());
+        assert.equal(await setup.isVisible(), true);
+        assert.equal(await setup.evaluate((dialog) => document.fullscreenElement.contains(dialog)), true);
+        await page.locator('#api-key-input').pressSequentially('x');
+        assert.equal(await page.evaluate(() => document.fullscreenElement === document.querySelector('.winamp-container')), true);
+        await cancel.click();
+        await page.evaluate(() => document.exitFullscreen());
+      }
+
+      await page.setViewportSize({ width: 480, height: 310 });
+      await page.evaluate(() => positionFloatingVideo(0, 60));
+      await open.click();
+      assert.equal(await setup.evaluate((dialog) => dialog.open && !dialog.matches(':modal')), true);
+      assert.equal(await page.evaluate(() => window.setupPlayer.state), 2);
+      assert.equal(await video.evaluate((element) => element.hidden && element.inert), true);
+      const compactPanel = await setup.boundingBox();
+      const compactCancel = await cancel.boundingBox();
+      assert.ok(compactCancel.y >= compactPanel.y && compactCancel.y + compactCancel.height <= compactPanel.y + compactPanel.height,
+        'The cancel button must be visible without scrolling the compact panel');
+      await cancel.click();
+      await page.waitForFunction(() => window.setupPlayer.state === 1);
+      assert.equal(await page.evaluate(() => window.setupPlayer.plays), 1);
+      assert.equal(await video.evaluate((element) => !element.hidden && !element.inert), true);
+
+      await open.click();
+      await page.locator('#api-key-input').fill('another-key');
+      await cancel.click();
+      await page.waitForFunction(() => !document.querySelector('#video-window').hidden);
+      assert.equal(await page.evaluate(() => window.setupPlayer.state), 2);
+      assert.equal(await page.evaluate(() => window.setupPlayer.plays), 1);
+
+      await open.click();
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => !document.querySelector('#video-window').hidden);
+      assert.equal(await page.evaluate(() => window.setupPlayer.plays), 1);
+
+      await page.evaluate(() => { window.setupPlayer.state = 1; });
+      await open.click();
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => window.setupPlayer.state === 1);
+      assert.equal(await page.evaluate(() => window.setupPlayer.plays), 2);
+
+      await open.click();
+      await page.keyboard.press('Tab');
+      await cancel.click();
+      await page.waitForFunction(() => !document.querySelector('#video-window').hidden);
+      assert.equal(await page.evaluate(() => window.setupPlayer.state), 2);
+      assert.equal(await page.evaluate(() => window.setupPlayer.plays), 2);
+
+      await page.evaluate(() => { window.setupPlayer.state = 1; });
+      await open.click();
+      await page.evaluate(() => {
+        Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+        delete document.hidden;
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      await cancel.click();
+      await page.waitForFunction(() => !document.querySelector('#video-window').hidden);
+      assert.equal(await page.evaluate(() => window.setupPlayer.state), 2);
+      assert.equal(await page.evaluate(() => window.setupPlayer.plays), 2);
+
+      await page.evaluate(() => { window.setupPlayer.state = 1; });
+      await open.click();
+      await page.locator('#credentials-form button[type="submit"]').click();
+      await page.waitForFunction(() => !document.querySelector('#video-window').hidden);
+      assert.equal(await page.evaluate(() => window.setupPlayer.state), 2);
+      assert.equal(await page.evaluate(() => window.setupPlayer.plays), 2);
+
+      await page.evaluate(() => {
+        window.setupPlayer.state = 1;
+        ytPlayer.pauseVideo = () => { window.setupPlayer.pauses++; };
+      });
+      await open.click();
+      await cancel.click();
+      await page.waitForFunction(() => credentialsPendingResume !== null);
+      await page.evaluate(() => {
+        window.setupPlayer.state = 2;
+        onPlayerStateChange({ data: YT.PlayerState.PAUSED });
+      });
+      assert.equal(await page.evaluate(() => window.setupPlayer.state), 1);
+      assert.equal(await page.evaluate(() => window.setupPlayer.plays), 3);
+
+      await open.click();
+      await cancel.click();
+      await page.waitForFunction(() => credentialsPendingResume !== null);
+      await page.keyboard.press('Tab');
+      await page.evaluate(() => {
+        window.setupPlayer.state = 2;
+        onPlayerStateChange({ data: YT.PlayerState.PAUSED });
+      });
+      assert.equal(await page.evaluate(() => window.setupPlayer.state), 2);
+      assert.equal(await page.evaluate(() => window.setupPlayer.plays), 3);
+
+      await page.evaluate(() => {
+        window.setupPlayer.state = 3;
+        ytPlayer.pauseVideo = () => { window.setupPlayer.state = 2; window.setupPlayer.pauses++; };
+      });
+      await open.click();
+      await cancel.click();
+      await page.waitForFunction(() => window.setupPlayer.state === 1);
+      assert.equal(await page.evaluate(() => window.setupPlayer.plays), 4);
+
+      await open.click();
+      await page.evaluate(() => { playingTrack = { videoId: 'lmnopqrstuv' }; });
+      await cancel.click();
+      await page.waitForFunction(() => !document.querySelector('#video-window').hidden);
+      assert.equal(await page.evaluate(() => window.setupPlayer.state), 2);
+      assert.equal(await page.evaluate(() => window.setupPlayer.plays), 4);
+      await page.close();
+    }
+  });
+}
+
 test('desktop floats VID and pauses playback when the player is not visible', async (t) => {
   const origin = await serve(t, async (req, res) => {
     if (req.url === '/ErAudio.json') return res.writeHead(200, { 'Content-Type': 'application/json' })
@@ -1739,6 +1927,9 @@ test(`local MP3 and WAV playback, history, and queue survive file reselection ($
   });
   await page.waitForFunction(() => !localAudio.paused && localAudio.currentTime > 0.1);
   assert.equal(await page.locator('#track-title').getAttribute('data-source'), 'mp3');
+  await page.locator('#youtube-settings').click();
+  assert.equal(await page.evaluate(() => localAudio.paused), false);
+  await page.locator('#credentials-cancel').click();
   await page.locator('#btn-pl').click();
   await page.locator('#show-local-audio').click();
   await page.locator('#local-audio-files').setInputFiles([
