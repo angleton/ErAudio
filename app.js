@@ -2216,6 +2216,7 @@ function isEditableKeyboardTarget(target) {
 }
 
 const pendingShiftTaps = new Map();
+const heldShiftKeys = new Set();
 const activePointers = new Set();
 const shiftIndicator = document.querySelector('#shift-indicator');
 
@@ -2231,7 +2232,12 @@ function clearShiftTaps() {
 
 window.addEventListener('keydown', (event) => {
   if (event.key === 'Shift' && (event.code === 'ShiftLeft' || event.code === 'ShiftRight')) {
-    if (!event.repeat && !event.isComposing && !event.altKey && !event.ctrlKey && !event.metaKey
+    const firstPress = !heldShiftKeys.has(event.code);
+    const otherShiftHeld = heldShiftKeys.size > 0;
+    heldShiftKeys.add(event.code);
+    // Windows can mark the other physical Shift's first press as a repeat.
+    if (firstPress && (!event.repeat || otherShiftHeld)
+      && !event.isComposing && !event.altKey && !event.ctrlKey && !event.metaKey
       && !activePointers.size && !isEditableKeyboardTarget(event.target) && !document.querySelector('dialog[open]')) {
       pendingShiftTaps.set(event.code, performance.now());
       renderShiftIndicator();
@@ -2248,11 +2254,17 @@ window.addEventListener('keydown', (event) => {
 }, { capture: true });
 
 window.addEventListener('keyup', (event) => {
-  if (!pendingShiftTaps.has(event.code)) return;
+  if (event.code !== 'ShiftLeft' && event.code !== 'ShiftRight') return;
   const time = pendingShiftTaps.get(event.code);
+  heldShiftKeys.delete(event.code);
   pendingShiftTaps.delete(event.code);
+  // The browser may omit one release, but shiftKey is false after the final one.
+  if (!event.shiftKey) {
+    heldShiftKeys.clear();
+    pendingShiftTaps.clear();
+  }
   renderShiftIndicator();
-  if (!event.isComposing && !event.altKey && !event.ctrlKey && !event.metaKey
+  if (time !== undefined && !event.isComposing && !event.altKey && !event.ctrlKey && !event.metaKey
     && !isEditableKeyboardTarget(event.target) && !document.querySelector('dialog[open]')) {
     tapBpm(liveBpm, time);
   }
@@ -2273,6 +2285,7 @@ window.addEventListener('pointermove', (event) => {
 }, { capture: true });
 window.addEventListener('wheel', clearShiftTaps, { capture: true });
 window.addEventListener('blur', () => {
+  heldShiftKeys.clear();
   clearShiftTaps();
   activePointers.clear();
 });

@@ -507,17 +507,53 @@ test('beat-light switch shows its state and preserves BPM detection', { timeout:
   assert.notEqual(await indicator.evaluate((element) => getComputedStyle(element).backgroundImage), leftHighlight);
   await page.keyboard.down('ShiftLeft');
   assert.equal(await indicator.evaluate((element) => element.classList.contains('left-held')), true);
-  await page.keyboard.up('ShiftRight');
+  // Playwright clears shiftKey when either Shift is released, even with the other held.
+  await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keyup', {
+    key: 'Shift', code: 'ShiftRight', shiftKey: true, bubbles: true,
+  })));
   assert.equal(await indicator.evaluate((element) => element.classList.contains('left-held')), true);
   assert.equal(await indicator.evaluate((element) => element.classList.contains('right-held')), false);
   await page.keyboard.press('ArrowLeft');
   assert.equal(await indicator.getAttribute('class'), 'shift-indicator', 'a chord cancels the tap indication');
+  await page.keyboard.up('ShiftRight');
   await page.keyboard.up('ShiftLeft');
   await page.keyboard.down('ShiftRight');
   await page.evaluate(() => window.dispatchEvent(new Event('blur')));
   assert.equal(await indicator.getAttribute('class'), 'shift-indicator', 'losing focus clears the indication');
   await page.keyboard.up('ShiftRight');
   assert.equal(await light.getAttribute('aria-pressed'), 'false', 'Shift feedback does not toggle the light');
+
+  for (const [first, second] of [['ShiftLeft', 'ShiftRight'], ['ShiftRight', 'ShiftLeft']]) {
+    const shiftEvent = (type, code, repeat = false, shiftKey = true) => page.evaluate(
+      ({ type, code, repeat, shiftKey }) => window.dispatchEvent(new KeyboardEvent(type, {
+        key: 'Shift', code, repeat, shiftKey, bubbles: true,
+      })), { type, code, repeat, shiftKey });
+    await shiftEvent('keydown', first);
+    await shiftEvent('keydown', second, true);
+    assert.equal(await indicator.evaluate((element) =>
+      element.classList.contains('left-held') && element.classList.contains('right-held')), true,
+    'a second physical Shift can arrive marked as a repeat');
+    const pressTime = await page.evaluate((code) => pendingShiftTaps.get(code), second);
+    await shiftEvent('keydown', second, true);
+    assert.equal(await page.evaluate((code) => pendingShiftTaps.get(code), second), pressTime,
+      'repeat events do not replace the original tap time');
+    await page.keyboard.press('ArrowLeft');
+    await shiftEvent('keydown', second, true);
+    assert.equal(await indicator.getAttribute('class'), 'shift-indicator',
+      'repeats cannot reactivate a cancelled tap');
+    await shiftEvent('keyup', second, false, false);
+
+    await shiftEvent('keydown', first);
+    await shiftEvent('keydown', second, true);
+    const taps = await page.evaluate(() => bpmTaps.get('live-bpm').length);
+    // Some Windows browsers emit only the final release when both Shifts were held.
+    await shiftEvent('keyup', second, false, false);
+    assert.equal(await indicator.getAttribute('class'), 'shift-indicator',
+      'the final release clears both halves even if the first release was omitted');
+    assert.equal(await page.evaluate(() => pendingShiftTaps.size), 0);
+    assert.equal(await page.evaluate(() => bpmTaps.get('live-bpm').length), taps + 1,
+      'only the reported release adds a tap');
+  }
 
   await page.reload();
   assert.equal(await light.getAttribute('aria-pressed'), 'false');
