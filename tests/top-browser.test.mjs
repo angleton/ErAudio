@@ -483,6 +483,41 @@ test('beat-light switch shows its state and preserves BPM detection', { timeout:
   assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= 320);
   assert.ok(bounds.x > bpmBounds.x && bounds.y < bpmBounds.y + bpmBounds.height);
   assert.ok(bounds.x + bounds.width > 280, 'switch remains on the right when the controls wrap');
+  const switchBounds = await light.locator('.beat-switch').boundingBox();
+  const indicator = page.locator('#shift-indicator');
+  const indicatorBounds = await indicator.boundingBox();
+  assert.equal(indicatorBounds.x, switchBounds.x);
+  assert.equal(indicatorBounds.width, switchBounds.width);
+  assert.ok(indicatorBounds.y >= switchBounds.y + switchBounds.height);
+  assert.equal(indicatorBounds.y + indicatorBounds.height - switchBounds.y, 20,
+    'switch and indicator occupy the original switch height');
+  assert.equal(bounds.height, 26, 'the button retains its original height and click area');
+
+  const tapsBefore = await page.evaluate(() => bpmTaps.get('live-bpm').length);
+  await page.keyboard.down('ShiftLeft');
+  assert.equal(await indicator.evaluate((element) => element.classList.contains('left-held')), true);
+  assert.equal(await indicator.evaluate((element) => element.classList.contains('right-held')), false);
+  const leftHighlight = await indicator.evaluate((element) => getComputedStyle(element).backgroundImage);
+  await page.keyboard.up('ShiftLeft');
+  assert.equal(await indicator.getAttribute('class'), 'shift-indicator');
+  assert.equal(await page.evaluate(() => bpmTaps.get('live-bpm').length), tapsBefore + 1,
+    'the Shift release still registers a BPM tap');
+  await page.keyboard.down('ShiftRight');
+  assert.equal(await indicator.evaluate((element) => element.classList.contains('right-held')), true);
+  assert.notEqual(await indicator.evaluate((element) => getComputedStyle(element).backgroundImage), leftHighlight);
+  await page.keyboard.down('ShiftLeft');
+  assert.equal(await indicator.evaluate((element) => element.classList.contains('left-held')), true);
+  await page.keyboard.up('ShiftRight');
+  assert.equal(await indicator.evaluate((element) => element.classList.contains('left-held')), true);
+  assert.equal(await indicator.evaluate((element) => element.classList.contains('right-held')), false);
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(await indicator.getAttribute('class'), 'shift-indicator', 'a chord cancels the tap indication');
+  await page.keyboard.up('ShiftLeft');
+  await page.keyboard.down('ShiftRight');
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  assert.equal(await indicator.getAttribute('class'), 'shift-indicator', 'losing focus clears the indication');
+  await page.keyboard.up('ShiftRight');
+  assert.equal(await light.getAttribute('aria-pressed'), 'false', 'Shift feedback does not toggle the light');
 
   await page.reload();
   assert.equal(await light.getAttribute('aria-pressed'), 'false');

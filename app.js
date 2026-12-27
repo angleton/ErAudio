@@ -2217,15 +2217,27 @@ function isEditableKeyboardTarget(target) {
 
 const pendingShiftTaps = new Map();
 const activePointers = new Set();
+const shiftIndicator = document.querySelector('#shift-indicator');
+
+function renderShiftIndicator() {
+  shiftIndicator.classList.toggle('left-held', pendingShiftTaps.has('ShiftLeft'));
+  shiftIndicator.classList.toggle('right-held', pendingShiftTaps.has('ShiftRight'));
+}
+
+function clearShiftTaps() {
+  pendingShiftTaps.clear();
+  renderShiftIndicator();
+}
 
 window.addEventListener('keydown', (event) => {
   if (event.key === 'Shift' && (event.code === 'ShiftLeft' || event.code === 'ShiftRight')) {
     if (!event.repeat && !event.isComposing && !event.altKey && !event.ctrlKey && !event.metaKey
       && !activePointers.size && !isEditableKeyboardTarget(event.target) && !document.querySelector('dialog[open]')) {
       pendingShiftTaps.set(event.code, performance.now());
+      renderShiftIndicator();
     }
   } else {
-    pendingShiftTaps.clear();
+    clearShiftTaps();
   }
   if (document.fullscreenElement !== fullscreenContainer) return;
   if (videoWindow.contains(event.target)) return;
@@ -2239,6 +2251,7 @@ window.addEventListener('keyup', (event) => {
   if (!pendingShiftTaps.has(event.code)) return;
   const time = pendingShiftTaps.get(event.code);
   pendingShiftTaps.delete(event.code);
+  renderShiftIndicator();
   if (!event.isComposing && !event.altKey && !event.ctrlKey && !event.metaKey
     && !isEditableKeyboardTarget(event.target) && !document.querySelector('dialog[open]')) {
     tapBpm(liveBpm, time);
@@ -2246,21 +2259,21 @@ window.addEventListener('keyup', (event) => {
 }, { capture: true });
 window.addEventListener('pointerdown', (event) => {
   activePointers.add(event.pointerId);
-  pendingShiftTaps.clear();
+  clearShiftTaps();
 }, { capture: true });
 function endShiftPointer(event) {
   activePointers.delete(event.pointerId);
-  pendingShiftTaps.clear();
+  clearShiftTaps();
 }
 window.addEventListener('pointerup', endShiftPointer, { capture: true });
 window.addEventListener('pointercancel', endShiftPointer, { capture: true });
 window.addEventListener('pointermove', (event) => {
-  if (event.buttons) pendingShiftTaps.clear();
+  if (event.buttons) clearShiftTaps();
   else activePointers.delete(event.pointerId);
 }, { capture: true });
-window.addEventListener('wheel', () => pendingShiftTaps.clear(), { capture: true });
+window.addEventListener('wheel', clearShiftTaps, { capture: true });
 window.addEventListener('blur', () => {
-  pendingShiftTaps.clear();
+  clearShiftTaps();
   activePointers.clear();
 });
 

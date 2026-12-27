@@ -1563,10 +1563,42 @@ body {
   outline-offset: 2px;
 }
 
+.beat-switch-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 48px;
+  height: 20px;
+}
+
+.shift-indicator {
+  box-sizing: border-box;
+  height: 9px;
+  border: 1px solid #666;
+  background: transparent;
+  color: #a0a0a0;
+  font: bold 8px/7px var(--font-mono);
+  text-align: center;
+}
+
+.shift-indicator.left-held {
+  background: linear-gradient(to right, #80601b 50%, transparent 50%);
+  color: #fff3af;
+}
+
+.shift-indicator.right-held {
+  background: linear-gradient(to left, #80601b 50%, transparent 50%);
+  color: #fff3af;
+}
+
+.shift-indicator.left-held.right-held {
+  background: #80601b;
+}
+
 .beat-switch {
   position: relative;
   width: 48px;
-  height: 20px;
+  height: 9px;
   border: 1px solid #531310;
   border-radius: 3px;
   background: linear-gradient(#a83229, #6d1712);
@@ -1577,10 +1609,10 @@ body {
 .beat-switch::before {
   content: '';
   position: absolute;
-  top: 2px;
+  top: 0;
   left: 2px;
   width: 16px;
-  height: 14px;
+  height: 7px;
   border: 1px solid;
   border-color: #fff #555 #555 #fff;
   border-radius: 2px;
@@ -1590,9 +1622,10 @@ body {
 .beat-switch::after {
   content: 'OFF';
   position: absolute;
-  top: 2px;
+  top: 0;
   right: 3px;
-  line-height: 14px;
+  font-size: 8px;
+  line-height: 7px;
 }
 
 .beat-light[aria-pressed="true"] .beat-switch {

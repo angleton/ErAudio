@@ -83,6 +83,8 @@ The light beside the main **BPM** readout starts on and flashes at the estimated
 
 Experimentally, the light flashes orange on the estimated last beat of a 4/4 bar and red on the estimated last beat of a four-bar phrase; red takes precedence when both coincide. Repeated audio accents guide these estimates, so they may take many bars to appear and can be wrong or unavailable, especially with uniform beats, transitions, or phrases of other lengths. Ordinary beats remain yellow when there is insufficient evidence. These colors require shared audio and do not indicate that a phrase transition was detected.
 
+The compact **SHIFT** indicator directly beneath the beat-light switch highlights its left or right half while the corresponding Shift key is held for a possible BPM tap. Both halves can light together. Releasing the key clears its highlight; another key or pointer action cancels the tap indication, and leaving the window clears it. The indicator works independently of the beat-light ON/OFF setting. ErAudio must receive the keyboard events; keys pressed inside the YouTube iframe are handled by that player instead.
+
 ### Visualizer preview and customization
 
 Open [`visualizer/preview.html`](../visualizer/preview.html) directly in a browser to try simulated levels without audio, YouTube, sign-in, or tab sharing. The preview and player share the same renderer. See the [visualizer guide](../visualizer/README.md) for customization and tests.
