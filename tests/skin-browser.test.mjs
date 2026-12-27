@@ -56,7 +56,10 @@ for (const [name, engine] of [['chromium', chromium], ['firefox', firefox]]) {
     const page = await browser.newPage({ viewport: { width: 1000, height: 900 } });
     await page.route('**/*', (route) => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
     await page.goto(origin);
-    await page.locator('#skin-choose').waitFor({ state: 'visible' });
+    const loadSkin = page.locator('#skin-choose');
+    await loadSkin.waitFor({ state: 'visible' });
+    await loadSkin.hover();
+    assert.equal(await loadSkin.getAttribute('title'), 'Load a classic Winamp skin (.wsz or .zip)');
     await page.locator('#player-resize').focus();
     await page.keyboard.press('ArrowUp');
     const defaultHeight = await page.locator('.main-window').evaluate((el) => el.getBoundingClientRect().height);
@@ -77,6 +80,8 @@ for (const [name, engine] of [['chromium', chromium], ['firefox', firefox]]) {
     assert.equal(await page.locator('#skin-reset').isVisible(), true);
     assert.equal(await page.locator('#btn-video').isVisible(), true);
     assert.equal(await page.locator('#skin-menu-toggle').getAttribute('aria-expanded'), 'true');
+    await loadSkin.hover();
+    assert.equal(await loadSkin.getAttribute('title'), 'Load a classic Winamp skin (.wsz or .zip)');
     await page.setViewportSize({ width: 800, height: 800 });
     assert.equal(await page.locator('.main-window').evaluate((el) => el.getBoundingClientRect().height), 116);
     await page.locator('#skin-menu').waitFor({ state: 'hidden' });
