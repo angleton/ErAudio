@@ -31,16 +31,32 @@ function fixture(options) {
   return { canvas, drawing, visualizer: new SpectrumVisualizer(canvas, drawing, 32000, 64, 0, options) };
 }
 
-test('idle sharing starts full and decays at the normal peak rate without inventing audio levels', () => {
+test('idle sharing without listening history retains the original full-height sweep', () => {
   const { drawing, visualizer } = fixture({ idleStartup: true });
   const silence = new Float32Array(32).fill(-Infinity);
   visualizer.draw(silence, 512, 0, true, 1);
+  assert.ok(visualizer.startupPeaks.every((peak) => peak === 1));
   assert.equal(drawing.lines[1][1], 0);
+  visualizer.draw(silence, 512, 500, true, 1);
+  assert.equal(drawing.lines[1][1], 40);
+});
+
+test('idle sharing starts a randomized profile and decays at the normal peak rate', () => {
+  let randomCall = 0;
+  const { drawing, visualizer } = fixture({
+    idleStartup: true, startupProfile: { bass: 1, mid: 1, treble: 1 },
+    random: () => (randomCall++ % 2 ? 0.99 : 0.5),
+  });
+  const silence = new Float32Array(32).fill(-Infinity);
+  visualizer.draw(silence, 512, 0, true, 1);
+  const startupPeak = visualizer.startupPeaks[0];
+  assert.ok(startupPeak > 0 && startupPeak < 1);
+  assert.equal(drawing.lines[1][1], 80 * (1 - startupPeak));
   assert.ok(drawing.dots.length > 0);
   assert.ok(visualizer.bandLevels.every((level) => level === 0));
 
   visualizer.draw(silence, 512, 500, true, 1);
-  assert.ok(Math.abs(drawing.lines[1][1] - 40) < 0.001);
+  assert.ok(Math.abs(drawing.lines[1][1] - 80 * (1 - startupPeak / 2)) < 0.001);
   assert.ok(drawing.dots[0][1] > 0);
   visualizer.draw(silence, 512, 1000, true, 1);
   assert.equal(drawing.lines[1][1], 80);
@@ -50,9 +66,11 @@ test('idle sharing starts full and decays at the normal peak rate without invent
   visualizer.draw(silence, 16, 2000, true, 1);
   assert.equal(drawing.peaks.length, 0);
 
-  const hiddenPeaks = fixture({ idleStartup: true });
+  const hiddenPeaks = fixture({
+    idleStartup: true, startupProfile: { bass: 0.7, mid: 0.7, treble: 0.7 }, random: () => 1,
+  });
   hiddenPeaks.visualizer.draw(silence, 16, 0, true, 1, false);
-  assert.equal(hiddenPeaks.visualizer.bandTops[0], 0);
+  assert.equal(hiddenPeaks.visualizer.bandTops[0], 80);
   assert.equal(hiddenPeaks.drawing.peaks.length, 0);
   const ordinary = fixture();
   ordinary.visualizer.draw(silence, 512, 0, false, 1);
@@ -79,7 +97,11 @@ test('live audio or playback immediately replaces the idle startup sweep', () =>
   assert.equal(silentPlayback.drawing.lines[1][1], 80);
   assert.equal(silentPlayback.drawing.dots.length, 0);
 
-  const trailingPeaks = fixture({ idleStartup: true });
+  let randomCall = 0;
+  const trailingPeaks = fixture({
+    idleStartup: true, startupProfile: { bass: 1, mid: 1, treble: 1 },
+    random: () => (randomCall++ % 2 ? 0.99 : 0.5),
+  });
   trailingPeaks.visualizer.draw(bins, 512, 0, false, 1);
   trailingPeaks.visualizer.draw(bins, 512, 1000, false, 1);
   assert.ok(trailingPeaks.visualizer.heldPeaks[0] > 2 / 65);
@@ -87,6 +109,39 @@ test('live audio or playback immediately replaces the idle startup sweep', () =>
   trailingPeaks.visualizer.draw(bins, 512, 1010, false, 1);
   assert.ok(Math.abs(trailingPeaks.visualizer.heldPeaks[0] - 2 / 65) < 0.001,
     'quiet audio also replaces synthetic peaks after the fill has finished falling');
+});
+
+test('listening-weighted titles infer a frequency profile without using local-file history', () => {
+  const profile = SpectrumVisualizer.inferStartupProfile({
+    videos: [
+      { videoId: 'dance-track', title: 'Techno DJ Mix' },
+      { videoId: 'rock-track', title: 'Classic Rock Live' },
+      { videoId: 'file_A', title: 'Dance techno demo' },
+    ],
+    spans: [
+      { videoId: 'dance-track', start: 0, end: 1800 },
+      { videoId: 'rock-track', start: 0, end: 300 },
+      { videoId: 'file_A', start: 0, end: 5000 },
+    ],
+  });
+  assert.ok(profile.bass > profile.mid);
+  assert.ok(profile.treble > profile.mid);
+  assert.deepEqual(SpectrumVisualizer.inferStartupProfile({
+    videos: [{ videoId: 'unknown', title: 'Unclassified song' }],
+    spans: [{ videoId: 'unknown', start: 0, end: 1000 }],
+  }), { bass: 0.7, mid: 0.7, treble: 0.7 });
+  assert.equal(SpectrumVisualizer.inferStartupProfile(), null);
+  assert.equal(SpectrumVisualizer.inferStartupProfile({ videos: [{ videoId: 'unplayed', title: 'Techno' }] }), null);
+});
+
+test('electronic startup profiles produce more peaks in bass and treble than mids', () => {
+  const { visualizer } = fixture({
+    idleStartup: true, startupProfile: { bass: 1, mid: 0.3, treble: 0.95 }, random: () => 0.5,
+  });
+  visualizer.draw(new Float32Array(32).fill(-Infinity), 16, 0, true, 1);
+  assert.ok(visualizer.startupPeaks[0] > 0);
+  assert.equal(visualizer.startupPeaks[8], 0);
+  assert.ok(visualizer.startupPeaks[15] > 0);
 });
 
 test('pause holds the spectrum fill while its peak dot holds and falls', () => {

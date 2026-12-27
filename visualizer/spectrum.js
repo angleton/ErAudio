@@ -12,9 +12,20 @@
   const ledShapeCompletion = 0.5;
   const ledMaxGap = 3;
   const ledMaxHeight = 16;
+  const neutralStartupProfile = { bass: 0.7, mid: 0.7, treble: 0.7 };
+  const startupGenres = [
+    { match: /\b(?:dance|edm|electronic|techno|house|trance|rave|drum\s*(?:&|and|n)\s*bass|dnb|dubstep|hardstyle)\b/i,
+      profile: { bass: 1, mid: 0.3, treble: 0.95 } },
+    { match: /\b(?:hip[\s-]?hop|rap|trap)\b/i, profile: { bass: 1, mid: 0.72, treble: 0.62 } },
+    { match: /\b(?:rock|metal|punk|grunge)\b/i, profile: { bass: 0.62, mid: 1, treble: 0.86 } },
+    { match: /\b(?:classical|symphony|orchestra|concerto|sonata|baroque)\b/i,
+      profile: { bass: 0.7, mid: 0.88, treble: 0.92 } },
+  ];
 
   class SpectrumVisualizer {
-    constructor(canvas, drawing, sampleRate, fftSize, now, { idleStartup = false } = {}) {
+    constructor(canvas, drawing, sampleRate, fftSize, now, {
+      idleStartup = false, startupProfile = null, random = Math.random,
+    } = {}) {
       this.canvas = canvas;
       this.drawing = drawing;
       this.highHz = Math.min(highHzLimit, sampleRate / 2);
@@ -22,6 +33,36 @@
       this.bandEdges = [];
       this.lastFrameTime = now;
       this.idleStartupAt = idleStartup ? now : null;
+      this.startupProfile = startupProfile;
+      this.random = random;
+    }
+
+    static inferStartupProfile({ videos = [], spans = [] } = {}) {
+      const listened = new Map();
+      spans.forEach(({ videoId, start, end }) => {
+        if (typeof videoId !== 'string' || videoId.startsWith('file_')
+          || !Number.isFinite(start) || !Number.isFinite(end) || end <= start) return;
+        listened.set(videoId, (listened.get(videoId) || 0) + end - start);
+      });
+      if (!listened.size) return null;
+      const profile = { bass: 0, mid: 0, treble: 0 };
+      let classifiedSeconds = 0;
+      videos.forEach(({ videoId, title }) => {
+        const seconds = listened.get(videoId) || 0;
+        if (!(seconds > 0) || typeof title !== 'string') return;
+        const genre = startupGenres.find(({ match }) => match.test(title));
+        if (!genre) return;
+        classifiedSeconds += seconds;
+        profile.bass += genre.profile.bass * seconds;
+        profile.mid += genre.profile.mid * seconds;
+        profile.treble += genre.profile.treble * seconds;
+      });
+      if (!classifiedSeconds) return { ...neutralStartupProfile };
+      return {
+        bass: profile.bass / classifiedSeconds,
+        mid: profile.mid / classifiedSeconds,
+        treble: profile.treble / classifiedSeconds,
+      };
     }
 
     cancelIdleStartup() {
@@ -42,6 +83,21 @@
         this.holdUntil = new Float64Array(bandCount);
         this.bandTops = new Float32Array(bandCount);
         this.bandLevels = new Float32Array(bandCount);
+        this.startupPeaks = new Float32Array(bandCount);
+        if (this.idleStartupAt !== null) {
+          if (this.startupProfile === null) {
+            this.startupPeaks.fill(1);
+          } else {
+            for (let band = 0; band < bandCount; band++) {
+              const position = (band + 0.5) / bandCount;
+              const weight = position < 1 / 3 ? this.startupProfile.bass
+                : position < 2 / 3 ? this.startupProfile.mid : this.startupProfile.treble;
+              if (this.random() < 0.08 + 0.78 * weight) {
+                this.startupPeaks[band] = (0.35 + this.random() * 0.65) * (0.45 + 0.55 * weight);
+              }
+            }
+          }
+        }
       }
       if (this.idleStartupAt !== null && bins.some((level) => level > quietDb)) {
         this.cancelIdleStartup();
@@ -76,7 +132,7 @@
         }
         const actualLevel = Math.min(1, Math.max(0, (peak - quietDb) / (loudDb - quietDb)));
         this.bandLevels[band] = actualLevel;
-        const level = Math.max(actualLevel, startupLevel);
+        const level = Math.max(actualLevel, startupLevel * (this.startupPeaks[band] || 0));
         spectrumTop = height * (1 - level);
         const ledTop = height - Math.round(level * rowCount) * rowHeight;
         this.bandTops[band] = spectrumTop + (ledTop - spectrumTop) * ledStrength;

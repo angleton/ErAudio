@@ -2470,6 +2470,16 @@ if (!tabCaptureAvailable) {
   }
 }
 
+async function inferStartupSpectrumProfile() {
+  try {
+    if (!await localHistoryReady) return ErAudioSpectrum.inferStartupProfile();
+    return ErAudioSpectrum.inferStartupProfile(await readHistory());
+  } catch (error) {
+    console.warn('Could not infer the visualizer startup profile from listening history.', error);
+    return ErAudioSpectrum.inferStartupProfile();
+  }
+}
+
 async function requestLiveLevels() {
   if (liveLevelButton.disabled) return;
   liveLevelAutoPrompted = true;
@@ -2627,8 +2637,10 @@ async function requestLiveLevels() {
     if (stopped) return;
     liveLevelSetup.hidden = true;
     const startTime = performance.now();
+    const startupProfile = playerIsPlaying ? undefined : await inferStartupSpectrumProfile();
+    if (stopped) return;
     const visualizer = new ErAudioSpectrum(spectrum, drawing, context.sampleRate, analyzer.fftSize, startTime,
-      { idleStartup: !playerIsPlaying });
+      { idleStartup: !playerIsPlaying, startupProfile });
     function drawSpectrum(now) {
       if (playerIsPlaying) visualizer.cancelIdleStartup();
       if (playerIsPlaying && !scrubbing && !nudgePreview && !document.hidden) {

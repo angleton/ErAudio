@@ -1213,6 +1213,15 @@ test('live spectrum uses the shared renderer and stops sampling while paused', {
     return route.abort();
   });
   await page.goto(origin);
+  await page.evaluate(async () => {
+    await localHistoryReady;
+    await localHistory.importData({
+      type: 'eraudio-listening-history', version: 1, exportedAt: new Date().toISOString(),
+      videos: [{ videoId: 'aaaaaaaaaaa', title: 'Techno DJ mix', duration: 1800,
+        chapters: [], timestamps: [], plays: 1, lastPlayed: 100 }],
+      spans: [{ videoId: 'aaaaaaaaaaa', start: 0, end: 1800, playedAt: 100 }],
+    });
+  });
   await page.evaluate(() => {
     window.spectrumFrames = [];
     const draw = ErAudioSpectrum.prototype.draw;
@@ -1223,6 +1232,8 @@ test('live spectrum uses the shared renderer and stops sampling while paused', {
         top: this.bandTops[0] / this.canvas.height,
         level: this.bandLevels[0],
         peak: this.heldPeaks[0],
+        startupProfile: this.startupProfile,
+        startupPeaks: Array.from(this.startupPeaks || []),
       });
       return result;
     };
@@ -1232,6 +1243,8 @@ test('live spectrum uses the shared renderer and stops sampling while paused', {
   await share.click();
   await page.waitForFunction(() => window.spectrumReads > 2);
   const firstAudibleFrame = await page.evaluate(() => window.spectrumFrames[0]);
+  assert.ok(firstAudibleFrame.startupProfile.bass > firstAudibleFrame.startupProfile.mid);
+  assert.ok(firstAudibleFrame.startupProfile.treble > firstAudibleFrame.startupProfile.mid);
   assert.ok(firstAudibleFrame.top > 0 && firstAudibleFrame.level > 0,
     'already-audible audio takes precedence over the startup sweep');
   await page.evaluate(() => { playerIsPlaying = true; });
@@ -1274,10 +1287,20 @@ test('live spectrum uses the shared renderer and stops sampling while paused', {
     liveLevelsPaused = true;
   });
   await share.click();
-  await page.waitForFunction(() => window.spectrumFrames.some((frame) => frame.top > 0 && frame.top < 1));
+  await page.waitForFunction(() => window.spectrumFrames.some((frame) => frame.startupPeaks.some((peak) => peak > 0)));
   const idleFrame = await page.evaluate(() => window.spectrumFrames[0]);
-  assert.equal(idleFrame.top, 0, 'silent sharing starts full even while paused');
+  assert.ok(idleFrame.startupPeaks.some((peak) => peak > 0), 'silent sharing starts with randomized peaks');
   assert.equal(idleFrame.level, 0, 'synthetic levels do not reach the audio-reactive display');
+  await page.evaluate(() => { window.spectrumFrames = []; });
+  await page.evaluate(() => window.stopSharedAudio());
+  await share.click();
+  await page.waitForFunction(() => window.spectrumFrames.some((frame) => frame.startupPeaks.length > 0));
+  const danceFrame = await page.evaluate(() => window.spectrumFrames[0]);
+  assert.ok(danceFrame.startupProfile.bass > danceFrame.startupProfile.mid, JSON.stringify(danceFrame.startupProfile));
+  assert.ok(danceFrame.startupProfile.treble > danceFrame.startupProfile.mid);
+  const third = danceFrame.startupPeaks.length / 3;
+  assert.ok(danceFrame.startupPeaks.slice(0, third).some((peak) => peak > 0));
+  assert.ok(danceFrame.startupPeaks.slice(third * 2).some((peak) => peak > 0));
   await page.evaluate(() => {
     window.spectrumFrames = [];
     playerIsPlaying = true;
@@ -1293,8 +1316,9 @@ test('live spectrum uses the shared renderer and stops sampling while paused', {
     window.spectrumFrames = [];
   });
   await share.click();
-  assert.equal(await page.evaluate(() => window.spectrumFrames[0].top), 0,
-    'restarting sharing starts a fresh confirmation');
+  await page.waitForFunction(() => window.spectrumFrames.some((frame) => frame.startupPeaks.length > 0));
+  assert.ok(await page.evaluate(() => window.spectrumFrames[0].startupPeaks.some((peak) => peak > 0)),
+    'restarting sharing starts a fresh randomized confirmation');
   await page.evaluate(() => {
     window.spectrumFrames = [];
     window.spectrumValue = -55;
