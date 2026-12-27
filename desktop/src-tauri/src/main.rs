@@ -14,6 +14,8 @@ use tauri_plugin_updater::UpdaterExt;
 
 #[cfg(windows)]
 mod webview;
+#[cfg(windows)]
+mod titlebar;
 
 struct Telemetry(Result<Arc<Log>, String>);
 struct StartedAt(Instant);
@@ -96,14 +98,14 @@ async fn desktop_check_updates(
 }
 
 #[cfg(windows)]
-fn check_capture_window(window: &tauri::WebviewWindow) -> Result<(), String> {
+fn check_desktop_window(window: &tauri::WebviewWindow) -> Result<(), String> {
     let url = window.url().map_err(|error| error.to_string())?;
     if window.label() != "main"
         || url.scheme() != "https"
         || url.host_str() != Some("tauri.localhost")
         || url.port().is_some()
     {
-        return Err("Desktop audio capture is unavailable for this window.".into());
+        return Err("Desktop integration is unavailable for this window.".into());
     }
     Ok(())
 }
@@ -111,7 +113,7 @@ fn check_capture_window(window: &tauri::WebviewWindow) -> Result<(), String> {
 #[cfg(windows)]
 #[tauri::command]
 fn desktop_capture_supported(window: tauri::WebviewWindow) -> Result<bool, String> {
-    check_capture_window(&window)?;
+    check_desktop_window(&window)?;
     Ok(true)
 }
 
@@ -121,7 +123,7 @@ async fn desktop_capture_start(
     window: tauri::WebviewWindow,
     state: State<'_, DesktopCapture>,
 ) -> Result<(), String> {
-    check_capture_window(&window)?;
+    check_desktop_window(&window)?;
     let mut active = state.0.lock().await;
     if active.as_ref().is_some_and(Capture::is_finished) {
         let previous = active
@@ -149,7 +151,7 @@ async fn desktop_capture_read(
     state: State<'_, DesktopCapture>,
     max_frames: usize,
 ) -> Result<tauri::ipc::Response, String> {
-    check_capture_window(&window)?;
+    check_desktop_window(&window)?;
     let active = state.0.lock().await;
     let capture = active
         .as_ref()
@@ -173,6 +175,14 @@ async fn desktop_capture_stop(
             .map_err(|error| format!("Could not stop desktop audio capture: {error}"))??;
     }
     Ok(())
+}
+
+#[cfg(windows)]
+#[tauri::command]
+async fn desktop_titlebar_ready(window: tauri::WebviewWindow) -> Result<bool, String> {
+    check_desktop_window(&window)?;
+    titlebar::enable(&window).await?;
+    Ok(true)
 }
 
 #[cfg(windows)]
@@ -301,6 +311,7 @@ fn main() {
             desktop_event,
             desktop_frontend_ready,
             desktop_check_updates,
+            desktop_titlebar_ready,
             desktop_capture_supported,
             desktop_capture_start,
             desktop_capture_read,

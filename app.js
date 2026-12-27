@@ -1631,10 +1631,17 @@ function updateVideoControls() {
   videoClose.title = closeLabel;
 }
 
+function floatingVideoTopLimit() {
+  const titlebar = document.querySelector('#desktop-titlebar');
+  if (!document.documentElement.classList.contains('desktop-custom-frame') || !titlebar
+    || (document.fullscreenElement && !document.fullscreenElement.contains(titlebar))) return 0;
+  return Math.max(0, titlebar.getBoundingClientRect().bottom);
+}
+
 function positionFloatingVideo(left, top) {
   const rect = videoWindow.getBoundingClientRect();
   videoWindow.style.left = `${Math.max(0, Math.min(left, innerWidth - rect.width))}px`;
-  videoWindow.style.top = `${Math.max(0, Math.min(top, innerHeight - rect.height))}px`;
+  videoWindow.style.top = `${Math.max(floatingVideoTopLimit(), Math.min(top, innerHeight - rect.height))}px`;
 }
 
 function setVideoMode(mode) {
@@ -1704,7 +1711,8 @@ videoWindow.addEventListener('pointermove', (event) => {
 videoWindow.addEventListener('lostpointercapture', () => { videoDrag = null; });
 function resizeFloatingVideo(width, custom = true) {
   const handleSpace = parseFloat(getComputedStyle(videoWindow).getPropertyValue('--video-resize-space'));
-  const maxWidth = Math.max(200, Math.min(innerWidth - handleSpace, (innerHeight - 24 - handleSpace) * 16 / 9));
+  const maxWidth = Math.max(200, Math.min(innerWidth - handleSpace,
+    (innerHeight - floatingVideoTopLimit() - 24 - handleSpace) * 16 / 9));
   const videoWidth = Math.max(200, Math.min(width, maxWidth));
   videoCustomWidth = custom ? videoWidth : null;
   videoWindow.style.setProperty('--video-width', `${videoWidth}px`);
@@ -1746,11 +1754,16 @@ videoFloatingTitle.addEventListener('keydown', (event) => {
   const step = event.shiftKey ? 50 : 10;
   positionFloatingVideo(rect.left + direction[0] * step, rect.top + direction[1] * step);
 });
-window.addEventListener('resize', () => {
+function fitFloatingVideo() {
   if (!videoWindow.classList.contains('video-floating')) return;
   resizeFloatingVideo(videoCustomWidth ?? (videoMode === 'small' ? 200 : 480), videoCustomWidth !== null);
   const rect = videoWindow.getBoundingClientRect();
   positionFloatingVideo(rect.left, rect.top);
+}
+window.addEventListener('resize', fitFloatingVideo);
+window.addEventListener('eraudio-desktop-titlebar-ready', fitFloatingVideo);
+document.addEventListener('fullscreenchange', () => {
+  if (document.documentElement.classList.contains('desktop-custom-frame')) fitFloatingVideo();
 });
 
 function playerVisible() {
@@ -1861,7 +1874,7 @@ function positionPopupAwayFromVideo(popup, x, y) {
       return true;
     }
   }
-  playbackWarning.textContent = 'Move or minimize the video, or enlarge the window, to open this menu.';
+  playbackWarning.textContent = 'Move or reduce the video, or enlarge the window, to open this menu.';
   playbackWarning.hidden = false;
   return false;
 }

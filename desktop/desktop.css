@@ -1,3 +1,149 @@
+.desktop-custom-frame {
+  overflow: hidden;
+}
+
+.desktop-custom-frame body {
+  height: 100dvh;
+  min-height: 0;
+}
+
+.desktop-custom-frame .player-layout {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.desktop-custom-frame :is(.player-layout, .main-window)::-webkit-scrollbar {
+  width: 14px;
+  height: 14px;
+  background: #27272f;
+}
+
+.desktop-custom-frame :is(.player-layout, .main-window)::-webkit-scrollbar-track,
+.desktop-custom-frame :is(.player-layout, .main-window)::-webkit-scrollbar-corner {
+  background: #27272f;
+}
+
+.desktop-custom-frame :is(.player-layout, .main-window)::-webkit-scrollbar-thumb {
+  background: #525266;
+  border: 2px solid #27272f;
+  border-radius: 3px;
+}
+
+.desktop-custom-frame :is(.player-layout, .main-window)::-webkit-scrollbar-thumb:hover {
+  background: #707086;
+}
+
+.desktop-custom-frame :is(.player-layout, .main-window)::-webkit-scrollbar-thumb:active {
+  background: #ffcc00;
+}
+
+.desktop-custom-frame :is(.player-layout, .main-window)::-webkit-scrollbar-button {
+  display: none;
+  background: #27272f center / 14px 14px no-repeat;
+}
+
+.desktop-custom-frame :is(.player-layout, .main-window)::-webkit-scrollbar-button:vertical:start:decrement {
+  display: block;
+  height: 14px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath fill='%23cccccc' d='M3 9 7 5 11 9Z'/%3E%3C/svg%3E");
+}
+
+.desktop-custom-frame :is(.player-layout, .main-window)::-webkit-scrollbar-button:vertical:end:increment {
+  display: block;
+  height: 14px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath fill='%23cccccc' d='M3 5 7 9 11 5Z'/%3E%3C/svg%3E");
+}
+
+.desktop-custom-frame :is(.player-layout, .main-window)::-webkit-scrollbar-button:hover {
+  background-color: #383845;
+}
+
+.desktop-custom-frame :is(.player-layout, .main-window)::-webkit-scrollbar-button:active {
+  background-color: #525266;
+}
+
+#desktop-titlebar {
+  flex: 0 0 32px;
+  height: 32px;
+  padding: 0 156px 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex-wrap: nowrap;
+  gap: 4px;
+  min-width: 0;
+  position: relative;
+  white-space: nowrap;
+  cursor: default;
+  background: #27272f;
+  color: var(--accent-gold);
+  border-bottom: 1px solid var(--panel-border-light);
+  font: bold 12px var(--font-mono);
+  app-region: drag;
+  -webkit-app-region: drag;
+}
+
+#desktop-titlebar :is(button, a, input, select, [tabindex], .connection-hint) {
+  app-region: no-drag;
+  -webkit-app-region: no-drag;
+}
+
+#desktop-titlebar .title-bar-text {
+  letter-spacing: 0;
+}
+
+#desktop-titlebar .title-bar-brand {
+  margin-right: 4px;
+  app-region: drag;
+  -webkit-app-region: drag;
+}
+
+#desktop-titlebar .youtube-control {
+  flex: 1 1 0;
+}
+
+#desktop-titlebar #youtube-login {
+  width: auto;
+  max-width: 100%;
+}
+
+#desktop-titlebar .account-controls:has(#account-google:not([hidden]) #account-google-button:not([hidden])) {
+  flex: 0 0 auto;
+}
+
+@media (max-width: 600px) {
+  #desktop-titlebar {
+    gap: 2px;
+  }
+
+  #desktop-titlebar .title-bar-text {
+    font-size: 10px;
+  }
+
+  #desktop-titlebar .title-bar-brand {
+    margin-right: 0;
+  }
+
+  #desktop-titlebar :is(#youtube-settings, #desktop-update-status) {
+    margin: 0 2px;
+  }
+}
+
+.desktop-custom-frame .main-window {
+  max-height: calc(100dvh - 32px);
+}
+
+.desktop-custom-frame:not(.skin-active) .main-window:not(.panel-sized):not(.visualizer-minimized) {
+  height: calc(100dvh - 32px);
+}
+
+#desktop-titlebar-warning {
+  padding: 6px;
+  color: #ffcc00;
+  font: 12px var(--font-mono);
+}
+
 #desktop-update-status {
   flex: none;
   margin: 0 6px;
@@ -9,6 +155,10 @@
 #desktop-update-status:focus-visible {
   outline: 2px solid var(--accent-gold);
   outline-offset: 2px;
+}
+
+#desktop-update-status::after {
+  overflow-wrap: anywhere;
 }
 
 .account-title:has(#desktop-update-status:not([hidden])) #account-controls {

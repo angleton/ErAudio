@@ -10,12 +10,17 @@ function openDesktop(invoke) {
   const toggle = { clicks: 0, dataset: {}, click() { this.clicks++; },
     setAttribute(name, value) { this[name] = value; } };
   const loginNotice = {};
-  const titleBar = { after(element) { this.next = element; } };
+  const titleBar = { textContent: 'ErAudio', after(element) { this.next = element; },
+    setAttribute(name, value) { this[name] = value; } };
   const notices = new Map();
   const accountControls = { after(element) { notices.set(element.id, element); } };
   const main = { prepend(element) { notices.set(element.id, element); } };
+  const classes = new Set();
   const document = {
-    documentElement: { classList: { contains: () => false } },
+    body: { prepend(element) { notices.set(element.id, element); } },
+    documentElement: { classList: {
+      contains: (name) => classes.has(name), add: (name) => classes.add(name),
+    } },
     querySelector(selector) {
       return {
         '#btn-video': toggle, '.main-window': main, '#account-controls': accountControls,
@@ -33,20 +38,24 @@ function openDesktop(invoke) {
   const window = {
     __TAURI__: { core: { invoke } },
     addEventListener(name, callback) { listeners[name] = callback; },
+    dispatchEvent(event) { listeners[event.type]?.(event); },
     setInterval(callback, delay) { timers.push({ callback, delay }); },
   };
   const errors = [];
   const warnings = [];
   vm.runInNewContext(source, {
-    window, document, performance: { now: () => 100 },
+    window, document, Event, performance: { now: () => 100 },
     console: { error: (...args) => errors.push(args), warn: (...args) => warnings.push(args) },
   });
-  return { window, toggle, titleBar, loginNotice, notices, errors, warnings, listeners, timers };
+  return { window, toggle, titleBar, loginNotice, notices, errors, warnings, listeners, timers, classes };
 }
 
 test('desktop starts with the YouTube player visible and records allowed events', async () => {
   const calls = [];
-  const desktop = openDesktop(async (...args) => { calls.push(args); });
+  const desktop = openDesktop(async (...args) => {
+    calls.push(args);
+    return args[0] === 'desktop_titlebar_ready' ? true : undefined;
+  });
   assert.equal(calls.length, 0);
   desktop.listeners.DOMContentLoaded();
   desktop.window.ErAudioDesktop.playbackState(1);
@@ -58,6 +67,7 @@ test('desktop starts with the YouTube player visible and records allowed events'
   assert.equal(desktop.toggle['aria-disabled'], undefined);
   assert.equal(desktop.titleBar.next, desktop.loginNotice);
   assert.deepEqual(calls.map(([command, args]) => [command, args === undefined ? args : JSON.parse(JSON.stringify(args))]), [
+    ['desktop_titlebar_ready', undefined],
     ['desktop_frontend_ready', undefined],
     ['desktop_check_updates', undefined],
     ['desktop_event', { event: 'playback_playing' }],
@@ -65,6 +75,26 @@ test('desktop starts with the YouTube player visible and records allowed events'
     ['desktop_event', { event: 'playback_ended' }],
     ['desktop_event', { event: 'playback_error' }],
   ]);
+  await new Promise(setImmediate);
+  assert.equal(desktop.notices.get('desktop-titlebar'), desktop.titleBar);
+  assert.equal(desktop.titleBar.textContent, 'ErAudio');
+  assert.equal(desktop.classes.has('desktop-custom-frame'), true);
+});
+
+test('title-area setup failure retains the native frame and shows an explicit warning', async () => {
+  const calls = [];
+  const desktop = openDesktop(async (command, args) => {
+    calls.push([command, args]);
+    if (command === 'desktop_titlebar_ready') throw new Error('unsupported WebView2 settings');
+  });
+  desktop.listeners.DOMContentLoaded();
+  await new Promise(setImmediate);
+  assert.equal(desktop.classes.has('desktop-custom-frame'), false);
+  assert.equal(desktop.notices.has('desktop-titlebar'), false);
+  const notice = desktop.notices.get('desktop-titlebar-warning');
+  assert.equal(notice.role, 'alert');
+  assert.match(notice.textContent, /standard Windows title bar remains.*unsupported WebView2 settings/);
+  assert.ok(calls.some(([command, args]) => command === 'desktop_event' && args.event === 'desktop_warning'));
 });
 
 test('a logging failure visibly warns without preventing playback controls', async () => {
@@ -84,7 +114,7 @@ test('desktop checks on startup and hourly without interrupting playback or over
   let checks = 0;
   const desktop = openDesktop((command, args) => {
     calls.push([command, args]);
-    if (command !== 'desktop_check_updates') return Promise.resolve();
+    if (command !== 'desktop_check_updates') return Promise.resolve(command === 'desktop_titlebar_ready' ? true : undefined);
     checks++;
     if (checks === 1) return new Promise((resolve) => { resolveCheck = resolve; });
     if (checks === 2) return Promise.reject(new Error('offline'));
@@ -108,6 +138,7 @@ test('desktop checks on startup and hourly without interrupting playback or over
   await new Promise(setImmediate);
   assert.equal(notice.textContent, 'UPD !');
   assert.match(notice['aria-label'], /could not check or download.*retry/i);
+  assert.match(notice['aria-label'], /offline/i);
   assert.equal(notice.dataset.tooltip, notice['aria-label']);
   desktop.timers[0].callback();
   await new Promise(setImmediate);

@@ -61,7 +61,7 @@ test('desktop floats VID and pauses playback when the player is not visible', as
     const [file, type] = asset;
     res.writeHead(200, { 'Content-Type': type }).end(await readFile(new URL(`../${file}`, import.meta.url)));
   });
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] });
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1000, height: 900 } });
   await page.route('**/*', (route) => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
@@ -69,24 +69,102 @@ test('desktop floats VID and pauses playback when the player is not visible', as
     window.confirm = () => false;
     window.__TAURI__ = { core: { invoke: async (command) => {
       if (command === 'desktop_google_sign_in') throw new Error('test sign-in failure');
+      if (command === 'desktop_titlebar_ready') return true;
       if (command === 'desktop_event' && window.failDesktopLogging) throw new Error('test logging failure');
-      return command === 'desktop_check_updates' ? '0.1.1-beta.2' : undefined;
+      return command === 'desktop_check_updates' ? '2.1.1' : undefined;
     } } };
   });
   await page.goto(origin);
+  const dismissConnectionHints = async () => {
+    for (const name of ['youtube', 'google']) {
+      const hint = page.locator(`#${name}-connection-hint`);
+      if (await hint.isVisible()) await hint.locator('.connection-hint-dismiss').click();
+    }
+  };
+  const desktopTitlebar = page.locator('#desktop-titlebar');
+  await desktopTitlebar.waitFor({ state: 'visible' });
+  assert.equal(await desktopTitlebar.locator('.title-bar-brand').textContent(), 'ErAudio');
+  assert.equal(await page.locator('.main-window > .title-bar').count(), 0);
+  const titleBounds = await desktopTitlebar.boundingBox();
+  const playerBounds = await page.locator('.main-window').boundingBox();
+  assert.equal(titleBounds.height, 32);
+  assert.deepEqual(await desktopTitlebar.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return [style.backgroundColor, style.backgroundImage];
+  }), ['rgb(39, 39, 47)', 'none']);
+  assert.ok(playerBounds.y >= titleBounds.y + titleBounds.height);
+  assert.ok(playerBounds.y + playerBounds.height <= 900);
+  assert.equal(await page.locator('#history-window .pane-minimize').getAttribute('aria-label'),
+    'Collapse listening history panel');
   const updateStatus = page.locator('#desktop-update-status');
   assert.equal(await updateStatus.textContent(), 'UPD READY');
-  assert.match(await updateStatus.getAttribute('aria-label'), /update 0\.1\.1-beta\.2/i);
-  assert.equal(await updateStatus.evaluate((element) => element.parentElement.matches('.main-window > .title-bar')
+  assert.match(await updateStatus.getAttribute('aria-label'), /update 2\.1\.1/i);
+  assert.equal(await updateStatus.evaluate((element) => element.parentElement.id === 'desktop-titlebar'
     && element.previousElementSibling.id === 'account-controls'), true);
+  await page.locator('#account-google-button button').waitFor({ state: 'visible' });
+  const longestDragArea = await desktopTitlebar.evaluate((titlebar) => {
+    const bounds = titlebar.getBoundingClientRect();
+    let longest = 0;
+    let run = 0;
+    for (let x = Math.ceil(bounds.left); x < bounds.right - 156; x++) {
+      let element = document.elementFromPoint(x, bounds.top + bounds.height / 2);
+      let draggable = false;
+      while (element) {
+        const region = getComputedStyle(element).webkitAppRegion;
+        if (region === 'no-drag') break;
+        if (region === 'drag') draggable = true;
+        if (element === titlebar) break;
+        element = element.parentElement;
+      }
+      run = draggable ? run + 1 : 0;
+      longest = Math.max(longest, run);
+    }
+    return longest;
+  });
+  assert.ok(longestDragArea >= 100, `Expected an easy-to-grab title area, got ${longestDragArea}px`);
   await page.locator('#account-google-button button').click();
   await page.waitForFunction(() => document.querySelector('#login-notice-message').textContent.includes('test sign-in failure'));
   assert.equal(await page.locator('.main-window > #login-notice').isVisible(), true);
+  await dismissConnectionHints();
+  const scrollLayout = page.locator('.player-layout');
+  await page.locator('#btn-vid').click();
+  await page.waitForFunction(() => {
+    const layout = document.querySelector('.player-layout');
+    return layout.scrollHeight > layout.clientHeight;
+  });
+  const scrollBounds = await scrollLayout.boundingBox();
+  const settleScroll = () => scrollLayout.evaluate((element) => new Promise((resolve) => {
+    let last = element.scrollTop;
+    let stable = 0;
+    const sample = () => {
+      const top = element.scrollTop;
+      stable = top === last ? stable + 1 : 0;
+      last = top;
+      if (stable === 4) resolve(top);
+      else requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  }));
+  assert.equal(scrollBounds.y, 32);
+  assert.equal(await scrollLayout.evaluate((element) => element.offsetWidth - element.clientWidth), 14);
+  await page.mouse.click(scrollBounds.x + scrollBounds.width - 7, scrollBounds.y + scrollBounds.height - 7);
+  await page.waitForFunction(() => document.querySelector('.player-layout').scrollTop > 0);
+  const downTop = await settleScroll();
+  assert.ok(downTop > 0 && downTop < 200,
+    'The down arrow should scroll a line, not jump a page');
+  assert.equal((await desktopTitlebar.boundingBox()).y, 0);
+  await page.mouse.click(scrollBounds.x + scrollBounds.width - 7, scrollBounds.y + 7);
+  await page.waitForFunction((previous) => document.querySelector('.player-layout').scrollTop < previous, downTop);
+  assert.ok(await settleScroll() <= 1, 'The up arrow should return to the top within native scroll rounding');
+  await page.locator('#btn-vid').click();
   await page.evaluate(() => { window.failDesktopLogging = true; window.ErAudioDesktop.playbackState(1); });
   await page.locator('.main-window > #desktop-log-warning').waitFor({ state: 'visible' });
   const skin = zipSync({ 'pledit.txt': strToU8('[Text]\nNormalBG=#123456\n') });
   await page.locator('#skin-file').setInputFiles({ name: 'test.wsz', mimeType: 'application/zip', buffer: Buffer.from(skin) });
   await page.waitForFunction(() => document.documentElement.classList.contains('skin-active'));
+  assert.equal(await desktopTitlebar.isVisible(), true);
+  assert.equal(await desktopTitlebar.locator('#account-controls').count(), 1);
+  assert.equal(await page.locator('#skin-menu .title-bar').count(), 0);
   assert.equal(await page.locator('.winamp-container > #login-notice').isVisible(), true);
   assert.equal(await page.locator('.winamp-container > #desktop-log-warning').isVisible(), true);
   await page.evaluate(() => {
@@ -96,13 +174,84 @@ test('desktop floats VID and pauses playback when the player is not visible', as
   await page.locator('.winamp-container > #desktop-log-warning').waitFor({ state: 'visible' });
   assert.equal(await page.locator('.main-window').evaluate((element) => element.getBoundingClientRect().height), 116);
   await page.locator('#skin-menu-toggle').click();
+  const skinMenu = page.locator('#skin-menu');
+  const menuBounds = await skinMenu.boundingBox();
+  const skinnedBounds = await page.locator('.main-window').boundingBox();
+  const buttonBounds = await page.locator('#skin-menu-toggle').boundingBox();
+  const videoBounds = await page.locator('#video-window').boundingBox();
+  assert.ok(menuBounds.x >= skinnedBounds.x + skinnedBounds.width);
+  assert.equal(menuBounds.y, buttonBounds.y);
+  assert.ok(menuBounds.y + menuBounds.height <= videoBounds.y);
+  assert.ok(await skinMenu.evaluate((element) => element.scrollHeight > element.clientHeight),
+    'The nearby menu should scroll instead of moving below the video');
+  await skinMenu.evaluate((element) => { element.scrollTop = element.scrollHeight; });
+  await page.waitForFunction(() => document.querySelector('#skin-menu').scrollTop > 0);
+  assert.equal(await skinMenu.isVisible(), true);
   await page.locator('#skin-reset').click();
   await page.waitForFunction(() => !document.documentElement.classList.contains('skin-active'));
   assert.equal(await page.locator('.main-window > #login-notice').isVisible(), true);
   assert.equal(await page.locator('.main-window > #desktop-log-warning').isVisible(), true);
   await page.evaluate(() => { window.failDesktopLogging = false; });
 
+  await page.locator('#skin-file').setInputFiles({ name: 'test.wsz', mimeType: 'application/zip', buffer: Buffer.from(skin) });
+  await page.waitForFunction(() => document.documentElement.classList.contains('skin-active'));
+  await page.reload();
+  await desktopTitlebar.waitFor({ state: 'visible' });
+  await page.waitForFunction(() => document.documentElement.classList.contains('skin-active'));
+  assert.equal(await page.locator('body > #desktop-titlebar').count(), 1);
+  assert.equal(await page.locator('#skin-menu .title-bar').count(), 0);
+  await desktopTitlebar.locator('#youtube-settings').click();
+  assert.equal(await page.locator('#credentials-dialog').isVisible(), true);
+  await page.locator('#credentials-cancel').click();
+  await dismissConnectionHints();
+  await page.setViewportSize({ width: 480, height: 900 });
+  await page.locator('#skin-menu-toggle').click();
+  const narrowMenu = await skinMenu.boundingBox();
+  const narrowVideo = await page.locator('#video-window').boundingBox();
+  assert.ok(narrowMenu.x >= 0 && narrowMenu.x + narrowMenu.width <= 480);
+  assert.ok(narrowMenu.y + narrowMenu.height <= narrowVideo.y);
+  await page.locator('#btn-video').click();
+  await page.locator('#video-minimize').click();
+  const config = JSON.parse(await readFile(new URL('../desktop/src-tauri/tauri.conf.json', import.meta.url), 'utf8'));
+  const { minWidth, minHeight } = config.app.windows.find((window) => window.label === 'main');
+  await page.setViewportSize({ width: minWidth, height: minHeight });
+  await page.locator('#video-floating-title').focus();
+  await page.keyboard.press('Shift+ArrowDown');
+  await page.keyboard.press('Shift+ArrowDown');
+  const compactLayout = await page.evaluate(() => {
+    const skin = document.querySelector('.main-window').getBoundingClientRect();
+    const video = document.querySelector('#video-window').getBoundingClientRect();
+    const player = document.querySelector('#yt-player').getBoundingClientRect();
+    return {
+      skin: { left: skin.left, right: skin.right, top: skin.top, bottom: skin.bottom, width: skin.width, height: skin.height },
+      video: { left: video.left, right: video.right, top: video.top, bottom: video.bottom },
+      player: { width: player.width, height: player.height },
+      visible: playerVisible(),
+    };
+  });
+  assert.equal(compactLayout.skin.width, 275);
+  assert.equal(compactLayout.skin.height, 116);
+  assert.ok(compactLayout.skin.left >= 0 && compactLayout.skin.right <= minWidth);
+  assert.ok(compactLayout.skin.top >= 32 && compactLayout.skin.bottom <= minHeight);
+  assert.ok(compactLayout.video.left >= 0 && compactLayout.video.right <= minWidth);
+  assert.ok(compactLayout.video.top >= compactLayout.skin.bottom && compactLayout.video.bottom <= minHeight,
+    `The minimum floating video should fit below the skin: ${JSON.stringify(compactLayout)}`);
+  assert.equal(compactLayout.player.width, 200);
+  assert.equal(compactLayout.player.height, 112.5);
+  assert.equal(compactLayout.visible, true);
+  await page.locator('#skin-menu-toggle').click();
+  const compactMenu = await skinMenu.boundingBox();
+  assert.ok(compactMenu.x >= 0 && compactMenu.x + compactMenu.width <= minWidth);
+  assert.ok(compactMenu.y + compactMenu.height <= compactLayout.video.top);
+  await page.locator('#skin-reset').click();
+  await page.waitForFunction(() => !document.documentElement.classList.contains('skin-active'));
+  assert.equal(await page.locator('body > #desktop-titlebar').count(), 1);
+  assert.equal(await page.locator('.main-window > .title-bar').count(), 0);
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await page.locator('#video-expand').click();
+
   await updateStatus.hover();
+  assert.equal(await updateStatus.evaluate((element) => element.closest('[title]')?.getAttribute('title') ?? null), null);
   assert.equal(await updateStatus.evaluate((element) => getComputedStyle(element, '::after').visibility), 'visible');
   await page.keyboard.press('Tab');
   await updateStatus.focus();
@@ -116,19 +265,19 @@ test('desktop floats VID and pauses playback when the player is not visible', as
     document.querySelector('#account-sign-out').hidden = false;
     document.querySelector('#youtube-login-label').textContent = 'A long YouTube channel name';
   });
-  for (const width of [480, 1000]) {
+  for (const width of [minWidth, 1000]) {
     await page.setViewportSize({ width, height: 900 });
     const titleLayout = await page.evaluate(() => {
       const selectors = ['.title-bar-brand', '#account-label', '#account-sign-out', '#desktop-update-status',
         '#youtube-login', '#youtube-settings', '.title-bar-help'];
-      const title = document.querySelector('.main-window > .title-bar').getBoundingClientRect();
+      const title = document.querySelector('#desktop-titlebar').getBoundingClientRect();
       const status = document.querySelector('#desktop-update-status');
       const statusRect = status.getBoundingClientRect();
       const tooltipStyle = getComputedStyle(status, '::after');
       const tooltipWidth = parseFloat(tooltipStyle.width) + parseFloat(tooltipStyle.paddingLeft)
         + parseFloat(tooltipStyle.paddingRight) + parseFloat(tooltipStyle.borderLeftWidth)
         + parseFloat(tooltipStyle.borderRightWidth);
-      return { title: { left: title.left, right: title.right, height: title.height },
+      return { title: { left: title.left, right: title.right - 156, height: title.height },
         tooltip: { left: statusRect.left + statusRect.width / 2 - tooltipWidth / 2,
           right: statusRect.left + statusRect.width / 2 + tooltipWidth / 2 },
         items: selectors.map((selector) => {
@@ -136,7 +285,7 @@ test('desktop floats VID and pauses playback when the player is not visible', as
           return { selector, left: rect.left, right: rect.right, width: rect.width };
         }) };
     });
-    assert.ok(titleLayout.title.height <= 25, JSON.stringify(titleLayout));
+    assert.equal(titleLayout.title.height, 32, JSON.stringify(titleLayout));
     assert.ok(titleLayout.tooltip.left >= titleLayout.title.left && titleLayout.tooltip.right <= titleLayout.title.right,
       'update details should fit within the main window');
     for (const [index, item] of titleLayout.items.entries()) {
@@ -152,21 +301,26 @@ test('desktop floats VID and pauses playback when the player is not visible', as
     document.querySelector('#account-google-button').hidden = false;
     document.querySelector('#youtube-login-label').textContent = 'CONNECT YOUTUBE';
   });
-  await page.setViewportSize({ width: 480, height: 900 });
+  await page.setViewportSize({ width: minWidth, height: 900 });
   const signedOutLayout = await page.evaluate(() => {
-    const title = document.querySelector('.main-window > .title-bar').getBoundingClientRect();
-    const selectors = ['#account-google-button button', '#desktop-update-status', '#youtube-login', '#youtube-settings'];
+    const title = document.querySelector('#desktop-titlebar').getBoundingClientRect();
+    const selectors = ['#account-google-button button', '#desktop-update-status', '#youtube-login', '#youtube-settings',
+      '.title-bar-help'];
     const items = selectors.map((selector) => {
       const element = document.querySelector(selector);
       const rect = element.getBoundingClientRect();
       const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
-      return { selector, left: rect.left, right: rect.right, usable: hit === element || element.contains(hit) };
+      return { selector, left: rect.left, right: rect.right, width: rect.width,
+        usable: hit === element || element.contains(hit) };
     });
-    return { height: title.height, items };
+    return { height: title.height, right: title.right - 156, items };
   });
-  assert.ok(signedOutLayout.height <= 25, JSON.stringify(signedOutLayout));
+  assert.equal(signedOutLayout.height, 32, JSON.stringify(signedOutLayout));
   for (const [index, item] of signedOutLayout.items.entries()) {
     assert.ok(item.usable, `${item.selector} should remain reachable`);
+    if (item.selector === '#youtube-login') assert.ok(item.width >= 24,
+      `The YouTube control should be easy to click, got ${item.width}px`);
+    assert.ok(item.right <= signedOutLayout.right, `${item.selector} must not cover the native caption buttons`);
     if (index) assert.ok(item.left >= signedOutLayout.items[index - 1].right,
       `${item.selector} should not overlap ${signedOutLayout.items[index - 1].selector}`);
   }
@@ -208,6 +362,49 @@ test('desktop floats VID and pauses playback when the player is not visible', as
   assert.equal(await video.evaluate((element) => element.classList.contains('video-floating')), true);
   assert.equal(await video.evaluate((element) => element.classList.contains('video-expanded')), true);
   assert.equal(await page.evaluate(() => playerVisible()), true);
+  const floatingTitle = page.locator('#video-floating-title');
+  let floatingBounds = await floatingTitle.boundingBox();
+  await page.mouse.move(floatingBounds.x + 50, floatingBounds.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(50, 0, { steps: 4 });
+  await page.mouse.up();
+  assert.equal((await video.boundingBox()).y, (await desktopTitlebar.boundingBox()).height);
+  floatingBounds = await floatingTitle.boundingBox();
+  await page.mouse.move(floatingBounds.x + 50, floatingBounds.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(floatingBounds.x + 80, floatingBounds.y + 92, { steps: 4 });
+  await page.mouse.up();
+  assert.ok((await video.boundingBox()).y > floatingBounds.y,
+    'The floating video should remain draggable after reaching the top edge');
+  assert.equal(await page.evaluate(() => window.desktopPlayerTest.state), 1);
+  await page.setViewportSize({ width: minWidth, height: minHeight });
+  await page.waitForFunction(() => {
+    const rect = document.querySelector('#video-window').getBoundingClientRect();
+    return rect.top >= 32 && rect.bottom <= innerHeight;
+  });
+  const resizedVideo = await video.boundingBox();
+  assert.ok(resizedVideo.y >= 32 && resizedVideo.y + resizedVideo.height <= minHeight,
+    `The floating video must fit below the title area after resizing: ${JSON.stringify(resizedVideo)}`);
+  assert.equal(await page.evaluate(() => playerVisible()), true);
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await page.evaluate(() => {
+    document.documentElement.classList.remove('desktop-custom-frame');
+    positionFloatingVideo(0, 0);
+    document.documentElement.classList.add('desktop-custom-frame');
+    window.dispatchEvent(new Event('eraudio-desktop-titlebar-ready'));
+  });
+  assert.equal((await video.boundingBox()).y, 32, 'Late titlebar setup should move an existing floating video below it');
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'fullscreenElement', { value: document.querySelector('.winamp-container'), configurable: true });
+    document.dispatchEvent(new Event('fullscreenchange'));
+    positionFloatingVideo(0, 0);
+  });
+  assert.equal((await video.boundingBox()).y, 0, 'Fullscreen should not reserve the hidden desktop title area');
+  await page.evaluate(() => {
+    delete document.fullscreenElement;
+    document.dispatchEvent(new Event('fullscreenchange'));
+  });
+  assert.equal((await video.boundingBox()).y, 32, 'Leaving fullscreen should restore the desktop title-area boundary');
   await page.locator('#video-minimize').click();
   assert.equal(await video.evaluate((element) => element.classList.contains('video-expanded')), false);
   assert.equal(await page.evaluate(() => window.desktopPlayerTest.state), 1);
@@ -262,7 +459,7 @@ test('desktop floats VID and pauses playback when the player is not visible', as
   await page.waitForFunction(() => window.desktopPlayerTest.state === 2);
   await page.evaluate(() => document.querySelector('#history-manage-dialog').close());
   await page.evaluate(() => togglePlayback());
-  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.evaluate(() => document.querySelector('.player-layout').scrollTo(0, 0));
   await page.waitForFunction(() => document.querySelector('#video-window').classList.contains('video-floating'));
   assert.equal(await page.evaluate(() => window.desktopPlayerTest.state), 1);
   await page.evaluate(() => {
@@ -284,6 +481,10 @@ test('desktop floats VID and pauses playback when the player is not visible', as
   await browserPage.goto(`${origin}/web`);
   assert.equal(await browserPage.locator('#btn-video').getAttribute('aria-pressed'), 'true');
   assert.equal(await browserPage.locator('#video-window').evaluate((element) => element.hidden || element.inert), false);
+  await browserPage.locator('#btn-video').click();
+  await browserPage.evaluate(() => positionFloatingVideo(0, 0));
+  assert.equal((await browserPage.locator('#video-window').boundingBox()).y, 0,
+    'The browser player should retain its existing top-edge placement');
 });
 
 test('unsupported desktop audio capture explains the unavailable visualizer without suggesting tab sharing', async (t) => {
@@ -2174,7 +2375,7 @@ test('HIST keeps chronological sessions across reloads, searches all plays and r
   assert.deepEqual(await page.evaluate(() => [ytPlayer.videoId, ytPlayer.position]), ['aaaaaaaaaaa', 60]);
   assert.notEqual(await recordSession(), firstSession, 'replaying the same video starts a new session');
   await page.waitForFunction(() => document.querySelectorAll('#recent-list .recent-item').length === 4);
-  await page.getByRole('button', { name: 'Minimize recently played', exact: true }).click();
+  await page.getByRole('button', { name: 'Collapse recently played panel', exact: true }).click();
   assert.equal(await page.locator('#recent-window').isHidden(), true);
   assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
   await toggle.click();
@@ -2231,14 +2432,14 @@ test(`HIST moves between sides without changing the player height in ${browserNa
   assert.equal((await checkLayout('left')).height, 850);
   await page.getByRole('button', { name: 'YT', exact: true }).click();
   await checkLayout('left');
-  await page.getByRole('button', { name: 'Minimize recently played' }).click();
+  await page.getByRole('button', { name: 'Collapse recently played panel' }).click();
   assert.equal(await history.isHidden(), true);
   assert.equal(await page.getByRole('button', { name: 'HIST', exact: true }).getAttribute('aria-pressed'), 'false');
   await page.reload();
   await page.getByRole('button', { name: 'HIST', exact: true }).click();
   await checkLayout('left');
   assert.equal(await left.getAttribute('aria-pressed'), 'true');
-  await page.getByRole('button', { name: 'Minimize recently played' }).click();
+  await page.getByRole('button', { name: 'Collapse recently played panel' }).click();
   await page.setViewportSize({ width: 320, height: 600 });
   const narrowHeight = (await player.boundingBox()).height;
   await page.getByRole('button', { name: 'HIST', exact: true }).click();

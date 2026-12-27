@@ -2877,12 +2877,12 @@ test('optional panes minimize independently and reopen from the main player', { 
   const { page } = await setup(t);
   assert.equal(await page.getByRole('button', { name: 'YT', exact: true }).getAttribute('data-tooltip'), 'YouTube (below)');
   const panes = [
-    ['btn-hist', 'history-window', 'Minimize listening history'],
-    ['btn-vid', 'videos-window', 'Minimize videos'],
-    ['btn-pl', 'playlist-window', 'Minimize playlist'],
-    ['btn-pf', 'pitchfork-window', 'Minimize Pitchfork'],
+    ['btn-hist', 'history-window', 'Collapse listening history panel'],
+    ['btn-vid', 'videos-window', 'Collapse videos panel'],
+    ['btn-pl', 'playlist-window', 'Collapse playlist panel'],
+    ['btn-pf', 'pitchfork-window', 'Collapse Pitchfork panel'],
   ];
-  assert.equal(await page.locator('.main-window').getByRole('button', { name: /Minimize/ }).count(), 0);
+  assert.equal(await page.locator('.main-window').getByRole('button', { name: /Collapse .* panel/ }).count(), 0);
   for (const [toggleId] of panes) await page.locator(`#${toggleId}`).click();
   for (const [toggleId, paneId, label] of panes) {
     const toggle = page.locator(`#${toggleId}`);

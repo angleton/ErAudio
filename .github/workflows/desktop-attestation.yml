@@ -40,7 +40,8 @@ jobs:
         shell: pwsh
         run: |
           $directory = 'desktop\src-tauri\target\release\bundle\nsis'
-          $version = "0.$env:GITHUB_RUN_NUMBER.$env:GITHUB_RUN_ATTEMPT"
+          $major = (Get-Content -LiteralPath 'desktop\src-tauri\tauri.conf.json' -Raw | ConvertFrom-Json).version.Split('.')[0]
+          $version = "$major.$env:GITHUB_RUN_NUMBER.$env:GITHUB_RUN_ATTEMPT"
           $installers = @(Get-ChildItem -LiteralPath $directory -Filter "*_${version}_*-setup.exe" -File)
           if ($installers.Count -ne 1) { throw 'Expected exactly one desktop installer.' }
           if (@(Get-ChildItem -LiteralPath $directory -Filter '*.sig' -File).Count -ne 0) {

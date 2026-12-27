@@ -221,7 +221,8 @@
     resize.disabled = false;
     pause.hidden = true;
     for (const { element, placeholder } of menuItems) {
-      if (placeholder.isConnected) placeholder.replaceWith(element);
+      if (placeholder.isConnected && element.parentElement === menu) placeholder.replaceWith(element);
+      else placeholder.remove();
     }
     if (loginPlaceholder.isConnected) loginPlaceholder.replaceWith(loginNotice);
     if (warningPlaceholder.isConnected) {
@@ -246,6 +247,7 @@
     root.classList.toggle('skin-has-palette', Boolean(theme['--skin-normal'] && theme['--skin-background']));
     root.classList.toggle('skin-has-menu-palette', Boolean(theme['--skin-playlist-button-bg'] && theme['--skin-playlist-button-fg']));
     for (const { element, placeholder } of menuItems) {
+      if (!mainWindow.contains(element)) continue;
       element.before(placeholder);
       menu.append(element);
     }
@@ -280,15 +282,33 @@
     }
     menu.hidden = false;
     const rect = menuToggle.getBoundingClientRect();
+    const playerRect = mainWindow.getBoundingClientRect();
+    const width = menu.getBoundingClientRect().width;
     const video = document.querySelector('#video-window');
     const videoRect = video.getBoundingClientRect();
-    const freeHeight = video.hidden ? innerHeight : Math.max(videoRect.top, innerHeight - videoRect.bottom);
-    menu.style.maxHeight = `${Math.max(64, Math.min(360, freeHeight, innerHeight))}px`;
-    if (!positionPopupAwayFromVideo(menu, rect.left, rect.bottom)) {
-      closeMenu();
-      return;
+    const candidates = [
+      [playerRect.right + 4, rect.top],
+      [playerRect.left - width - 4, rect.top],
+      [Math.max(0, Math.min(rect.left, innerWidth - width)), rect.bottom],
+    ];
+    for (const [left, top] of candidates) {
+      if (left < 0 || left + width > innerWidth || top < 0) continue;
+      let height = innerHeight - top - 4;
+      if (!video.hidden && left < videoRect.right && left + width > videoRect.left
+        && top < videoRect.bottom) {
+        height = Math.min(height, videoRect.top - top);
+      }
+      if (height < 64) continue;
+      menu.style.maxHeight = `${Math.min(360, height)}px`;
+      if (positionPopupAwayFromVideo(menu, left, top)) {
+        menuToggle.setAttribute('aria-expanded', 'true');
+        return;
+      }
     }
-    menuToggle.setAttribute('aria-expanded', 'true');
+    closeMenu();
+    const warning = document.querySelector('#playback-warning');
+    warning.textContent = 'Move or reduce the video, or enlarge the window, to open this menu.';
+    warning.hidden = false;
   });
   document.addEventListener('pointerdown', (event) => {
     if (!menu.hidden && !menu.contains(event.target) && !menuToggle.contains(event.target)) closeMenu();
@@ -297,7 +317,9 @@
     if (event.target.closest('.toggle-buttons button')) closeMenu();
   });
   window.addEventListener('resize', closeMenu);
-  window.addEventListener('scroll', closeMenu);
+  window.addEventListener('scroll', (event) => {
+    if (!(event.target instanceof Node) || !menu.contains(event.target)) closeMenu();
+  }, true);
   document.addEventListener('keydown', (event) => {
     if (menu.hidden || event.key !== 'Escape') return;
     event.preventDefault();

@@ -1,4 +1,4 @@
-# ErAudio Windows desktop beta
+# ErAudio Desktop 2
 
 The Rust/Tauri desktop app shares the browser player's interface and code. It
 is an early beta and a work in progress. A YouTube sample has played in a local
@@ -7,8 +7,9 @@ broader installed-app behavior, and incremental cross-device history sync still
 need verification. The installer is not Windows code-signed. Continue using the
 browser player for normal use.
 
-Get the [beta release and notes](https://github.com/angleton/ErAudio/releases/tag/desktop-beta-8)
-or download the [Windows x64 installer](https://github.com/angleton/ErAudio/releases/download/desktop-beta-8/ErAudio-Desktop-beta-8-x64-setup.exe).
+The latest published installer is still [Desktop beta 9](https://github.com/angleton/ErAudio/releases/tag/desktop-beta-9);
+[download the Windows x64 installer](https://github.com/angleton/ErAudio/releases/download/desktop-beta-9/ErAudio-Desktop-beta-9-x64-setup.exe).
+Desktop 2 describes the current source, not a newly published release.
 
 The **VID** button moves the video between its pane and a draggable floating
 player without pausing. Its video area stays at 16:9 and starts at up to
@@ -16,6 +17,8 @@ player without pausing. Its video area stays at 16:9 and starts at up to
 returns it to the pane. In the current source, drag the arrow at the video's
 bottom-right corner, or focus it and use the arrow keys, to resize down to
 200×112.5. Beta 8 places the arrow just below the video instead.
+In desktop windowed mode the floating video stays below the Windows title
+area, so its title bar remains draggable and cannot cover the window controls.
 Closing it pauses
 YouTube playback. For local audio, **VID** instead hides or reopens the video
 pane without pausing. Visualizer fullscreen keeps the floating video visible. Playback
@@ -27,6 +30,57 @@ player is not sufficiently visible. A local installed test confirmed that
 minimizing pauses playback and restoring leaves it paused. Other visibility
 cases still require installed-app verification, and these safeguards do not
 establish overall YouTube policy compliance.
+
+## Desktop 2 title area
+
+Desktop 2 reuses the player's title row as a single slim solid-color title area
+above all ErAudio panels. **ErAudio** appears once at its top-left, followed by
+the existing sign-in, update, API setup, and help controls. Those controls remain
+clickable; the ErAudio label and empty title-area space can be dragged. Only
+interactive controls, not their full-width layout containers, opt out of
+dragging. On Windows 11, the row and native caption-button area share the same
+solid dark gray (`#27272f`), rather than showing different backgrounds. Native
+button hover and pressed feedback remain unchanged. Windows still owns the
+minimize, maximize/restore, and close buttons at its outer
+top-right corner; they affect the whole app, not an individual panel. Drag the
+title area to move the app, double-click to maximize/restore, or right-click
+for the Windows system menu. Native resizing, keyboard window shortcuts, and
+the Windows 11 maximize-button Snap flyout remain Windows responsibilities.
+Panel buttons are labeled **Collapse ... panel** and affect only their panel.
+The floating video player's size controls still affect only that video.
+
+The desktop window can be resized down to 480×310 logical pixels: wide enough
+to retain the title-area controls and tall enough for a 275×116 classic player
+above the smallest floating video. At smaller sizes, other panels and footer
+content may require scrolling or a larger window.
+
+The content scrolls beneath the fixed title area. Its regular-width scrollbar
+uses a dark track, lighter draggable thumb, and native up/down scroll buttons.
+Mouse-wheel scrolling remains available. Hover or keyboard-focus **UPD !** to
+read the update failure, including its actual error reason; the title area
+does not add a competing browser hover tooltip.
+
+The title area and its controls stay outside the skin menu when a classic skin
+is applied, without replacing the skin's own artwork. Default main
+pane resizing is retained, while classic skins retain their intended dimensions.
+The implementation uses DWM's native caption buttons and WebView2's draggable
+regions rather than HTML replacements for Windows controls. The WebView host
+is clipped only beneath the native caption buttons so it cannot cover them.
+If native title-area initialization fails, a visible warning explains the
+failure and the standard Windows title bar remains available.
+
+From the repository root, run the focused automated checks with:
+
+```powershell
+node --test desktop\tests\desktop-bridge.test.cjs desktop\tests\build-privacy.test.cjs
+node --test --test-name-pattern="^desktop floats VID" tests\top-browser.test.mjs
+cargo test --manifest-path desktop\src-tauri\Cargo.toml --bin eraudio-desktop titlebar --locked
+```
+
+Native testing also needs a visible Windows window: check the caption buttons
+both restored and maximized, dragging, double-click, edge/corner resizing,
+right-click/Alt+Space, and the Windows 11 Snap flyout. Browser mocks alone
+cannot verify those OS interactions.
 
 ## Uninstalling and backing up history
 
@@ -179,10 +233,14 @@ gh attestation verify 'path\to\ErAudio Desktop_setup.exe' -R angleton/ErAudio --
 ```
 
 The workflow generates a desktop version from its GitHub Actions run number and
-attempt (`0.<run>.<attempt>`); the version appears in the artifact and
+attempt (`2.<run>.<attempt>`); the version appears in the artifact and
 installer names. Versions order by run number, then attempt: an old run retried
 later is still older than a newer run. Local builds retain the version in the
-desktop configuration. For a future updater release, download and verify the
+desktop configuration (`2.0.0`). The major component comes from that same
+configuration, including the workflow's installer lookup. GitHub release
+tags/titles are separate from this installer version; Desktop 2 releases can
+use `desktop-v2...` tags without changing web build-ID-based update detection.
+For a future updater release, download and verify the
 attested workflow artifact, then sign that exact installer locally using
 `npm --prefix desktop exec -- tauri signer sign --app-version <version> --private-key-path <private-key-path> <installer>`
 from the repository root. The signing version must match the generated

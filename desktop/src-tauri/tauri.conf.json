@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "ErAudio Desktop",
-  "version": "0.1.0",
+  "version": "2.0.0",
   "identifier": "com.ericangleton.eraudio.desktop",
   "build": {
     "beforeDevCommand": "npm run prepare:frontend",
@@ -17,7 +17,7 @@
       "width": 1000,
       "height": 900,
       "minWidth": 480,
-      "minHeight": 480,
+      "minHeight": 310,
       "useHttpsScheme": true
     }]
   },

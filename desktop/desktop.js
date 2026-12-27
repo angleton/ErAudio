@@ -1,6 +1,7 @@
 (() => {
   const invoke = window.__TAURI__?.core.invoke;
   if (!invoke) throw new Error('The desktop integration is unavailable.');
+  const titlebar = document.querySelector('.main-window > .title-bar');
 
   function warn(error) {
     console.error('Desktop logging is unavailable.', error);
@@ -18,6 +19,29 @@
 
   function record(event) {
     invoke('desktop_event', { event }).catch(warn);
+  }
+
+  async function initializeTitlebar() {
+    try {
+      if (await invoke('desktop_titlebar_ready') !== true) {
+        throw new Error('Native desktop title-area support is unavailable.');
+      }
+      titlebar.id = 'desktop-titlebar';
+      titlebar.setAttribute('aria-description', 'Drag to move ErAudio. Double-click to maximize or restore. Right-click for the Windows window menu.');
+      titlebar.setAttribute('role', 'banner');
+      titlebar.setAttribute('aria-label', 'ErAudio desktop window title');
+      document.body.prepend(titlebar);
+      document.documentElement.classList.add('desktop-custom-frame');
+      window.dispatchEvent(new Event('eraudio-desktop-titlebar-ready'));
+    } catch (error) {
+      console.warn('Could not initialize the desktop title area.', error);
+      const notice = document.createElement('p');
+      notice.id = 'desktop-titlebar-warning';
+      notice.setAttribute('role', 'alert');
+      notice.textContent = `The custom desktop title area is unavailable; the standard Windows title bar remains in use. ${error}`;
+      document.body.prepend(notice);
+      record('desktop_warning');
+    }
   }
 
   let updateCheckInFlight = false;
@@ -48,7 +72,7 @@
         : '');
     } catch (error) {
       console.warn('Could not check for a desktop update.', error);
-      showUpdateStatus('UPD !', 'Could not check or download desktop updates. ErAudio will retry in an hour.');
+      showUpdateStatus('UPD !', `Could not check or download desktop updates: ${error}. ErAudio will retry in an hour.`);
     } finally {
       updateCheckInFlight = false;
     }
@@ -71,9 +95,10 @@
     googleSignOut() { return invoke('desktop_google_sign_out'); },
   };
 
-  document.querySelector('.main-window > .title-bar').after(document.querySelector('#login-notice'));
+  titlebar.after(document.querySelector('#login-notice'));
 
   window.addEventListener('DOMContentLoaded', () => {
+    void initializeTitlebar();
     invoke('desktop_frontend_ready').catch(warn);
     void checkForUpdates();
     window.setInterval(checkForUpdates, 60 * 60 * 1000);
