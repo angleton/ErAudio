@@ -67,10 +67,15 @@ test('desktop floats VID and pauses playback when the player is not visible', as
   await page.route('**/*', (route) => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   await page.addInitScript(() => {
     window.confirm = () => false;
-    window.__TAURI__ = { core: { invoke: async (command) => {
+    window.supportLinks = [];
+    window.__TAURI__ = { core: { invoke: async (command, args) => {
       if (command === 'desktop_google_sign_in') throw new Error('test sign-in failure');
       if (command === 'desktop_titlebar_ready') return true;
       if (command === 'desktop_event' && window.failDesktopLogging) throw new Error('test logging failure');
+      if (command === 'desktop_open_support_link') {
+        window.supportLinks.push(args.link);
+        if (window.failSupportLink) throw new Error('test browser failure');
+      }
       return command === 'desktop_check_updates' ? '2.1.1' : undefined;
     } } };
   });
@@ -126,6 +131,24 @@ test('desktop floats VID and pauses playback when the player is not visible', as
   await page.waitForFunction(() => document.querySelector('#login-notice-message').textContent.includes('test sign-in failure'));
   assert.equal(await page.locator('.main-window > #login-notice').isVisible(), true);
   await dismissConnectionHints();
+  if (await page.locator('#event-notice').isVisible()) await page.locator('#event-dismiss').click();
+  assert.equal(await page.locator('.site-footer').count(), 0);
+  assert.equal(await page.locator('#event-notice').isVisible(), false);
+  await desktopTitlebar.locator('.title-bar-help').click();
+  assert.deepEqual(await page.evaluate(() => window.supportLinks), ['documentation']);
+  await page.locator('#about-open').click();
+  assert.match(await page.locator('#about-dialog').textContent(), /audio-first YouTube player/);
+  await page.locator('#about-dialog a').click();
+  assert.deepEqual(await page.evaluate(() => window.supportLinks), ['documentation', 'privacy']);
+  await page.evaluate(() => { window.failSupportLink = true; });
+  await page.locator('#about-dialog a').click();
+  await page.locator('#about-dialog .open-dialog-error').waitFor({ state: 'visible' });
+  assert.match(await page.locator('#about-dialog .open-dialog-error').textContent(), /test browser failure/);
+  await page.locator('#about-close').click();
+  assert.match(await page.locator('#event-status').textContent(), /test browser failure/);
+  await page.locator('#event-dismiss').click();
+  assert.equal(await page.locator('#event-notice').isVisible(), false);
+  await page.evaluate(() => { window.failSupportLink = false; });
   const scrollLayout = page.locator('.player-layout');
   await page.locator('#btn-vid').click();
   await page.waitForFunction(() => {
@@ -175,6 +198,7 @@ test('desktop floats VID and pauses playback when the player is not visible', as
   assert.equal(await page.locator('.main-window').evaluate((element) => element.getBoundingClientRect().height), 116);
   await page.locator('#skin-menu-toggle').click();
   const skinMenu = page.locator('#skin-menu');
+  assert.equal(await skinMenu.locator('#about-open').count(), 1);
   const menuBounds = await skinMenu.boundingBox();
   const skinnedBounds = await page.locator('.main-window').boundingBox();
   const buttonBounds = await page.locator('#skin-menu-toggle').boundingBox();

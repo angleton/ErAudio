@@ -61,7 +61,8 @@ impl DesktopAuth {
             .map_err(|error| error.to_string())?
             .pending = None;
         let attempt = AuthorizationAttempt::new(youtube)?;
-        open_browser(attempt.url())?;
+        open_browser(attempt.url())
+            .map_err(|error| format!("{error} Google sign-in could not continue."))?;
         let authorization =
             tauri::async_runtime::spawn_blocking(move || attempt.wait(Duration::from_secs(300)))
                 .await
@@ -140,7 +141,7 @@ impl DesktopAuth {
     }
 }
 
-fn open_browser(url: &str) -> Result<(), String> {
+pub fn open_browser(url: &str) -> Result<(), String> {
     let url = HSTRING::from(url);
     let result = unsafe {
         ShellExecuteW(
@@ -153,7 +154,7 @@ fn open_browser(url: &str) -> Result<(), String> {
         )
     };
     if result.0 as isize <= 32 {
-        return Err("Could not open the system browser for Google sign-in.".into());
+        return Err("Could not open the system browser.".into());
     }
     Ok(())
 }

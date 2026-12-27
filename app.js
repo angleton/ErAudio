@@ -37,6 +37,18 @@ const speedActual = document.querySelector('#speed-actual');
 let speedPlaybackError = false;
 
 const eventStatus = document.querySelector('#event-status');
+const eventNotice = document.querySelector('#event-notice');
+const pendingErrors = new Set();
+let eventNoticeTimer;
+document.querySelector('#event-dismiss').addEventListener('click', () => {
+  clearTimeout(eventNoticeTimer);
+  pendingErrors.clear();
+  eventStatus.replaceChildren();
+  eventNotice.hidden = true;
+});
+document.addEventListener('eraudio:external-link-error', (event) => {
+  announceEvent({ type: 'error', name: event.detail });
+});
 const savedLocationsLayer = document.querySelector('#saved-locations');
 const memoryMessage = document.querySelector('#memory-message');
 const locationsToggle = document.querySelector('#toggle-locations');
@@ -1857,6 +1869,10 @@ function showPlayerSafeDialog(dialog) {
   }
 }
 
+const aboutDialog = document.querySelector('#about-dialog');
+document.querySelector('#about-open').addEventListener('click', () => showPlayerSafeDialog(aboutDialog));
+document.querySelector('#about-close').addEventListener('click', () => aboutDialog.close());
+
 function positionPopupAwayFromVideo(popup, x, y) {
   const rect = popup.getBoundingClientRect();
   const maxLeft = Math.max(0, innerWidth - rect.width);
@@ -2191,8 +2207,9 @@ async function setVisualizerFullscreen(fullscreen) {
       await document.exitFullscreen();
     }
   } catch (error) {
-    eventStatus.textContent = 'Could not change visualizer fullscreen mode.';
-    console.warn(eventStatus.textContent, error);
+    const message = 'Could not change visualizer fullscreen mode.';
+    announceEvent({ type: 'error', name: message });
+    console.warn(message, error);
   }
 }
 
@@ -4447,7 +4464,23 @@ function formatValue(controlName, value) {
 function announceEvent(detail) {
   const event = new CustomEvent('eraudio:control', { detail });
   document.dispatchEvent(event);
-  eventStatus.textContent = `Event: ${detail.type} (${detail.name})`;
+  if (detail.type === 'error' && !pendingErrors.has(detail.name)) {
+    clearTimeout(eventNoticeTimer);
+    if (!pendingErrors.size) eventStatus.replaceChildren();
+    pendingErrors.add(detail.name);
+    const message = document.createElement('p');
+    message.textContent = detail.name;
+    eventStatus.append(message);
+    eventNotice.hidden = false;
+  } else if (detail.type === 'navigation' && !pendingErrors.size) {
+    clearTimeout(eventNoticeTimer);
+    eventStatus.textContent = detail.name;
+    eventNotice.hidden = false;
+    eventNoticeTimer = setTimeout(() => {
+      eventNotice.hidden = true;
+      eventStatus.replaceChildren();
+    }, 5000);
+  }
 }
 
 // The player reports 0 until a video has loaded, so fall back to the track's known duration.

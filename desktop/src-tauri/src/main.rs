@@ -186,6 +186,30 @@ async fn desktop_titlebar_ready(window: tauri::WebviewWindow) -> Result<bool, St
 }
 
 #[cfg(windows)]
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum SupportLink {
+    Documentation,
+    YoutubeSetup,
+    Privacy,
+}
+
+#[cfg(windows)]
+#[tauri::command]
+fn desktop_open_support_link(
+    window: tauri::WebviewWindow,
+    link: SupportLink,
+) -> Result<(), String> {
+    check_desktop_window(&window)?;
+    let url = match link {
+        SupportLink::Documentation => "https://github.com/angleton/ErAudio#readme",
+        SupportLink::YoutubeSetup => "https://github.com/angleton/ErAudio#youtube-api-setup",
+        SupportLink::Privacy => "https://ericangleton.com/privacy.html",
+    };
+    eraudio_desktop::desktop_auth::open_browser(url)
+}
+
+#[cfg(windows)]
 #[tauri::command]
 async fn desktop_google_sign_in(
     auth: State<'_, DesktopAuth>,
@@ -312,6 +336,7 @@ fn main() {
             desktop_frontend_ready,
             desktop_check_updates,
             desktop_titlebar_ready,
+            desktop_open_support_link,
             desktop_capture_supported,
             desktop_capture_start,
             desktop_capture_read,

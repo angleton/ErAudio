@@ -2435,32 +2435,33 @@ body {
   overflow-wrap: anywhere;
 }
 
-.event-status {
-  color: #aaaaaa;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  margin: 0;
-  text-align: center;
-}
-
-.site-footer {
+.event-notice:not([hidden]) {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  flex: 0 0 auto;
+  max-height: min(180px, 40vh);
   display: flex;
-  flex: 0 0 auto;
-  justify-content: space-between;
+  align-items: flex-start;
   gap: 8px;
-  padding: 2px 6px 5px;
-  color: #aaaaaa;
-  font: 10px var(--font-mono);
+  padding: 8px;
+  color: #ffffff;
+  background: #27272f;
+  border: 1px solid var(--accent-gold);
+  box-shadow: 2px 3px 12px #000000aa;
+  font: 12px var(--font-mono);
 }
 
-.site-footer a {
-  color: #aaaaaa;
-  flex: 0 0 auto;
+#event-status {
+  flex: 1;
+  min-width: 0;
+  max-height: calc(min(180px, 40vh) - 16px);
+  overflow: auto;
+  overflow-wrap: anywhere;
 }
 
-.site-footer a:hover,
-.site-footer a:focus-visible {
-  color: var(--accent-gold);
+#event-status p + p {
+  margin-top: 6px;
 }
 
 .copy-notice {

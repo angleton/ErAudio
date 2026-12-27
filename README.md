@@ -13,6 +13,8 @@ Open [ErAudio](https://ericangleton.com/eraudio/) in your browser for Winamp-ins
 An optional Windows desktop beta is available from [GitHub Releases](https://github.com/angleton/ErAudio/releases/tag/desktop-beta-10), including a [Windows x64 installer](https://github.com/angleton/ErAudio/releases/download/desktop-beta-10/ErAudio-Desktop-beta-10-x64-setup.exe). It is an early prerelease with the limitations described below.
 
 Select the **?** button in the main title bar to open this documentation on GitHub.
+Select **ABOUT** for a short description and the Privacy Policy. Errors appear when
+they occur and remain visible until dismissed.
 
 When a newer published version is available, ErAudio checks when playback starts and shows a green refresh arrow in both the main and Listening History title bars. Select either arrow to refresh; updates are never forced.
 

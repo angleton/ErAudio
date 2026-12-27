@@ -21,6 +21,20 @@
     invoke('desktop_event', { event }).catch(warn);
   }
 
+  window.addEventListener('click', (event) => {
+    const link = event.target.closest('a[data-desktop-link]');
+    if (!link) return;
+    event.preventDefault();
+    const dialogError = link.closest('dialog')?.querySelector('.open-dialog-error');
+    if (dialogError) dialogError.textContent = '';
+    invoke('desktop_open_support_link', { link: link.dataset.desktopLink }).catch((error) => {
+      const message = `Opening the link failed: ${error}`;
+      console.warn(message);
+      if (dialogError) dialogError.textContent = message;
+      document.dispatchEvent(new CustomEvent('eraudio:external-link-error', { detail: message }));
+    });
+  });
+
   async function initializeTitlebar() {
     try {
       if (await invoke('desktop_titlebar_ready') !== true) {
