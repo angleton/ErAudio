@@ -226,6 +226,151 @@ for (const [name, engine] of [['chromium', chromium], ['firefox', firefox]]) {
   });
 }
 
+test('desktop TOP keeps its collapse control beside the native window controls', async (t) => {
+  const origin = await serve(t, async (req, res) => {
+    if (req.url === '/ErAudio.json') return res.writeHead(200, { 'Content-Type': 'application/json' })
+      .end(JSON.stringify({ historySync: { endpoint: origin, googleClientId: 'test.apps.googleusercontent.com' } }));
+    if (req.url === '/desktop') {
+      const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+      return res.writeHead(200, { 'Content-Type': 'text/html' }).end(html.replace(
+        '<script src="app.js" defer></script>',
+        '<link rel="stylesheet" href="desktop.css"><script src="desktop.js" defer></script><script src="app.js" defer></script>',
+      ));
+    }
+    const asset = {
+      '/desktop.css': ['desktop/desktop.css', 'text/css'],
+      '/desktop.js': ['desktop/desktop.js', 'text/javascript'],
+    }[req.url] || assets.get(req.url);
+    if (!asset) return res.writeHead(404).end();
+    const [file, type] = asset;
+    res.writeHead(200, { 'Content-Type': type }).end(await readFile(new URL(`../${file}`, import.meta.url)));
+  });
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1000, height: 900 } });
+  await page.route('**/*', (route) => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.addInitScript(() => {
+    window.__TAURI__ = { core: { invoke: async (command) => {
+      if (command === 'desktop_titlebar_ready') return true;
+      if (command === 'desktop_check_updates') return '2.1.1';
+    } } };
+  });
+  await page.goto(`${origin}/desktop`);
+  const titlebar = page.locator('#desktop-titlebar');
+  await titlebar.waitFor();
+  await page.locator('#account-google-button button').waitFor();
+  const history = page.locator('#history-window');
+  const collapse = history.getByRole('button', { name: 'Collapse listening history panel' });
+
+  await page.evaluate(() => {
+    document.querySelector('#account-controls').hidden = false;
+    document.querySelector('#account-google-button').hidden = true;
+    const account = document.querySelector('#account-label');
+    account.hidden = false;
+    account.textContent = 'a-long-account-name@example.com';
+    document.querySelector('#account-sign-out').hidden = false;
+    document.querySelector('#youtube-login-label').textContent = 'A long YouTube channel name';
+  });
+  for (const { width, height } of [{ width: 1000, height: 900 }, { width: 480, height: 310 }]) {
+    await page.setViewportSize({ width, height });
+    await page.locator('#btn-hist').click();
+    await history.waitFor({ state: 'visible' });
+    const layout = await page.evaluate(() => {
+      const title = document.querySelector('#desktop-titlebar').getBoundingClientRect();
+      const button = document.querySelector('#history-window .pane-minimize');
+      const rect = button.getBoundingClientRect();
+      const help = document.querySelector('#desktop-titlebar .title-bar-help').getBoundingClientRect();
+      const controls = ['.title-bar-brand', '#account-label', '#account-sign-out', '#desktop-update-status', '#youtube-login',
+        '#youtube-settings', '.title-bar-help'].map((selector) => {
+        const element = document.querySelector(`#desktop-titlebar ${selector}`);
+        const box = element.getBoundingClientRect();
+        return { selector, left: box.left, right: box.right, width: box.width };
+      });
+      return {
+        titleTop: title.top, titleBottom: title.bottom, nativeLeft: title.right - 156,
+        buttonTop: rect.top, buttonBottom: rect.bottom, buttonLeft: rect.left, buttonRight: rect.right,
+        historyTop: document.querySelector('#history-window').getBoundingClientRect().top,
+        helpRight: help.right, hit: document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2) === button,
+        rootScroll: document.scrollingElement.scrollTop,
+        dragRegion: getComputedStyle(button).webkitAppRegion,
+        controls,
+      };
+    });
+    assert.equal(layout.titleTop, 0, JSON.stringify(layout));
+    assert.equal(layout.rootScroll, 0, JSON.stringify(layout));
+    assert.ok(layout.historyTop >= layout.titleBottom, JSON.stringify(layout));
+    assert.ok(layout.buttonTop >= layout.titleTop && layout.buttonBottom <= layout.titleBottom, JSON.stringify(layout));
+    assert.ok(layout.buttonLeft >= layout.helpRight && layout.buttonRight <= layout.nativeLeft, JSON.stringify(layout));
+    assert.equal(layout.hit, true, JSON.stringify(layout));
+    assert.equal(layout.dragRegion, 'no-drag');
+    for (const [index, control] of layout.controls.entries()) {
+      assert.ok(control.width > 0 && control.right <= layout.buttonLeft, JSON.stringify(layout));
+      if (index) assert.ok(control.left >= layout.controls[index - 1].right, JSON.stringify(layout));
+    }
+    await page.locator('.player-layout').evaluate((element) => { element.scrollTop = 100; });
+    await collapse.focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await history.isHidden(), true);
+    assert.equal((await titlebar.boundingBox()).y, 0);
+  }
+
+  await page.evaluate(() => {
+    document.querySelector('#account-label').hidden = true;
+    document.querySelector('#account-sign-out').hidden = true;
+    document.querySelector('#account-google-button').hidden = false;
+    document.querySelector('#google-connection-hint').hidden = true;
+    document.querySelector('#youtube-connection-hint').hidden = true;
+  });
+  await page.locator('#btn-hist').click();
+  const signedOut = await page.evaluate(() => {
+    const collapse = document.querySelector('#history-window .pane-minimize').getBoundingClientRect();
+    return ['#account-google-button button', '#desktop-update-status', '#youtube-login', '#youtube-settings',
+      '.title-bar-help'].map((selector) => {
+      const element = document.querySelector(`#desktop-titlebar ${selector}`);
+      const rect = element.getBoundingClientRect();
+      const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      return { selector, left: rect.left, right: rect.right, width: rect.width,
+        usable: hit === element || element.contains(hit), collapseLeft: collapse.left };
+    });
+  });
+  for (const [index, control] of signedOut.entries()) {
+    assert.ok(control.width > 0 && control.usable && control.right <= control.collapseLeft, JSON.stringify(signedOut));
+    if (index) assert.ok(control.left >= signedOut[index - 1].right, JSON.stringify(signedOut));
+  }
+  await page.evaluate(() => document.querySelector('.winamp-container').requestFullscreen());
+  await page.waitForFunction(() => document.fullscreenElement === document.querySelector('.winamp-container'));
+  assert.equal(await collapse.evaluate((button) => getComputedStyle(button).position), 'absolute');
+  await page.evaluate(() => document.exitFullscreen());
+  await page.waitForFunction(() => !document.fullscreenElement);
+  assert.equal(await collapse.evaluate((button) => getComputedStyle(button).position), 'fixed');
+  await collapse.click();
+
+  await page.setViewportSize({ width: 1000, height: 900 });
+  const skin = zipSync({ 'pledit.txt': strToU8('[Text]\nNormalBG=#123456\n') });
+  await page.locator('#skin-file').setInputFiles({ name: 'test.wsz', mimeType: 'application/zip', buffer: Buffer.from(skin) });
+  await page.waitForFunction(() => document.documentElement.classList.contains('skin-active'));
+  await page.locator('#skin-menu-toggle').click();
+  await page.locator('#btn-hist').click();
+  assert.equal((await titlebar.boundingBox()).y, 0);
+  assert.equal(await collapse.evaluate((button) => {
+    const rect = button.getBoundingClientRect();
+    return getComputedStyle(button).position === 'fixed'
+      && document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2) === button;
+  }), true);
+  await collapse.click();
+  assert.equal(await history.isHidden(), true);
+
+  const web = await browser.newPage({ viewport: { width: 1000, height: 900 } });
+  await web.route('**/*', (route) => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await web.goto(origin);
+  await web.locator('#btn-hist').click();
+  const webCollapse = web.locator('#history-window .pane-minimize');
+  assert.equal(await webCollapse.evaluate((button) => getComputedStyle(button).position), 'absolute');
+  await webCollapse.click();
+  assert.equal(await web.locator('#history-window').isHidden(), true);
+  await web.close();
+});
+
 test('desktop floats VID and pauses playback when the player is not visible', async (t) => {
   const origin = await serve(t, async (req, res) => {
     if (req.url === '/ErAudio.json') return res.writeHead(200, { 'Content-Type': 'application/json' })

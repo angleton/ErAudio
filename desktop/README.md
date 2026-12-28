@@ -49,6 +49,8 @@ title area to move the app, double-click to maximize/restore, or right-click
 for the Windows system menu. Native resizing, keyboard window shortcuts, and
 the Windows 11 maximize-button Snap flyout remain Windows responsibilities.
 Panel buttons are labeled **Collapse ... panel** and affect only their panel.
+When **TOP** is open in windowed mode, its collapse button sits immediately
+left of the Windows controls and remains available while scrolling.
 The floating video player's size controls still affect only that video.
 
 The desktop window can be resized down to 480×310 logical pixels: wide enough

@@ -89,6 +89,34 @@
   -webkit-app-region: no-drag;
 }
 
+.desktop-custom-frame:not(:has(.winamp-container:fullscreen)):has(#history-window:not([hidden])) #desktop-titlebar {
+  padding-right: 180px;
+}
+
+.desktop-custom-frame:not(:has(.winamp-container:fullscreen)):has(#history-window:not([hidden]))
+  #desktop-titlebar .account-controls:has(#account-label:not([hidden])) {
+  flex: 1 1 0;
+}
+
+.desktop-custom-frame:not(:has(.winamp-container:fullscreen)):has(#history-window:not([hidden]))
+  #desktop-titlebar .youtube-control {
+  min-width: 24px;
+}
+
+/* Keep TOP's scrollIntoView from scrolling the desktop title area offscreen. */
+.desktop-custom-frame:not(:has(.winamp-container:fullscreen)) #history-window {
+  scroll-margin-top: 32px;
+}
+
+.desktop-custom-frame:not(:has(.winamp-container:fullscreen)) #history-window .pane-minimize {
+  position: fixed;
+  top: 16px;
+  inset-inline-end: 160px;
+  z-index: 40;
+  app-region: no-drag;
+  -webkit-app-region: no-drag;
+}
+
 #desktop-titlebar .title-bar-text {
   letter-spacing: 0;
 }
@@ -115,6 +143,21 @@
 @media (max-width: 600px) {
   #desktop-titlebar {
     gap: 2px;
+  }
+
+  .desktop-custom-frame:not(:has(.winamp-container:fullscreen)):has(#history-window:not([hidden]))
+    #desktop-titlebar .youtube-control {
+    flex: 0 1 24px;
+  }
+
+  .desktop-custom-frame:not(:has(.winamp-container:fullscreen)):has(#history-window:not([hidden]))
+    #desktop-titlebar {
+    gap: 1px;
+  }
+
+  .desktop-custom-frame:not(:has(.winamp-container:fullscreen)):has(#history-window:not([hidden]))
+    #desktop-titlebar #account-google-button button {
+    font-size: 9px;
   }
 
   #desktop-titlebar .title-bar-text {
