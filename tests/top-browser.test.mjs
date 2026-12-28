@@ -33,6 +33,7 @@ const assets = new Map([
   ['/bpm/tempo.js', ['bpm/tempo.js', 'text/javascript']],
   ['/visualizer/spectrum.js', ['visualizer/spectrum.js', 'text/javascript']],
   ['/visualizer/drawn-spectrum.js', ['visualizer/drawn-spectrum.js', 'text/javascript']],
+  ['/desktop-audio-worklet.js', ['desktop/desktop-audio-worklet.js', 'text/javascript']],
   ['/skin/vendor/fflate.js', ['skin/vendor/fflate.js', 'text/javascript']],
   ['/skin/skin.js', ['skin/skin.js', 'text/javascript']],
   ['/styles.css', ['styles.css', 'text/css']],
@@ -887,7 +888,7 @@ test('unsupported desktop audio capture explains the unavailable visualizer with
   assert.equal(await browserPage.locator('#live-level-details').isVisible(), true);
 });
 
-test('desktop visualizer requires explicit activation and stops capture on page exit', async (t) => {
+test('desktop visualizer starts automatically and permits retry after capture failures', async (t) => {
   const origin = await serve(t, async (req, res) => {
     if (req.url === '/ErAudio.json') return res.writeHead(200, { 'Content-Type': 'application/json' }).end('{}');
     const asset = assets.get(req.url);
@@ -907,7 +908,10 @@ test('desktop visualizer requires explicit activation and stops capture on page 
     window.ErAudioDesktop = {
       playbackState() {}, playbackError() {},
       async audioCaptureSupported() { return true; },
-      async startAudioCapture() { window.desktopCapture.starts++; },
+      async startAudioCapture() {
+        window.desktopCapture.starts++;
+        if (window.desktopCapture.failStart) throw new Error('Capture failed to start');
+      },
       async stopAudioCapture() {
         window.desktopCapture.stops++;
         if (window.desktopCapture.holdStop) await new Promise((resolve) => { window.releaseCaptureStop = resolve; });
@@ -942,7 +946,8 @@ test('desktop visualizer requires explicit activation and stops capture on page 
   });
   await page.goto(origin);
   const enable = page.locator('#live-level-share');
-  await enable.waitFor({ state: 'visible' });
+  await page.waitForFunction(() => window.desktopCapture.frames > 0 && document.querySelector('#live-level-setup').hidden);
+  assert.equal(await page.evaluate(() => window.desktopCapture.starts), 1);
   await page.evaluate(() => {
     window.YT = { PlayerState: { PLAYING: 1 } };
     ytReady = true;
@@ -951,9 +956,7 @@ test('desktop visualizer requires explicit activation and stops capture on page 
   });
   await page.locator('#visualizer-play').click();
   assert.equal(await page.evaluate(() => window.desktopCapture.playbackStarted), true);
-  assert.equal(await page.evaluate(() => window.desktopCapture.starts), 0);
-  await enable.click();
-  await page.waitForFunction(() => window.desktopCapture.frames > 0);
+  assert.equal(await page.evaluate(() => window.desktopCapture.starts), 1);
   assert.equal(await page.locator('#live-level-setup').isHidden(), true);
   await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
   await page.waitForFunction(() => window.desktopCapture.stops > 0);
@@ -962,17 +965,41 @@ test('desktop visualizer requires explicit activation and stops capture on page 
   assert.equal(state.stops, 1);
   assert.equal(state.tabRequests, 0);
   assert.ok(state.reads >= 1);
+  await page.evaluate(() => { window.desktopCapture.failStart = true; });
+  await enable.click();
+  await page.waitForFunction(() => window.desktopCapture.stops === 2 && !document.querySelector('#live-level-share').disabled);
+  assert.match(await page.locator('#live-level-status').textContent(), /could not start isolated desktop audio/i);
+  assert.equal(await enable.textContent(), 'RETRY DESKTOP VISUALIZER');
   await page.evaluate(() => {
+    window.desktopCapture.failStart = false;
     window.desktopCapture.failRead = true;
     window.desktopCapture.holdStop = true;
   });
   await enable.click();
-  await page.waitForFunction(() => window.desktopCapture.stops === 2);
+  await page.waitForFunction(() => window.desktopCapture.stops === 3);
   assert.match(await page.locator('#live-level-status').textContent(), /stopped unexpectedly/i);
   assert.equal(await enable.isDisabled(), true);
   await page.evaluate(() => window.releaseCaptureStop());
   await page.waitForFunction(() => !document.querySelector('#live-level-share').disabled);
   assert.equal(await page.evaluate(() => window.desktopCapture.tabRequests), 0);
+
+  const closingPage = await browser.newPage();
+  await closingPage.route('**/*', (route) => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await closingPage.addInitScript(() => {
+    window.captureStarts = 0;
+    window.ErAudioDesktop = {
+      playbackState() {}, playbackError() {},
+      audioCaptureSupported() { return new Promise((resolve) => { window.finishSupportCheck = resolve; }); },
+      async startAudioCapture() { window.captureStarts++; },
+    };
+  });
+  await closingPage.goto(origin);
+  await closingPage.evaluate(async () => {
+    window.dispatchEvent(new Event('pagehide'));
+    window.finishSupportCheck(true);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  });
+  assert.equal(await closingPage.evaluate(() => window.captureStarts), 0);
 
   const browserPage = await browser.newPage();
   await browserPage.route('**/*', (route) => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
@@ -993,6 +1020,53 @@ test('desktop visualizer requires explicit activation and stops capture on page 
   await browserPage.locator('#visualizer-play').click();
   assert.equal(await browserPage.evaluate(() => window.browserPlaybackStarted), true);
   assert.equal(await browserPage.evaluate(() => window.browserCaptureRequests), 1);
+});
+
+test('desktop startup feeds the real audio worklet and visualizer without interaction', async (t) => {
+  const origin = await serve(t, async (req, res) => {
+    if (req.url === '/ErAudio.json') return res.writeHead(200, { 'Content-Type': 'application/json' }).end('{}');
+    const asset = assets.get(req.url);
+    if (!asset) return res.writeHead(404).end();
+    const [file, type] = asset;
+    res.writeHead(200, { 'Content-Type': type }).end(await readFile(new URL(`../${file}`, import.meta.url)));
+  });
+  const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.route('**/*', (route) => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.addInitScript(() => {
+    window.captureStarts = 0;
+    window.captureReads = 0;
+    window.peakAt440 = -Infinity;
+    const getFrequencies = AnalyserNode.prototype.getFloatFrequencyData;
+    AnalyserNode.prototype.getFloatFrequencyData = function (bins) {
+      getFrequencies.call(this, bins);
+      if (this.fftSize === 32768) {
+        const index = Math.round(440 * this.fftSize / this.context.sampleRate);
+        window.peakAt440 = Math.max(window.peakAt440, bins[index]);
+      }
+    };
+    window.ErAudioDesktop = {
+      playbackState() {}, playbackError() {},
+      async audioCaptureSupported() { return true; },
+      async startAudioCapture() { window.captureStarts++; },
+      async stopAudioCapture() {},
+      async readAudioCapture() {
+        const samples = new Float32Array(960 * 2);
+        for (let frame = 0; frame < 960; frame++) {
+          const value = 0.25 * Math.sin(2 * Math.PI * 440 * (window.captureReads * 960 + frame) / 48000);
+          samples[frame * 2] = value;
+          samples[frame * 2 + 1] = value;
+        }
+        window.captureReads++;
+        return samples.buffer;
+      },
+    };
+  });
+  await page.goto(origin);
+  await page.waitForFunction(() => document.querySelector('#live-level-setup').hidden && window.peakAt440 > -50);
+  assert.equal(await page.evaluate(() => window.captureStarts), 1);
+  assert.ok(await page.evaluate(() => window.captureReads > 1));
 });
 
 test('beat-light switch shows its state and preserves BPM detection', { timeout: 20000 }, async (t) => {

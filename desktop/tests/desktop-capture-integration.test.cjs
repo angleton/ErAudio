@@ -109,6 +109,7 @@ test('desktop WebView visualizes its own audio without capturing another process
   await page.waitForURL('https://tauri.localhost/**');
   await page.waitForFunction(() => window.ErAudioDesktop?.audioCaptureSupported);
   assert.equal(await page.evaluate(() => window.ErAudioDesktop.audioCaptureSupported()), true);
+  await page.waitForFunction(() => document.querySelector('#live-level-setup').hidden);
 
   other = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
   const otherPage = await other.newPage();
@@ -161,8 +162,6 @@ test('desktop WebView visualizes its own audio without capturing another process
   });
   await page.locator('#local-audio-list [data-source="wav"]').click();
   await page.waitForFunction(() => !localAudio.paused && localAudio.currentTime > 0.1);
-  await page.locator('#live-level-share').click();
-  await page.waitForFunction(() => document.querySelector('#live-level-setup').hidden);
   await page.waitForTimeout(3000);
   const playing = await page.evaluate(() => {
     const samples = window.captureProbe.samples.splice(0);

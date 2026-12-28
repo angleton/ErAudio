@@ -173,16 +173,17 @@ details. Logging failures during startup and playback are displayed in the app.
 
 On Windows the prototype requests exclusive access to its WebView2 profile for
 audio isolation. If the profile cannot be opened, startup reports an error
-instead of using a shared profile. An experimental process-loopback capture is
-available in beta 8 and in the current source's debug and release builds when
-the user clicks **ENABLE DESKTOP AUDIO VISUALIZER**. A device-backed test verifies isolation between
+instead of using a shared profile. Experimental process-loopback capture starts
+automatically in current debug and release builds for the visualizer and BPM.
+It analyzes the app's player audio locally, without recording or uploading it,
+and does not capture all system audio. A device-backed test verifies isolation between
 two synthetic audio processes. An opt-in integration test also exercises a
 local WAV in the actual desktop WebView, checks that the spectrum responds,
 and checks that an independent browser's tone is excluded. It can optionally
 test a real, visible YouTube player and check isolation after pausing. It does
 not cover audio-device changes, which still need dogfooding. The desktop app
 does not fall back to browser screen or tab sharing. Capture stops if its
-visualizer stops reading audio for 30 seconds; it can then be enabled again.
+visualizer stops reading audio for 30 seconds; it can then be retried.
 
 To rerun the process isolation test from the repository root in an MSVC-enabled
 PowerShell, use the following command. It briefly plays two quiet test tones

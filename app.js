@@ -2229,7 +2229,9 @@ const fullscreenContainer = document.querySelector('.winamp-container');
 const mainWindow = document.querySelector('.main-window');
 const drawnSpectrum = new ErAudioDrawnSpectrum(spectrum, visualizerPlayButton,
   () => liveLevelSetup.hidden,
-  () => { liveLevelStatus.textContent = 'Share tab audio to draw live spectra in the visualizer.'; });
+  () => { liveLevelStatus.textContent = window.ErAudioDesktop
+    ? 'Retry the desktop visualizer to draw live spectra.'
+    : 'Share tab audio to draw live spectra in the visualizer.'; });
 const visualizerFullscreenButton = document.querySelector('#visualizer-fullscreen');
 const visualizerMinimizeButton = document.querySelector('#visualizer-minimize');
 const liveLevelButton = document.querySelector('#live-level-share');
@@ -2665,16 +2667,18 @@ if (!tabCaptureAvailable) {
     document.querySelector('#live-level-details').hidden = true;
     if (window.ErAudioDesktop.audioCaptureSupported && typeof window.AudioContext === 'function'
       && typeof window.AudioWorkletNode === 'function') {
+      let pageHidden = false;
+      window.addEventListener('pagehide', () => { pageHidden = true; }, { once: true });
       window.ErAudioDesktop.audioCaptureSupported().then((supported) => {
-        if (!supported) return;
+        if (!supported || pageHidden) return;
         desktopCaptureAvailable = true;
         liveLevelButton.disabled = false;
         liveLevelButton.hidden = false;
-        liveLevelButton.textContent = 'ENABLE DESKTOP AUDIO VISUALIZER';
-        liveLevelStatus.textContent = 'Enable the visualizer and BPM using audio from the ErAudio desktop player.';
+        liveLevelButton.textContent = 'RETRY DESKTOP VISUALIZER';
         const details = document.querySelector('#live-level-details');
         details.textContent = 'ErAudio analyzes its own player audio locally. The visualizer does not record or upload anything.';
         details.hidden = false;
+        void requestLiveLevels();
       }).catch((error) => {
         console.error('Could not check desktop audio capture support.', error);
         liveLevelStatus.textContent = 'Could not check desktop audio capture support. Playback still works.';
@@ -2745,7 +2749,7 @@ async function requestLiveLevels() {
   }
 
   const stoppedMessage = desktopCapture
-    ? 'Desktop audio capture stopped. Enable the desktop visualizer to restore the visualizer and BPM.'
+    ? 'Desktop audio capture stopped. Retry the desktop visualizer to restore the visualizer and BPM.'
     : 'Tab audio sharing stopped. Use Share Tab Audio for Visualizer to restore the visualizer and BPM.';
   const onPageHide = () => stop(stoppedMessage);
   window.addEventListener('pagehide', onPageHide);
@@ -2788,7 +2792,7 @@ async function requestLiveLevels() {
         } catch (error) {
           if (stopped) return;
           console.error('Could not read desktop audio capture.', error);
-          stop('Desktop audio capture stopped unexpectedly. Playback still works; enable the desktop visualizer to try again.');
+          stop('Desktop audio capture stopped unexpectedly. Playback still works; retry the desktop visualizer.');
         }
       };
       void pump();
@@ -2896,7 +2900,7 @@ async function requestLiveLevels() {
     if (!denied) console.warn('Could not start the live level meter.', error);
     const reason = desktopCapture ? 'could not start isolated desktop audio'
       : denied ? 'tab sharing was not allowed' : 'could not start tab audio';
-    const action = desktopCapture ? 'enable the desktop visualizer' : 'use Share Tab Audio for Visualizer';
+    const action = desktopCapture ? 'retry the desktop visualizer' : 'use Share Tab Audio for Visualizer';
     stop(`The visualizer and BPM are unavailable: ${reason}. Playback still works; ${action} to try again.`);
   }
 }

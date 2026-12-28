@@ -37,6 +37,10 @@ capture for the visualizer and automatic BPM. Tests with local audio and a
 visible YouTube player were encouraging, but audio-device changes still need
 dogfooding. The published beta 5 installer does not include this change yet.
 
+**December 27 update:** Current desktop source starts that isolated capture
+automatically, without a screen-sharing prompt. If it fails, playback remains
+available and the visualizer can be retried.
+
 The browser's live visualizer and automatic BPM detection use permission to share audio from the ErAudio tab. A desktop WebView is not automatically equivalent to a browser tab, and prompting someone to share their screen just to use a desktop player is not the experience I want.
 
 We investigated capturing audio from the app's own WebView2 process tree instead. The important word is *own*: capturing all system audio could include a call, another player, or anything else running on the computer. A single-instance application is useful, but by itself it is not proof that a process belongs exclusively to ErAudio. The capture path needs its own checks and must fail closed if isolation cannot be established.
