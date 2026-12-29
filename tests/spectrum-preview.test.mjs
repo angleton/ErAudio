@@ -313,6 +313,23 @@ test('standalone preview works offline, pauses and resumes, and changes band cou
   });
   assert.equal(await page.locator('#preview-band-value').textContent(), '8');
   assert.match(await canvas.getAttribute('aria-label'), /8 frequency bands/);
+  const colors = page.getByRole('checkbox', { name: 'Dynamic colors' });
+  assert.equal(await colors.isChecked(), true);
+  await colors.uncheck();
+  await page.waitForFunction(() => {
+    const canvas = document.querySelector('#live-spectrum');
+    const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+    let green = 0;
+    for (let index = 0; index < data.length; index += 4) {
+      if (data[index + 3] !== 255) continue;
+      const [red, greenChannel, blue] = data.slice(index, index + 3);
+      if (red > 240 && greenChannel > 240 && blue > 240) continue;
+      if (red > 40 || greenChannel < 200 || blue > 40) return false;
+      green++;
+    }
+    return green > 50;
+  });
+  await colors.check();
   const pixels = await page.evaluate(() => {
     const sample = document.createElement('canvas');
     sample.style.width = '512px';
@@ -336,6 +353,10 @@ test('standalone preview works offline, pauses and resumes, and changes band cou
       };
     };
     const result = { continuous: render(512), subtle: render(511), sparse: render(16) };
+    renderer.draw(bins, 16, 0, false, 1, false, false);
+    result.green = Array.from(context.getImageData(16, 104, 1, 1).data);
+    renderer.draw(bins, 16, 0, false, 1, false, true);
+    result.dynamic = Array.from(context.getImageData(16, 104, 1, 1).data);
     sample.remove();
     return result;
   });
@@ -344,6 +365,8 @@ test('standalone preview works offline, pauses and resumes, and changes band cou
   assert.equal(pixels.sparse.columnGap, 0);
   assert.equal(pixels.sparse.rowGap, 0);
   assert.equal(pixels.sparse.block, 255);
+  assert.ok(pixels.green[0] < 40 && pixels.green[1] > 200 && pixels.green[2] < 40 && pixels.green[3] === 255);
+  assert.ok(pixels.dynamic[0] > 200 && pixels.dynamic[1] < 40 && pixels.dynamic[2] < 40 && pixels.dynamic[3] === 255);
   assert.deepEqual(errors, []);
   assert.deepEqual(remoteRequests, []);
 });
@@ -358,13 +381,14 @@ test('drawn spectra respond to levels perpendicular to the line and expire after
     canvas.width = canvas.height = 100;
     const renderer = new ErAudioDrawnSpectrum(canvas, canvas);
     const paths = [];
+    const colors = [];
     let path;
     const drawing = {
       save() {}, restore() {},
       beginPath() { path = []; },
       moveTo(x, y) { path.push([x, y]); },
       lineTo(x, y) { path.push([x, y]); },
-      stroke() { paths.push(path); },
+      stroke() { paths.push(path); colors.push(this.strokeStyle); },
     };
     renderer.strokes.push({
       points: [{ x: 0.1, y: 0.5 }, { x: 0.9, y: 0.5 }],
@@ -372,6 +396,11 @@ test('drawn spectra respond to levels perpendicular to the line and expire after
     });
     renderer.draw(drawing, new Float32Array([1]), 9999, 1);
     const loud = paths.slice();
+    const dynamicColors = colors.slice();
+    paths.length = 0;
+    colors.length = 0;
+    renderer.draw(drawing, new Float32Array([1]), 9999, 1, false);
+    const greenColors = colors.slice();
     paths.length = 0;
     renderer.strokes[0].points = [{ x: 0.2, y: 0.1 }, { x: 0.8, y: 0.9 }];
     renderer.draw(drawing, new Float32Array([0.5]), 9999, 1);
@@ -382,9 +411,11 @@ test('drawn spectra respond to levels perpendicular to the line and expire after
     const silent = paths.slice();
     paths.length = 0;
     renderer.draw(drawing, new Float32Array([1]), 10000, 1);
-    return { loud, diagonal, silent, expired: paths, remaining: renderer.strokes.length };
+    return { loud, dynamicColors, greenColors, diagonal, silent, expired: paths, remaining: renderer.strokes.length };
   });
   assert.deepEqual(result.loud, [[[10, 50], [90, 50]], [[50, 75], [50, 25]]]);
+  assert.deepEqual(result.dynamicColors, ['#c9fcff', 'hsl(280 100% 65%)']);
+  assert.deepEqual(result.greenColors, ['hsl(120 100% 55%)', 'hsl(120 100% 55%)']);
   assert.deepEqual(result.diagonal, [[[20, 10], [80, 90]], [[40, 57.5], [60, 42.5]]]);
   assert.deepEqual(result.silent, [[[10, 50], [90, 50]]]);
   assert.deepEqual(result.expired, []);

@@ -10,6 +10,7 @@
 
   const bandInput = document.querySelector('#preview-bands');
   const bandValue = document.querySelector('#preview-band-value');
+  const colorsInput = document.querySelector('#preview-colors');
   const pauseButton = document.querySelector('#preview-pause');
   const sampleRate = 44100;
   const fftSize = 32768;
@@ -42,8 +43,8 @@
         bins[bin] = -90 + 65 * level;
       }
     }
-    visualizer.draw(bins, Number(bandInput.value), now, paused, window.devicePixelRatio || 1);
-    drawnSpectrum.draw(drawing, visualizer.bandLevels, now, window.devicePixelRatio || 1);
+    visualizer.draw(bins, Number(bandInput.value), now, paused, window.devicePixelRatio || 1, true, colorsInput.checked);
+    drawnSpectrum.draw(drawing, visualizer.bandLevels, now, window.devicePixelRatio || 1, colorsInput.checked);
     requestAnimationFrame(draw);
   }
   requestAnimationFrame(draw);

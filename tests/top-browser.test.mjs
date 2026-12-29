@@ -845,6 +845,38 @@ test('desktop floats VID and pauses playback when the player is not visible', as
     'The browser player should retain its existing top-edge placement');
 });
 
+for (const [name, engine] of [['Chromium', chromium], ['Firefox', firefox]]) {
+  test(`dynamic colors can be canceled and saved from the keyboard (${name})`, async (t) => {
+    const origin = await serve(t, async (req, res) => {
+      if (req.url === '/ErAudio.json') return res.writeHead(200, { 'Content-Type': 'application/json' }).end('{}');
+      const asset = assets.get(req.url);
+      if (!asset) return res.writeHead(404).end();
+      const [file, type] = asset;
+      res.writeHead(200, { 'Content-Type': type }).end(await readFile(new URL(`../${file}`, import.meta.url)));
+    });
+    const browser = await engine.launch();
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 400, height: 650 } });
+    await page.route('**/*', (route) => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+    await page.goto(origin);
+    const colors = page.getByRole('checkbox', { name: 'DYNAMIC COLORS' });
+    const open = () => page.locator('#visualizer-play').press('Shift+F10');
+    await open();
+    assert.equal(await colors.isChecked(), true);
+    await colors.focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await page.evaluate(() => localStorage.getItem('eraudio:spectrum-colors')), 'false');
+    await colors.press('Escape');
+    assert.equal(await page.evaluate(() => localStorage.getItem('eraudio:spectrum-colors')), 'true');
+    await open();
+    await colors.uncheck();
+    await page.locator('#timer-display').click();
+    await page.reload();
+    await open();
+    assert.equal(await colors.isChecked(), false);
+  });
+}
+
 test('unsupported desktop audio capture explains the unavailable visualizer without suggesting tab sharing', async (t) => {
   const origin = await serve(t, async (req, res) => {
     if (req.url === '/ErAudio.json') return res.writeHead(200, { 'Content-Type': 'application/json' }).end('{}');
@@ -1067,6 +1099,21 @@ test('desktop startup feeds the real audio worklet and visualizer without intera
   await page.waitForFunction(() => document.querySelector('#live-level-setup').hidden && window.peakAt440 > -50);
   assert.equal(await page.evaluate(() => window.captureStarts), 1);
   assert.ok(await page.evaluate(() => window.captureReads > 1));
+  await page.evaluate(() => {
+    setVideoMode('small');
+    positionFloatingVideo(0, innerHeight);
+  });
+  await page.locator('#visualizer-fullscreen').click();
+  await page.getByRole('button', { name: 'Exit visualizer fullscreen' }).waitFor();
+  await page.mouse.click(100, 100, { button: 'right' });
+  const colors = page.getByRole('checkbox', { name: 'DYNAMIC COLORS' });
+  assert.equal(await colors.isChecked(), true);
+  const reads = await page.evaluate(() => window.captureReads);
+  await colors.uncheck();
+  await page.waitForFunction((previous) => window.captureReads > previous, reads);
+  assert.notEqual(await page.evaluate(() => document.fullscreenElement), null);
+  assert.equal(await page.evaluate(() => localStorage.getItem('eraudio:spectrum-colors')), 'false');
+  await colors.check();
 });
 
 test('beat-light switch shows its state and preserves BPM detection', { timeout: 20000 }, async (t) => {
@@ -1930,6 +1977,7 @@ test('live spectrum uses the shared renderer and stops sampling while paused', {
     const draw = ErAudioSpectrum.prototype.draw;
     ErAudioSpectrum.prototype.draw = function (...args) {
       window.lastShowPeaks = args[5];
+      window.lastDynamicColors = args[6];
       const result = draw.apply(this, args);
       window.spectrumFrames.push({
         top: this.bandTops[0] / this.canvas.height,
@@ -1965,7 +2013,16 @@ test('live spectrum uses the shared renderer and stops sampling while paused', {
   };
   await openSpectrumSettings();
   const peaks = page.getByRole('checkbox', { name: 'DECAYING PEAKS' });
+  const colors = page.getByRole('checkbox', { name: 'DYNAMIC COLORS' });
   assert.equal(await peaks.isChecked(), true);
+  assert.equal(await colors.isChecked(), true);
+  await colors.uncheck();
+  await page.waitForFunction(() => window.lastDynamicColors === false);
+  assert.equal(await page.evaluate(() => localStorage.getItem('eraudio:spectrum-colors')), 'false');
+  await colors.press('Escape');
+  assert.equal(await page.evaluate(() => localStorage.getItem('eraudio:spectrum-colors')), 'true');
+  await page.waitForFunction(() => window.lastDynamicColors === true);
+  await openSpectrumSettings();
   await peaks.uncheck();
   await page.waitForFunction(() => window.lastShowPeaks === false);
   assert.equal(await page.evaluate(() => localStorage.getItem('eraudio:spectrum-peaks')), 'false');
@@ -1974,6 +2031,7 @@ test('live spectrum uses the shared renderer and stops sampling while paused', {
   await page.waitForFunction(() => window.lastShowPeaks === true);
   await openSpectrumSettings();
   await peaks.uncheck();
+  await colors.uncheck();
   await page.locator('#spectrum-settings').click({ button: 'right', position: { x: 5, y: 5 } });
   const readsAtPause = await page.evaluate(() => { liveLevelsPaused = true; return window.spectrumReads; });
   await page.waitForTimeout(100);
@@ -2045,8 +2103,11 @@ test('live spectrum uses the shared renderer and stops sampling while paused', {
   await page.reload();
   await openSpectrumSettings();
   assert.equal(await peaks.isChecked(), false);
+  assert.equal(await colors.isChecked(), false);
   await peaks.check();
+  await colors.check();
   assert.equal(await page.evaluate(() => localStorage.getItem('eraudio:spectrum-peaks')), 'true');
+  assert.equal(await page.evaluate(() => localStorage.getItem('eraudio:spectrum-colors')), 'true');
 });
 
 const ids = { a: 'aaaaaaaaaaa', b: 'bbbbbbbbbbb', z: 'zzzzzzzzzzz' };

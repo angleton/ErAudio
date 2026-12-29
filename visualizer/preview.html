@@ -16,7 +16,8 @@
     .preview h1 { font-size: 20px; }
     .preview p { line-height: 1.5; }
     .preview-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-    .preview-controls input { flex: 1 1 160px; }
+    .preview-controls input[type="range"] { flex: 1 1 160px; }
+    .preview-colors { display: inline-flex; align-items: center; gap: 6px; }
     .preview a { color: #ffcc00; }
     @media (max-width: 560px) { body { align-items: flex-start; padding: 10px; } }
   </style>
@@ -34,10 +35,11 @@
       <label for="preview-bands">Frequency bands</label>
       <input id="preview-bands" type="range" min="8" max="512" step="1" value="192">
       <output id="preview-band-value" for="preview-bands">192</output>
+      <label class="preview-colors"><input id="preview-colors" type="checkbox" checked> Dynamic colors</label>
       <button class="pl-btn" id="preview-pause" type="button" aria-pressed="false">Pause</button>
     </div>
     <p id="preview-error" role="alert" hidden></p>
-    <p>Hold Shift and drag on the spectrum to draw a temporary audio-reactive line. Changes to the preview's band count do not change the player's saved setting. See the <a href="README.md">visualizer guide</a>.</p>
+    <p>Hold Shift and drag on the spectrum to draw a temporary audio-reactive line. Preview controls do not change the player's saved settings. See the <a href="README.md">visualizer guide</a>.</p>
   </main>
 </body>
 </html>

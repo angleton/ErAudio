@@ -10,10 +10,11 @@ function fixture(options) {
     dots: [],
     peaks: [],
     colors: [],
+    fills: [],
     erasures: [],
     globalAlpha: 1,
     globalCompositeOperation: 'source-over',
-    clearRect() { this.lines = []; this.rectangles = []; this.dots = []; this.peaks = []; this.colors = []; this.erasures = []; },
+    clearRect() { this.lines = []; this.rectangles = []; this.dots = []; this.peaks = []; this.colors = []; this.fills = []; this.erasures = []; },
     createLinearGradient() { return { addColorStop: (position, color) => this.colors.push([position, color]) }; },
     beginPath() {},
     moveTo(x, y) { this.lines.push([x, y]); },
@@ -22,6 +23,7 @@ function fixture(options) {
     closePath() {},
     fill() {
       if (this.globalCompositeOperation === 'destination-out') this.erasures.push(this.globalAlpha);
+      else this.fills.push(this.fillStyle);
     },
     save() { this.saved = [this.globalAlpha, this.globalCompositeOperation]; },
     restore() { [this.globalAlpha, this.globalCompositeOperation] = this.saved; },
@@ -30,6 +32,28 @@ function fixture(options) {
   };
   return { canvas, drawing, visualizer: new SpectrumVisualizer(canvas, drawing, 32000, 64, 0, options) };
 }
+
+test('green mode preserves spectrum geometry and independent white peaks at every band count', () => {
+  for (const bands of [8, 192, 512]) {
+    const { drawing, visualizer } = fixture();
+    const bins = Float32Array.from({ length: 32 }, (_, index) => index % 2 ? -80 : -25);
+    visualizer.draw(bins, bands, 0, false, 1);
+    const lines = drawing.lines.slice();
+    const levels = Array.from(visualizer.bandLevels);
+    assert.ok(new Set(drawing.colors.map(([, color]) => color)).size > 1);
+    visualizer.draw(bins, bands, 0, false, 1, true, false);
+    assert.deepEqual(drawing.lines, lines);
+    assert.deepEqual(Array.from(visualizer.bandLevels), levels);
+    assert.equal(drawing.colors.length, 0);
+    assert.equal(drawing.fills[0], 'hsl(120 100% 55%)');
+    assert.ok(drawing.fills.slice(1).every((color) => color === '#fff'));
+    assert.ok(drawing.fills.length > 1);
+    visualizer.draw(bins, bands, 0, false, 1, false, false);
+    assert.deepEqual(drawing.fills, ['hsl(120 100% 55%)']);
+    visualizer.draw(bins, bands, 0, false, 1, false, true);
+    assert.ok(new Set(drawing.colors.map(([, color]) => color)).size > 1);
+  }
+});
 
 test('idle sharing without listening history retains the original full-height sweep', () => {
   const { drawing, visualizer } = fixture({ idleStartup: true });

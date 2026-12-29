@@ -2243,8 +2243,10 @@ const spectrumSettings = document.querySelector('#spectrum-settings');
 const spectrumBandInput = document.querySelector('#spectrum-bands');
 const spectrumBandValue = document.querySelector('#spectrum-band-value');
 const spectrumPeaksInput = document.querySelector('#spectrum-peaks');
+const spectrumColorsInput = document.querySelector('#spectrum-colors');
 const spectrumBandStorageKey = 'eraudio:spectrum-bands';
 const spectrumPeaksStorageKey = 'eraudio:spectrum-peaks';
+const spectrumColorsStorageKey = 'eraudio:spectrum-colors';
 const minSpectrumBands = Number(spectrumBandInput.min);
 const maxSpectrumBands = Number(spectrumBandInput.max);
 const storedSpectrumBands = Number(readStoredValue(spectrumBandStorageKey));
@@ -2254,6 +2256,7 @@ let spectrumBandCount = Number.isInteger(storedSpectrumBands)
   ? storedSpectrumBands
   : Number(spectrumBandInput.value);
 let spectrumPeaksEnabled = readStoredValue(spectrumPeaksStorageKey) !== 'false';
+let spectrumColorsEnabled = readStoredValue(spectrumColorsStorageKey) !== 'false';
 const tabCaptureAvailable = !window.ErAudioDesktop && window.isSecureContext && location.origin !== 'null'
   && typeof navigator.mediaDevices?.getDisplayMedia === 'function'
   && typeof navigator.mediaDevices?.setCaptureHandleConfig === 'function'
@@ -2273,6 +2276,7 @@ let tappedBpm = null;
 let tappedBpmTimer;
 let spectrumBandSettingBeforeEdit = spectrumBandCount;
 let spectrumPeaksBeforeEdit = spectrumPeaksEnabled;
+let spectrumColorsBeforeEdit = spectrumColorsEnabled;
 
 function updateSpectrumBandSetting(value) {
   const numericValue = Number(value);
@@ -2297,6 +2301,12 @@ function persistSpectrumPeaks(enabled) {
   writeStoredValue(spectrumPeaksStorageKey, String(enabled));
 }
 
+function persistSpectrumColors(enabled) {
+  spectrumColorsEnabled = enabled;
+  spectrumColorsInput.checked = enabled;
+  writeStoredValue(spectrumColorsStorageKey, String(enabled));
+}
+
 function closeSpectrumSettings() {
   spectrumSettings.hidden = true;
 }
@@ -2304,6 +2314,7 @@ function closeSpectrumSettings() {
 function openSpectrumSettings(x, y) {
   spectrumBandSettingBeforeEdit = spectrumBandCount;
   spectrumPeaksBeforeEdit = spectrumPeaksEnabled;
+  spectrumColorsBeforeEdit = spectrumColorsEnabled;
   spectrumSettings.hidden = false;
   if (!positionPopupAwayFromVideo(spectrumSettings, x, y)) {
     closeSpectrumSettings();
@@ -2314,6 +2325,7 @@ function openSpectrumSettings(x, y) {
 
 updateSpectrumBandSetting(spectrumBandCount);
 spectrumPeaksInput.checked = spectrumPeaksEnabled;
+spectrumColorsInput.checked = spectrumColorsEnabled;
 
 let expandedPlayerSize;
 visualizerMinimizeButton.addEventListener('click', () => {
@@ -2489,6 +2501,10 @@ spectrumPeaksInput.addEventListener('change', () => {
   persistSpectrumPeaks(spectrumPeaksInput.checked);
 });
 
+spectrumColorsInput.addEventListener('change', () => {
+  persistSpectrumColors(spectrumColorsInput.checked);
+});
+
 // Settings clicks must not reach the visualizer's delegated play/pause handler.
 spectrumSettings.addEventListener('click', (event) => event.stopPropagation());
 
@@ -2542,6 +2558,7 @@ spectrumSettings.addEventListener('keydown', (event) => {
     event.preventDefault();
     persistSpectrumBandSetting(spectrumBandSettingBeforeEdit);
     persistSpectrumPeaks(spectrumPeaksBeforeEdit);
+    persistSpectrumColors(spectrumColorsBeforeEdit);
     closeSpectrumSettings();
     visualizerPlayButton.focus();
   }
@@ -2874,8 +2891,9 @@ async function requestLiveLevels() {
       }
       if (!mainWindow.classList.contains('visualizer-minimized')) {
         if (!liveLevelsPaused) analyzer.getFloatFrequencyData(bins);
-        visualizer.draw(bins, spectrumBandCount, now, liveLevelsPaused, window.devicePixelRatio || 1, spectrumPeaksEnabled);
-        drawnSpectrum.draw(drawing, visualizer.bandLevels, now, window.devicePixelRatio || 1);
+        visualizer.draw(bins, spectrumBandCount, now, liveLevelsPaused, window.devicePixelRatio || 1,
+          spectrumPeaksEnabled, spectrumColorsEnabled);
+        drawnSpectrum.draw(drawing, visualizer.bandLevels, now, window.devicePixelRatio || 1, spectrumColorsEnabled);
       }
       frame = requestAnimationFrame(drawSpectrum);
     }

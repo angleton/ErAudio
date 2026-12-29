@@ -256,7 +256,7 @@ async function signIn(page) {
 }
 
 async function openVideo(page, videoId) {
-  await page.getByRole('button', { name: 'Open a YouTube URL or video ID' }).click();
+  await page.getByRole('button', { name: 'Open a YouTube URL, video ID, or local audio file' }).click();
   await page.getByLabel('VIDEO URL OR ID').fill(videoId);
   await page.getByRole('button', { name: 'OPEN', exact: true }).click();
 }
@@ -2090,6 +2090,11 @@ test('right-clicking the visualizer toggles its interactive frequency settings',
   await peaks.uncheck();
   assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
   await peaks.check();
+  assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
+  const colors = page.getByRole('checkbox', { name: 'DYNAMIC COLORS' });
+  await colors.uncheck();
+  assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
+  await colors.check();
   assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
   const slider = await page.locator('#spectrum-bands').boundingBox();
   const sliderY = slider.y + slider.height / 2;

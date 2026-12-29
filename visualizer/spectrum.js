@@ -6,6 +6,7 @@
   const peakHoldMs = 200;
   const peakFallPerMs = 0.001;
   const peakColor = '#fff';
+  const ledGreen = 'hsl(120 100% 55%)';
   const ledTransitionBands = 512;
   const ledMinimumBands = 16;
   const ledShapeRate = 8;
@@ -72,7 +73,7 @@
       this.holdUntil?.fill(0);
     }
 
-    draw(bins, bandCount, now, paused, ratio, showPeaks = true) {
+    draw(bins, bandCount, now, paused, ratio, showPeaks = true, dynamicColors = true) {
       const { canvas, drawing } = this;
       const width = Math.max(1, Math.round(canvas.clientWidth * ratio));
       const height = Math.max(1, Math.round(canvas.clientHeight * ratio));
@@ -118,7 +119,7 @@
       const dotRadius = Math.min(0.75 * ratio, step / 4, height / 2);
       const columnGap = Math.min(ledMaxGap * ratio, step * 0.25);
       const rowGap = Math.min(ledMaxGap * ratio, rowHeight * 0.25);
-      const colors = drawing.createLinearGradient(0, 0, width, 0);
+      const colors = dynamicColors ? drawing.createLinearGradient(0, 0, width, 0) : null;
       let spectrumTop = height;
       drawing.beginPath();
       drawing.moveTo(0, height);
@@ -139,8 +140,10 @@
         const center = (band + 0.5) / bandCount;
         if (band === 0) drawing.lineTo(0, spectrumTop);
         drawing.lineTo(center * width, spectrumTop);
-        const hue = Math.round(120 * (1 - level));
-        colors.addColorStop(center, `hsl(${hue} 100% 55%)`);
+        if (colors) {
+          const hue = Math.round(120 * (1 - level));
+          colors.addColorStop(center, `hsl(${hue} 100% 55%)`);
+        }
         const fallingMs = Math.max(0, now - Math.max(this.lastFrameTime, this.holdUntil[band]));
         const fallingPeak = Math.max(0, this.heldPeaks[band] - fallingMs * peakFallPerMs);
         if ((!paused || startupLevel > 0) && level > 0 && level >= fallingPeak) {
@@ -172,7 +175,7 @@
         drawing.lineTo(width, height);
         drawing.closePath();
       }
-      drawing.fillStyle = colors;
+      drawing.fillStyle = colors || ledGreen;
       drawing.fill();
       if (bandCount < ledTransitionBands) {
         drawing.save();

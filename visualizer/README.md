@@ -1,10 +1,10 @@
 # Audio visualizer
 
-The player and the standalone preview use the same spectrum renderer. The browser player supplies real frequency levels from shared tab audio; the current desktop source can supply isolated player audio when enabled. The preview supplies simulated levels. The renderer draws them on a canvas and does not capture or record audio.
+The player and the standalone preview use the same spectrum renderer. The browser player supplies real frequency levels from shared tab audio; desktop starts isolated player audio capture automatically. The preview supplies simulated levels. The renderer draws them on a canvas and does not capture or record audio.
 
 ## Try it
 
-Open [preview.html](./preview.html) directly in a browser. It works offline and needs no YouTube playback, sign-in, or audio sharing. Move **Frequency bands** to try 8–512 bands. Below 512 bands, gaps gradually appear and the fill quickly develops flat tops; white peak dots gradually become rectangular lights. At 16 bands and below, the display is a grid of whole LED-like blocks. Hold Shift and drag with the left mouse button to draw a reactive spectrum along a freehand line. Use **Pause** to hold the colored fill while the white peak markers fall; **Resume** restarts the simulation. The preview does not change the player's saved band setting.
+Open [preview.html](./preview.html) directly in a browser. It works offline and needs no YouTube playback, sign-in, or audio sharing. Move **Frequency bands** to try 8–512 bands. Below 512 bands, gaps gradually appear and the fill quickly develops flat tops; white peak dots gradually become rectangular lights. At 16 bands and below, the display is a grid of whole LED-like blocks. Turn off **Dynamic colors** for a solid green display. Hold Shift and drag with the left mouse button to draw a reactive spectrum along a freehand line. Use **Pause** to hold the fill while the white peak markers fall; **Resume** restarts the simulation. The preview does not change the player's saved settings.
 
 Edit a file, save it, and reload the preview to see the change. Edits to the shared renderer affect both the preview and the player.
 
@@ -26,7 +26,7 @@ For an unrelated mixer navigation concept, open [carousel-preview.html](./carous
 
 In [spectrum.js](./spectrum.js):
 
-- **Fill colors:** In `draw()`, change the `hue` calculation or the `hsl(...)` color passed to `colors.addColorStop()`. The current calculation goes from green for quiet levels toward red for loud levels.
+- **Fill colors:** In `draw()`, change the `hue` calculation or the `hsl(...)` color passed to `colors.addColorStop()`. The dynamic calculation goes from green for quiet levels toward red for loud levels; `ledGreen` sets the solid-green option.
 - **Peak markers:** Change `peakColor` near the top of the file. `dotRadius` sets the dense-mode dots; the `roundRect()` drawing blends them into full LED blocks as `ledStrength` increases.
 - **Filled shape:** The `drawing.lineTo()` calls trace the top and bottom of the filled spectrum. Change those calls to draw a different outline.
 - **LED-like blocks:** Change `ledTransitionBands`, `ledMaxGap`, or `ledMaxHeight` to adjust when gaps appear and how large blocks become. `ledShapeRate` controls how quickly slanted tops flatten, and `ledShapeCompletion` sets how far through the transition tops become completely flat. Gaps and whole-block levels continue to develop gradually toward `ledMinimumBands`.
@@ -35,19 +35,20 @@ In [spectrum.js](./spectrum.js):
 
 The simulation in [preview.js](./preview.js) can also be edited to try different patterns; it is not the player's audio analyzer.
 
-In [drawn-spectrum.js](./drawn-spectrum.js), `lifetimeMs` controls how long a completed line stays visible, `fadeMs` controls its fade-out at the end of that lifetime, `heightFraction` controls the height of its levels on each side relative to the canvas, and `pointSpacing`, `maxPoints`, `maxBands`, and `maxStrokes` bound drawing detail and work. Change the baseline's `strokeStyle` or the per-level `hsl(...)` color to customize their appearance. Bass maps to the beginning of the line and treble to the end. Levels extend equally on both sides, perpendicular to the drawn line. Coordinates are normalized so lines follow canvas resizing. Each line uses the shared renderer's current band levels; paused audio holds those levels, and stopping sharing clears the drawings.
+In [drawn-spectrum.js](./drawn-spectrum.js), `lifetimeMs` controls how long a completed line stays visible, `fadeMs` controls its fade-out at the end of that lifetime, `heightFraction` controls the height of its levels on each side relative to the canvas, and `pointSpacing`, `maxPoints`, `maxBands`, and `maxStrokes` bound drawing detail and work. Change the baseline's `strokeStyle`, the per-level `hsl(...)` color, or `ledGreen` to customize their appearance. Bass maps to the beginning of the line and treble to the end. Levels extend equally on both sides, perpendicular to the drawn line. Coordinates are normalized so lines follow canvas resizing. Each line uses the shared renderer's current band levels; paused audio holds those levels, and stopping sharing clears the drawings.
 
 ## How the renderer is called
 
 `new ErAudioSpectrum(canvas, drawing, sampleRate, fftSize, now, options)` creates a renderer for a canvas and its 2D context. `sampleRate` and `fftSize` describe the frequency data, and `now` is the starting time in milliseconds. The optional `options` object accepts `idleStartup: true` to show the one-time startup sweep; it defaults to false.
 
-On each animation frame, the caller invokes `draw(bins, bandCount, now, paused, ratio, showPeaks)`:
+On each animation frame, the caller invokes `draw(bins, bandCount, now, paused, ratio, showPeaks, dynamicColors)`:
 
 - `bins` is a `Float32Array` of frequency magnitudes in decibels, as returned by `AnalyserNode.getFloatFrequencyData()`; silence can be `-Infinity`.
 - `bandCount` is the number of displayed bands. Changing it resets the held peaks.
 - `now` is the animation timestamp in milliseconds, and `ratio` is the device pixel ratio.
 - When `paused` is true, the caller must keep `bins` unchanged. The fill then stays fixed while existing peak dots fall instead of being refreshed.
 - `showPeaks` is optional and defaults to true. When false, peak markers are hidden while their timing continues; the player exposes this as **DECAYING PEAKS** in the right-click settings.
+- `dynamicColors` is optional and defaults to true. When false, the fill is solid green; peak markers remain white. Pass the same setting as the final argument to the freehand renderer's `draw()` to keep its colors consistent.
 - After `draw()`, `bandLevels` contains the normalized live levels used by the freehand spectra.
 
 Call `cancelIdleStartup()` when playback starts to immediately clear an active sweep and its synthetic peaks, even before audio arrives. It has no effect after the sweep has ended or been canceled.

@@ -6,6 +6,7 @@
   const pointSpacing = 3;
   const maxBands = 128;
   const heightFraction = 0.25;
+  const ledGreen = 'hsl(120 100% 55%)';
 
   class DrawnSpectrum {
     constructor(canvas, target, canDraw = () => true, onUnavailable = () => {}) {
@@ -107,7 +108,7 @@
       if (this.gesture) this.gesture.stroke = null;
     }
 
-    draw(drawing, levels, now, ratio) {
+    draw(drawing, levels, now, ratio, dynamicColors = true) {
       this.strokes = this.strokes.filter((stroke) => stroke.expiresAt > now);
       for (const stroke of this.strokes) {
         if (stroke.points.length < 2) continue;
@@ -130,7 +131,7 @@
 
         drawing.save();
         drawing.globalAlpha = 0.9 * Math.min(1, (stroke.expiresAt - now) / fadeMs);
-        drawing.strokeStyle = '#c9fcff';
+        drawing.strokeStyle = dynamicColors ? '#c9fcff' : ledGreen;
         drawing.lineWidth = ratio;
         drawing.beginPath();
         drawing.moveTo(points[0].x, points[0].y);
@@ -151,7 +152,7 @@
           const y = segment.from.y + segment.dy * along;
           const level = levels[Math.min(levels.length - 1, Math.floor(band * levels.length / bands))];
           if (!(level > 0)) continue;
-          drawing.strokeStyle = `hsl(${Math.round(190 + 90 * level)} 100% 65%)`;
+          drawing.strokeStyle = dynamicColors ? `hsl(${Math.round(190 + 90 * level)} 100% 65%)` : ledGreen;
           const offsetX = segment.dy / segment.size * height * level;
           const offsetY = -segment.dx / segment.size * height * level;
           drawing.beginPath();
