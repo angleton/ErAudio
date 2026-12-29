@@ -7,8 +7,8 @@ broader installed-app behavior, and incremental cross-device history sync still
 need verification. The installer is not Windows code-signed. Continue using the
 browser player for normal use.
 
-The latest published installer is [Desktop 2 beta 13](https://github.com/angleton/ErAudio/releases/tag/desktop-beta-13);
-[download the Windows x64 installer](https://github.com/angleton/ErAudio/releases/download/desktop-beta-13/ErAudio-Desktop-beta-13-x64-setup.exe).
+The latest published installer is [Desktop 2 beta 14](https://github.com/angleton/ErAudio/releases/tag/desktop-beta-14);
+[download the Windows x64 installer](https://github.com/angleton/ErAudio/releases/download/desktop-beta-14/ErAudio-Desktop-beta-14-x64-setup.exe).
 
 The **VID** button moves the video between its pane and a draggable floating
 player without pausing. Its video area stays at 16:9 and starts at up to
