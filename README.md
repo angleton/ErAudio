@@ -10,7 +10,7 @@
 
 Open [ErAudio](https://ericangleton.com/eraudio/) in your browser for Winamp-inspired YouTube playback, precise speed controls, and private listening statistics. Google sign-in is optional for history sync; live audio visualization and automatic BPM detection require permission to share the ErAudio tab's audio.
 
-An optional Windows desktop beta is available from [GitHub Releases](https://github.com/angleton/ErAudio/releases/tag/desktop-beta-14), including a [Windows x64 installer](https://github.com/angleton/ErAudio/releases/download/desktop-beta-14/ErAudio-Desktop-beta-14-x64-setup.exe). It is an early prerelease with the limitations described below.
+An optional Windows desktop beta is available from [GitHub Releases](https://github.com/angleton/ErAudio/releases/tag/desktop-2.20.1), including a [Windows x64 installer](https://github.com/angleton/ErAudio/releases/download/desktop-2.20.1/ErAudio.Desktop_2.20.1_x64-setup.exe). It is an early prerelease with the limitations described below.
 
 Select the **?** button in the main title bar to open this documentation on GitHub.
 Select **ABOUT** for a short description and the Privacy Policy. Errors appear when
@@ -68,7 +68,7 @@ On desktop, YouTube playback pauses if the window is minimized, including while 
 
 Visualizer fullscreen keeps the video visible in its floating player. If the video pane scrolls mostly out of view during playback, the player floats automatically. Playback pauses when the page is in a background tab, the player cannot be kept visible, or a modal dialog opens; it does not resume automatically. Dialogs temporarily hide the player so their contents and backdrop do not cover it. **API SETUP** instead opens beside the video when space permits. If it must pause playback for lack of space, immediately closing it without another interaction resumes the same video only when the player is visible again.
 
-See the [desktop guide](./desktop/README.md) for development, build, and installer details, and the [beta release notes](https://github.com/angleton/ErAudio/releases/tag/desktop-beta-14) for known limitations.
+See the [desktop guide](./desktop/README.md) for development, build, and installer details, and the [beta release notes](https://github.com/angleton/ErAudio/releases/tag/desktop-2.20.1) for known limitations.
 See [updates and release signing](./updates/README.md) for web refresh detection,
 desktop update recovery, and the GitHub Actions signing-key and publication process.
 

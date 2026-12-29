@@ -465,8 +465,44 @@ async fn verify_release(
     UpdateStager::default().check(&updater, &client).await
 }
 
+async fn verify_published_release() -> Result<Option<String>, String> {
+    let client = download_client("0.1.0")?;
+    let config: serde_json::Value =
+        serde_json::from_str(include_str!("../../desktop/src-tauri/tauri.conf.json")).unwrap();
+    let mut context = mock_context(noop_assets());
+    context
+        .config_mut()
+        .plugins
+        .0
+        .insert("updater".into(), config["plugins"]["updater"].clone());
+    let app = mock_builder()
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .build(context)
+        .unwrap();
+    let updater = app
+        .updater_builder()
+        .target("windows-x86_64")
+        .timeout(Duration::from_secs(30))
+        .build()
+        .unwrap();
+    UpdateStager::default().check(&updater, &client).await
+}
+
 #[tokio::main]
 async fn main() {
+    if let Some(version) = std::env::var_os("ERAUDIO_VERIFY_PUBLISHED_UPDATE_VERSION") {
+        let version = version
+            .into_string()
+            .expect("The expected version must be valid text");
+        let verified = verify_published_release()
+            .await
+            .expect("Could not check, download, and verify the published desktop update");
+        assert_eq!(verified.as_deref(), Some(version.as_str()));
+        println!(
+            "Published update checked, downloaded over HTTPS, and signature/version verified."
+        );
+        return;
+    }
     if let Some(installer) = std::env::var_os("ERAUDIO_VERIFY_UPDATE_INSTALLER") {
         let signature_path = std::env::var_os("ERAUDIO_VERIFY_UPDATE_SIGNATURE")
             .expect("ERAUDIO_VERIFY_UPDATE_SIGNATURE is required");

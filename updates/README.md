@@ -143,8 +143,8 @@ Public updater key (bundled in installed ErAudio)
   Key rotation requires a separate migration plan.
 
 Never commit, publish, print, or paste the private key/password into logs,
-release notes, this README, or chat. This organization change does not inspect
-the key, configure repository secrets, or prove that they have been configured.
+release notes, this README, or chat. Configure it through your own authenticated
+GitHub session; verification needs the public key, not access to the secret.
 
 The updater key is **not** a Windows Authenticode certificate and **not** the
 `GITHUB_TOKEN`. Updater signatures authenticate packages to ErAudio; GitHub
@@ -184,6 +184,8 @@ hashes; the publication job checks downloaded artifacts against those hashes.
 It publishes a `desktop-<version>` prerelease containing the installer and
 signature, then creates a manifest with `windows-x86_64`, the immutable versioned
 installer URL, signature, version, notes, and publication timestamp.
+The URL comes from the published release's asset metadata, not the local
+installer filename: GitHub can normalize spaces in uploaded asset names.
 
 The stable `desktop-beta` release hosts only the feed's `latest.json`.
 Publishing rejects an equal/older version, backs up an existing feed, and
@@ -222,9 +224,28 @@ pause failure, checkpoint races, cleanup failure, account reconnection,
 local-file reselection, and paused recovery without losing or double-counting
 history. They cannot verify Windows installer UI or a real installed upgrade.
 
+To check a published feed with the real production HTTPS clients and configured
+public key, use this opt-in native test mode in an MSVC-enabled shell:
+
+```powershell
+$env:ERAUDIO_VERIFY_PUBLISHED_UPDATE_VERSION = '2.20.1'
+cargo test --manifest-path desktop\src-tauri\Cargo.toml --test updates --locked
+Remove-Item Env:\ERAUDIO_VERIFY_PUBLISHED_UPDATE_VERSION
+```
+
+It uses a mock app with an older version but the real configured feed, downloads
+and verifies the published installer, and never starts or installs ErAudio.
+It requires network access and the expected current feed version.
+
 Beta 14 predates the install control and needs a manual upgrade to a newer signed
-release before testing in-app installation. At the time of this implementation,
-signed feed publication and the installed-app update journey remain unverified.
+release before testing in-app installation. The first signed release,
+[Desktop 2.20.1](https://github.com/angleton/ErAudio/releases/tag/desktop-2.20.1),
+and its [beta update feed](https://github.com/angleton/ErAudio/releases/download/desktop-beta/latest.json)
+are now published. The downloaded installer signature and expected version were
+verified using the app's updater library, and its provenance was checked.
+The opt-in production-client test also checked the live feed and downloaded and
+verified its package over HTTPS.
+The installed-app update journey remains unverified.
 With the user's consent, test between two installed signed releases: accept an
 update, reopen paused at the saved position/speed, verify history totals, cancel
 the installer and reopen the original version, reconnect the matching account,

@@ -7,8 +7,8 @@ broader installed-app behavior, and incremental cross-device history sync still
 need verification. The installer is not Windows code-signed. Continue using the
 browser player for normal use.
 
-The latest published installer is [Desktop 2 beta 14](https://github.com/angleton/ErAudio/releases/tag/desktop-beta-14);
-[download the Windows x64 installer](https://github.com/angleton/ErAudio/releases/download/desktop-beta-14/ErAudio-Desktop-beta-14-x64-setup.exe).
+The latest published installer is [Desktop 2.20.1](https://github.com/angleton/ErAudio/releases/tag/desktop-2.20.1);
+[download the updater-signed Windows x64 installer](https://github.com/angleton/ErAudio/releases/download/desktop-2.20.1/ErAudio.Desktop_2.20.1_x64-setup.exe).
 
 The **VID** button moves the video between its pane and a draggable floating
 player without pausing. Its video area stays at 16:9 and starts at up to
@@ -242,8 +242,10 @@ If playback or the account changes before recovery completes, ErAudio reports
 the conflict rather than restoring into the wrong session.
 
 The published beta 14 does not include this installation control. Install a
-newer release manually first. A signed feed must also be published before
-updates can be offered; the installed update journey has not yet been verified.
+newer release manually first. Desktop 2.20.1 includes it, and its signed beta
+update feed is now published. The downloaded installer signature and version
+have been verified with the app's updater library, and its provenance has been
+checked. The actual installed-app update journey has not yet been verified.
 
 Updater code and dedicated tests live in [updates/](../updates/README.md).
 Its README explains download verification, playback/history recovery, installer

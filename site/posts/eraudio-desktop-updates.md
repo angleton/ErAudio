@@ -76,9 +76,12 @@ History continuity also had a less obvious edge case. A short listen might not y
 
 We exercised the work through browser-based user journeys and native updater scenarios: canceled confirmation, failed pause, corrupted downloads, the wrong signing key or version, account changes during storage writes, installer-launch failure, local-file reselection, and recovery without losing or double-counting listening time.
 
-The focused tests pass, including eleven native updater scenarios. But simulated browser and native tests are not the same as watching a real Windows installer upgrade a running installation. Configuring the production signing secrets, publishing a signed feed, and testing that installed-app journey remain the next steps; this post does not announce that those steps have already succeeded.
+The focused tests pass, including eleven native updater scenarios. Since this post was first published, we configured the production signing secret and published the first updater-signed [Desktop 2.20.1 release](https://github.com/angleton/ErAudio/releases/tag/desktop-2.20.1) and its update feed. We downloaded the published installer and verified its signature, expected version, and provenance.
+An opt-in native check also used the real HTTPS update feed and download clients to retrieve and verify that release, without installing or stopping the running player.
 
-Desktop beta 14 also predates the new installation control. It needs one manual upgrade to a newer signed release before the in-app installation experience can be tested.
+That final check caught one more practical problem: GitHub normalized spaces in the uploaded installer filename, while our first feed used its local filename. We corrected the feed and changed future publication to use the actual URL returned by GitHub. A signed package is not much use if the update announcement points at a nonexistent download.
+
+Simulated browser and native tests are still not the same as watching a real Windows installer upgrade a running installation. That installed-app journey remains for dogfooding. Desktop beta 14 predates the new installation control; manually install 2.20.1 once to enable it. Future newer signed releases should then be offered inside ErAudio, with installation still requiring confirmation.
 
 We organized the updater code and release tooling into a dedicated [updates folder and contributor guide](https://github.com/angleton/ErAudio/blob/main/updates/README.md), so the process and its remaining checks are easier to follow.
 

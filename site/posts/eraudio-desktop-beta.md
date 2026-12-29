@@ -62,9 +62,10 @@ Signing out should not silently delete listening history, and uninstalling shoul
 **December 29 update:** The source now includes confirmed update installation
 and paused playback/history recovery, with signing and publication paths in
 GitHub Actions. [The desktop updater follow-up](/blog/eraudio-desktop-updates/)
-explains that work and the signing key in more detail. Production signing-secret
-configuration, signed-feed publication, and an installed-app upgrade test still
-need to be completed; the original description below records the earlier beta.
+explains that work and the signing key in more detail. The first updater-signed
+[Desktop 2.20.1 release](https://github.com/angleton/ErAudio/releases/tag/desktop-2.20.1)
+and its update feed are now published; an installed-app upgrade test still
+needs to be completed. The original description below records the earlier beta.
 
 An installer is only the beginning of a desktop app. Updates need to be trustworthy, and I do not want them restarting the player in the middle of a set. We settled on checking for updates at startup and periodically, downloading them in the background, and aiming to apply them while playback is paused.
 

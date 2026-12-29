@@ -154,9 +154,17 @@ jobs:
             throw 'The downloaded installer or signature differs from the verified build artifact.'
           }
           $tag = "desktop-$env:VERSION"
-          $asset = [IO.Path]::GetFileName($env:INSTALLER)
           gh release create $tag $env:INSTALLER $env:SIGNATURE --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --prerelease --title "ErAudio Desktop $env:VERSION" --notes 'Desktop beta update. The installer is updater-signed and has a GitHub provenance attestation; it is not Windows code-signed.'
           if ($LASTEXITCODE -ne 0) { throw 'Could not publish the versioned desktop release.' }
+          $published = gh release view $tag --repo $env:GITHUB_REPOSITORY --json assets
+          if ($LASTEXITCODE -ne 0) { throw 'Could not inspect the published desktop installer.' }
+          $publishedAssets = ($published | ConvertFrom-Json).assets
+          $publishedInstallers = @($publishedAssets | Where-Object { $_.name -like '*-setup.exe' })
+          if ($publishedInstallers.Count -ne 1) { throw 'Expected exactly one published desktop installer.' }
+          if (@($publishedAssets | Where-Object { $_.name -eq "$($publishedInstallers[0].name).sig" }).Count -ne 1) {
+            throw 'The published desktop installer signature is missing.'
+          }
+          $url = $publishedInstallers[0].url
           $ErrorActionPreference = 'Continue'
           $release = & gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/desktop-beta" 2>&1
           $result = $LASTEXITCODE
@@ -181,8 +189,6 @@ jobs:
             }
           }
           $feed = Join-Path $env:RUNNER_TEMP 'latest.json'
-          $encodedAsset = [Uri]::EscapeDataString($asset)
-          $url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$tag/$encodedAsset"
           node updates\release-feed.mjs $env:VERSION $url $env:SIGNATURE $feed
           if ($LASTEXITCODE -ne 0) { throw 'Could not generate the desktop update feed.' }
           gh release upload desktop-beta $feed --repo $env:GITHUB_REPOSITORY --clobber
