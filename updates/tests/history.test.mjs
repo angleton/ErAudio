@@ -6,7 +6,7 @@ import test from 'node:test';
 import { chromium } from 'playwright';
 
 test('update checkpoints preserve listening history', async (t) => {
-  const historyScript = await readFile(new URL('../history.js', import.meta.url));
+  const historyScript = await readFile(new URL('../../history.js', import.meta.url));
   const server = createServer((request, response) => {
     if (request.url === '/history.js') {
       response.writeHead(200, { 'Content-Type': 'text/javascript' }).end(historyScript);
@@ -23,6 +23,36 @@ test('update checkpoints preserve listening history', async (t) => {
   const browser = await chromium.launch();
   t.after(() => browser.close());
   const origin = `http://127.0.0.1:${server.address().port}`;
+
+  await t.test('a confirmed pause records the final position but not a seek', async () => {
+    const page = await browser.newPage();
+    try {
+      await page.goto(origin);
+      const result = await page.evaluate(async () => {
+        const history = new ErAudioHistory.ListeningHistory('update-pause-position');
+        await history.init();
+        const videoId = 'abcdefghijk';
+        const now = Date.now() - 6000;
+        history.update({ videoId, position: 0, playing: true, now });
+        history.update({ videoId, position: 4.9, playing: true, now: now + 4900 });
+        history.update({ videoId, position: 5.1, playing: false, now: now + 5100 });
+        const checkpoint = await history.prepareUpdateCheckpoint();
+        const recorded = await history.getAll();
+        history.endSession();
+        history.update({ videoId, position: 10, playing: true, now: now + 5200 });
+        history.update({ videoId, position: 80, playing: false, now: now + 5300 });
+        const afterSeek = await history.prepareUpdateCheckpoint();
+        history.closeDatabase();
+        return { checkpoint, recorded, afterSeek };
+      });
+      assert.equal(result.checkpoint.last.end, 5.1);
+      assert.equal(result.recorded.videos[0].plays, 1);
+      assert.equal(result.recorded.spans[0].end, 5.1);
+      assert.equal(result.afterSeek.last.end, 10);
+    } finally {
+      await page.close();
+    }
+  });
 
   await t.test('local-file history exports and imports without changing legacy exports', async () => {
     const page = await browser.newPage();

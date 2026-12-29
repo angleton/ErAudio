@@ -390,6 +390,17 @@
     update({ videoId, position, playing, rate = 1, getMeta, now = Date.now() }) {
       if (!this.available) return;
       if (!playing || !videoId || !Number.isFinite(position)) {
+        const span = this.current;
+        if (!playing && span && span.videoId === videoId && Number.isFinite(position)) {
+          const elapsed = Math.max(0, (now - span.lastTick) / 1000);
+          const expected = span.end + (elapsed * rate);
+          if (position >= span.end && Math.abs(position - expected) <= Math.max(1.5, (elapsed * rate * 0.5) + 1)) {
+            span.end = position;
+            span.lastTick = now;
+            span.playedUntil = Math.max(span.playedAt, now);
+            if (getMeta) span.getMeta = getMeta;
+          }
+        }
         this.close(now);
         return;
       }

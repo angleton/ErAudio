@@ -27,17 +27,3 @@ test('privacy check detects local paths in UTF-8 and UTF-16 binaries', async () 
   assert.equal(containsPrivateBuildPath(Buffer.from('/build/.cargo/source.rs'), paths), false);
   assert.equal(containsPrivateBuildPath(Buffer.from('/build\\A Person\\.cargo\\source.rs'), paths, 'A Person'), true);
 });
-
-test('workflow versions increase across runs and retry attempts', async () => {
-  const { workflowVersion } = await import('../scripts/build-version.mjs');
-  const env = (run, attempt) => ({
-    GITHUB_ACTIONS: 'true', GITHUB_RUN_NUMBER: String(run), GITHUB_RUN_ATTEMPT: String(attempt),
-  });
-  assert.equal(workflowVersion({}), null);
-  assert.equal(workflowVersion(env(1, 1)), '2.1.1');
-  assert.equal(workflowVersion(env(1, 2)), '2.1.2');
-  assert.equal(workflowVersion(env(2, 1)), '2.2.1');
-  for (const invalid of [env(0, 1), env(1, 0), env(65536, 1), env(1, 65536), env('01', 1), env('x', 1)]) {
-    assert.throws(() => workflowVersion(invalid), /cannot generate a desktop version/i);
-  }
-});

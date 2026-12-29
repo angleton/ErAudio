@@ -5,6 +5,7 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'desktop.js'), 'utf8');
+const updateSource = fs.readFileSync(path.join(__dirname, '..', '..', 'updates', 'desktop.js'), 'utf8');
 
 function openDesktop(invoke) {
   const toggle = { clicks: 0, dataset: {}, click() { this.clicks++; },
@@ -30,7 +31,8 @@ function openDesktop(invoke) {
       }[selector];
     },
     createElement() {
-      return { dataset: {}, setAttribute(name, value) { this[name] = value; } };
+      return { dataset: {}, listeners: {}, setAttribute(name, value) { this[name] = value; },
+        addEventListener(name, callback) { this.listeners[name] = callback; } };
     },
   };
   const listeners = {};
@@ -43,7 +45,7 @@ function openDesktop(invoke) {
   };
   const errors = [];
   const warnings = [];
-  vm.runInNewContext(source, {
+  vm.runInNewContext(`${updateSource}\n${source}`, {
     window, document, Event, performance: { now: () => 100 },
     console: { error: (...args) => errors.push(args), warn: (...args) => warnings.push(args) },
   });
@@ -131,7 +133,13 @@ test('desktop checks on startup and hourly without interrupting playback or over
   await new Promise(setImmediate);
   const notice = desktop.notices.get('desktop-update-status');
   assert.equal(notice.textContent, 'UPD READY');
-  assert.match(notice['aria-label'], /0\.1\.1-beta\.2.*downloaded and verified.*installation is not available/i);
+  assert.match(notice['aria-label'], /0\.1\.1-beta\.2.*downloaded and verified.*select to install/i);
+  assert.equal(notice['aria-disabled'], 'true');
+  const updates = [];
+  desktop.window.ErAudioDesktop.setUpdateHandler(async (version) => { updates.push(version); });
+  assert.equal(notice['aria-disabled'], 'false');
+  await notice.listeners.click();
+  assert.deepEqual(updates, ['0.1.1-beta.2']);
   assert.equal(notice.dataset.tooltip, notice['aria-label']);
   assert.equal(calls.some(([command]) => /install|restart/i.test(command)), false);
   desktop.timers[0].callback();
@@ -140,9 +148,33 @@ test('desktop checks on startup and hourly without interrupting playback or over
   assert.match(notice['aria-label'], /could not check or download.*retry/i);
   assert.match(notice['aria-label'], /offline/i);
   assert.equal(notice.dataset.tooltip, notice['aria-label']);
+  assert.equal(notice['aria-disabled'], 'false');
+  await notice.listeners.click();
+  assert.deepEqual(updates, ['0.1.1-beta.2', '0.1.1-beta.2']);
   desktop.timers[0].callback();
   await new Promise(setImmediate);
   assert.equal(checks, 3);
   assert.equal(notice.hidden, true);
   assert.equal(desktop.warnings.length, 1);
+});
+
+test('installation failure remains visible and the verified update can be retried', async () => {
+  const desktop = openDesktop(async (command) => {
+    if (command === 'desktop_titlebar_ready') return true;
+    if (command === 'desktop_check_updates') return '2.20.1';
+  });
+  desktop.listeners.DOMContentLoaded();
+  await new Promise(setImmediate);
+  let attempts = 0;
+  desktop.window.ErAudioDesktop.setUpdateHandler(async () => {
+    attempts++;
+    if (attempts === 1) throw new Error('installer unavailable');
+  });
+  const notice = desktop.notices.get('desktop-update-status');
+  await notice.listeners.click();
+  assert.equal(notice.textContent, 'UPD !');
+  assert.match(notice['aria-label'], /installer unavailable.*retry/i);
+  assert.equal(notice['aria-disabled'], 'false');
+  await notice.listeners.click();
+  assert.equal(attempts, 2);
 });

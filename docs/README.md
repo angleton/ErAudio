@@ -8,6 +8,7 @@ This folder contains ErAudio's player and operations guides:
 - [Development and site operations](./development.md): local development, site publishing, architecture, and deployments.
 
 Subsystem-specific documentation lives alongside its code: [desktop](../desktop/README.md),
+[updates and release signing](../updates/README.md),
 [history sync](../cloudflare/README.md), [BPM detection](../bpm/README.md),
 [visualizer](../visualizer/README.md), [skins](../skin/README.md), and the
 [Salesforce issue tracker](../salesforce/README.md).

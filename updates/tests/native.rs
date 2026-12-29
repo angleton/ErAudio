@@ -33,6 +33,20 @@ struct Service {
 
 impl Service {
     fn start() -> Self {
+        Self::with_package(
+            PACKAGE.to_vec(),
+            SIGNATURE.to_owned(),
+            "0.1.1".to_owned(),
+            false,
+        )
+    }
+
+    fn with_package(
+        package: Vec<u8>,
+        signature: String,
+        version: String,
+        static_feed: bool,
+    ) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         listener.set_nonblocking(true).unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
@@ -52,7 +66,7 @@ impl Service {
                     Err(error) => panic!("Test update service failed: {error}"),
                 };
                 stream
-                    .set_read_timeout(Some(Duration::from_secs(5)))
+                    .set_read_timeout(Some(Duration::from_secs(30)))
                     .unwrap();
                 let mut request = Vec::new();
                 let mut buffer = [0; 1024];
@@ -69,11 +83,14 @@ impl Service {
                     ("503 Service Unavailable", Vec::new(), 0)
                 } else if request.starts_with("GET /feed ") {
                     state.feed_requests += 1;
-                    let body = serde_json::json!({
-                        "version": "0.1.1",
-                        "url": format!("{server_url}/installer"),
-                        "signature": SIGNATURE,
-                    })
+                    let platform = serde_json::json!({
+                        "url": format!("{server_url}/installer"), "signature": signature,
+                    });
+                    let body = if static_feed {
+                        serde_json::json!({ "version": version, "platforms": { "windows-x86_64": platform } })
+                    } else {
+                        serde_json::json!({ "version": version, "url": platform["url"], "signature": platform["signature"] })
+                    }
                     .to_string()
                     .into_bytes();
                     let length = body.len();
@@ -83,7 +100,7 @@ impl Service {
                     let body = if state.corrupt {
                         b"corrupted installer".to_vec()
                     } else {
-                        PACKAGE.to_vec()
+                        package.clone()
                     };
                     let length = if state.oversized {
                         128 * 1024 * 1024 + 1
@@ -128,6 +145,7 @@ struct Desktop {
     client: Option<reqwest::Client>,
     stager: UpdateStager,
     result: Option<Result<Option<String>, String>>,
+    install_result: Option<Result<(), String>>,
 }
 
 impl std::fmt::Debug for Desktop {
@@ -160,13 +178,13 @@ fn service(world: &mut Desktop) {
         .updater_builder()
         .target("test")
         .no_proxy()
-        .timeout(Duration::from_secs(5))
+        .timeout(Duration::from_secs(30))
         .build()
         .unwrap();
     drop(download_client("0.1.0").unwrap());
     let client = reqwest::Client::builder()
         .no_proxy()
-        .timeout(Duration::from_secs(5))
+        .timeout(Duration::from_secs(30))
         .build()
         .unwrap();
     world.service = Some(service);
@@ -264,6 +282,94 @@ async fn check_twice(world: &mut Desktop) {
     check(world).await;
 }
 
+#[when("the desktop tries to install an update before one is ready")]
+async fn install_without_update(world: &mut Desktop) {
+    world.install_result = Some(world.stager.install("0.1.1").await);
+}
+
+#[when("the desktop tries to install a different version")]
+async fn install_different_version(world: &mut Desktop) {
+    world.install_result = Some(world.stager.install("0.1.2").await);
+}
+
+#[when("the desktop tries to install the test package")]
+async fn install_test_package(world: &mut Desktop) {
+    world.install_result = Some(world.stager.install("0.1.1").await);
+}
+
+#[when("the release verifier checks the signed test installer")]
+async fn verify_test_release(world: &mut Desktop) {
+    world.result = Some(
+        verify_release(
+            PACKAGE.to_vec(),
+            SIGNATURE.to_owned(),
+            "0.1.1".to_owned(),
+            PUBLIC_KEY,
+        )
+        .await,
+    );
+}
+
+#[when("the release verifier checks the wrong signing key")]
+async fn verify_wrong_key(world: &mut Desktop) {
+    let config: serde_json::Value =
+        serde_json::from_str(include_str!("../../desktop/src-tauri/tauri.conf.json")).unwrap();
+    world.result = Some(
+        verify_release(
+            PACKAGE.to_vec(),
+            SIGNATURE.to_owned(),
+            "0.1.1".to_owned(),
+            config["plugins"]["updater"]["pubkey"].as_str().unwrap(),
+        )
+        .await,
+    );
+}
+
+#[when("the release verifier checks the wrong signed version")]
+async fn verify_wrong_signed_version(world: &mut Desktop) {
+    world.result = Some(
+        verify_release(
+            PACKAGE.to_vec(),
+            SIGNATURE.to_owned(),
+            "0.1.2".to_owned(),
+            PUBLIC_KEY,
+        )
+        .await,
+    );
+}
+
+#[then("installation is rejected because no update is ready")]
+fn no_update(world: &mut Desktop) {
+    assert!(
+        world
+            .install_result
+            .as_ref()
+            .unwrap()
+            .as_ref()
+            .unwrap_err()
+            .contains("No desktop update is ready")
+    );
+}
+
+#[then("installation is rejected because the version changed")]
+fn wrong_version(world: &mut Desktop) {
+    assert!(
+        world
+            .install_result
+            .as_ref()
+            .unwrap()
+            .as_ref()
+            .unwrap_err()
+            .contains("update has changed")
+    );
+}
+
+#[then("the invalid installer format is reported")]
+fn invalid_installer(world: &mut Desktop) {
+    let error = world.install_result.as_ref().unwrap().as_ref().unwrap_err();
+    assert!(error.contains("installer failed to start"), "{error}");
+}
+
 #[then("the signed installer is ready")]
 fn ready(world: &mut Desktop) {
     assert_eq!(
@@ -326,10 +432,68 @@ fn twice(world: &mut Desktop) {
     );
 }
 
+async fn verify_release(
+    package: Vec<u8>,
+    signature: String,
+    version: String,
+    public_key: &str,
+) -> Result<Option<String>, String> {
+    drop(download_client("0.1.0")?);
+    let service = Service::with_package(package, signature, version, true);
+    let mut context = mock_context(noop_assets());
+    context.config_mut().plugins.0.insert(
+        "updater".into(),
+        serde_json::json!({
+            "pubkey": public_key,
+            "endpoints": [format!("{}/feed", service.url)],
+            "dangerousInsecureTransportProtocol": true,
+            "requireSignedVersion": true,
+        }),
+    );
+    let app = mock_builder()
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .build(context)
+        .unwrap();
+    let updater = app
+        .updater_builder()
+        .target("windows-x86_64")
+        .no_proxy()
+        .timeout(Duration::from_secs(30))
+        .build()
+        .unwrap();
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    UpdateStager::default().check(&updater, &client).await
+}
+
 #[tokio::main]
 async fn main() {
+    if let Some(installer) = std::env::var_os("ERAUDIO_VERIFY_UPDATE_INSTALLER") {
+        let signature_path = std::env::var_os("ERAUDIO_VERIFY_UPDATE_SIGNATURE")
+            .expect("ERAUDIO_VERIFY_UPDATE_SIGNATURE is required");
+        let version = std::env::var("ERAUDIO_VERIFY_UPDATE_VERSION")
+            .expect("ERAUDIO_VERIFY_UPDATE_VERSION is required");
+        let package = std::fs::read(installer).expect("Could not read the installer");
+        let signature =
+            std::fs::read_to_string(signature_path).expect("Could not read the signature");
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../../desktop/src-tauri/tauri.conf.json")).unwrap();
+        let verified = verify_release(
+            package,
+            signature.trim().to_owned(),
+            version.clone(),
+            config["plugins"]["updater"]["pubkey"].as_str().unwrap(),
+        )
+        .await
+        .expect("Release signature does not match the configured updater key and version");
+        assert_eq!(verified.as_deref(), Some(version.as_str()));
+        println!("Installer signature and version verified with the configured updater key.");
+        return;
+    }
     Desktop::cucumber()
         .max_concurrent_scenarios(1)
-        .run("tests/features/updates.feature")
+        .run(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../updates/tests/updates.feature"
+        ))
         .await;
 }

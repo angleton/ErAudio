@@ -7,4 +7,5 @@ pub mod credentials;
 pub mod desktop_auth;
 #[cfg(windows)]
 pub mod process_target;
+#[path = "../../../updates/native.rs"]
 pub mod updates;

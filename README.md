@@ -69,6 +69,8 @@ On desktop, YouTube playback pauses if the window is minimized, including while 
 Visualizer fullscreen keeps the video visible in its floating player. If the video pane scrolls mostly out of view during playback, the player floats automatically. Playback pauses when the page is in a background tab, the player cannot be kept visible, or a modal dialog opens; it does not resume automatically. Dialogs temporarily hide the player so their contents and backdrop do not cover it. **API SETUP** instead opens beside the video when space permits. If it must pause playback for lack of space, immediately closing it without another interaction resumes the same video only when the player is visible again.
 
 See the [desktop guide](./desktop/README.md) for development, build, and installer details, and the [beta release notes](https://github.com/angleton/ErAudio/releases/tag/desktop-beta-14) for known limitations.
+See [updates and release signing](./updates/README.md) for web refresh detection,
+desktop update recovery, and the GitHub Actions signing-key and publication process.
 
 ## Guides
 

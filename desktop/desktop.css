@@ -186,28 +186,3 @@
   color: #ffcc00;
   font: 12px var(--font-mono);
 }
-
-#desktop-update-status {
-  flex: none;
-  margin: 0 6px;
-  color: #ffcc00;
-  font: bold 10px var(--font-mono);
-  white-space: nowrap;
-}
-
-#desktop-update-status:focus-visible {
-  outline: 2px solid var(--accent-gold);
-  outline-offset: 2px;
-}
-
-#desktop-update-status::after {
-  overflow-wrap: anywhere;
-}
-
-.account-title:has(#desktop-update-status:not([hidden])) #account-controls {
-  flex: 2 1 0;
-}
-
-.account-title:has(#desktop-update-status:not([hidden])) .youtube-control {
-  flex: 1 1 0;
-}

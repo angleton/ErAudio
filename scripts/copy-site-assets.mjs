@@ -22,6 +22,10 @@ for (const file of appFiles) {
 await cp(join(root, 'visualizer'), join(appOutput, 'visualizer'), { recursive: true });
 await cp(join(root, 'bpm'), join(appOutput, 'bpm'), { recursive: true });
 await cp(join(root, 'skin'), join(appOutput, 'skin'), { recursive: true });
+await mkdir(join(appOutput, 'updates'), { recursive: true });
+for (const file of ['web.js', 'playback.js', 'updates.css']) {
+  await cp(join(root, 'updates', file), join(appOutput, 'updates', file));
+}
 await cp(join(root, 'privacy.html'), join(output, 'privacy.html'));
 await cp(join(root, 'privacy.html'), join(appOutput, 'privacy.html'));
 await writeFile(join(output, '.nojekyll'), '');

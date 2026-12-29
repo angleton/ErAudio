@@ -9,6 +9,9 @@ import { chromium, firefox } from 'playwright';
 const assets = new Map([
   ['/', ['index.html', 'text/html']],
   ['/app.js', ['app.js', 'text/javascript']],
+  ['/updates/web.js', ['updates/web.js', 'text/javascript']],
+  ['/updates/playback.js', ['updates/playback.js', 'text/javascript']],
+  ['/updates/updates.css', ['updates/updates.css', 'text/css']],
   ['/history.js', ['history.js', 'text/javascript']],
   ['/history-sync.js', ['history-sync.js', 'text/javascript']],
   ['/local-audio.js', ['local-audio.js', 'text/javascript']],
@@ -405,6 +408,57 @@ for (const [browserName, browserType] of [['Chromium', chromium], ['Firefox', fi
 }
 
 for (const [browserName, browserType] of [['Chromium', chromium], ['Firefox', firefox]]) {
+  test(`visualizer sharing help keeps instructions compact and exposes capture errors in ${browserName}`, async (t) => {
+    const { page } = await setup(t, () => {
+      window.shareRequests = 0;
+      Object.defineProperty(navigator, 'mediaDevices', { value: {
+        setCaptureHandleConfig() {},
+        async getDisplayMedia() {
+          window.shareRequests++;
+          throw new DOMException('Sharing canceled', 'NotAllowedError');
+        },
+      } });
+    }, { browserType });
+    const share = page.getByRole('button', { name: 'SHARE TAB AUDIO FOR VISUALIZER' });
+    const help = page.locator('#live-level-help');
+    const status = page.locator('#live-level-status');
+    const details = page.locator('#live-level-details');
+    assert.equal(await share.isEnabled(), true);
+    assert.equal(await status.isHidden(), true);
+    assert.equal(await details.isHidden(), true);
+    assert.equal(await help.getAttribute('aria-expanded'), 'false');
+    const shareBox = await share.boundingBox();
+    const helpBox = await help.boundingBox();
+    assert.ok(helpBox.x >= shareBox.x + shareBox.width && helpBox.x <= shareBox.x + shareBox.width + 12);
+    assert.equal(helpBox.y, shareBox.y);
+    const initialState = await page.evaluate(() => ytPlayer.getPlayerState());
+
+    await help.focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await help.getAttribute('aria-expanded'), 'true');
+    assert.equal(await help.getAttribute('aria-label'), 'Hide visualizer audio sharing information');
+    assert.match(await status.textContent(), /Choose this ErAudio tab and enable audio sharing/);
+    assert.equal(await status.isVisible(), true);
+    assert.match(await details.textContent(), /does not record or upload anything/);
+    assert.equal(await details.isVisible(), true);
+    await page.keyboard.press('Space');
+    assert.equal(await help.getAttribute('aria-expanded'), 'false');
+    assert.equal(await status.isHidden(), true);
+    assert.equal(await details.isHidden(), true);
+    assert.equal(await page.evaluate(() => window.shareRequests), 0);
+    assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), initialState);
+
+    await share.click();
+    await page.waitForFunction(() => !document.querySelector('#live-level-share').disabled);
+    assert.equal(await page.evaluate(() => window.shareRequests), 1);
+    assert.equal(await help.getAttribute('aria-expanded'), 'true');
+    assert.equal(await status.isVisible(), true);
+    assert.match(await status.textContent(), /tab sharing was not allowed.*Playback still works/);
+    await help.click();
+    assert.equal(await status.isHidden(), true);
+    assert.equal(await share.isEnabled(), true);
+  });
+
   test(`Space controls playback and Shift taps BPM in ${browserName}`, { timeout: 20000 }, async (t) => {
     const { page } = await setup(t, undefined, { browserType });
     await page.getByRole('button', { name: 'Open a YouTube URL or video ID' }).click();

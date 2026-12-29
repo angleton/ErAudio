@@ -2,9 +2,22 @@ name: Build and attest desktop installer
 
 on:
   workflow_dispatch:
+    inputs:
+      updater:
+        description: Sign the installer for the desktop updater
+        type: boolean
+        default: false
+      publish:
+        description: Publish the signed installer and update feed
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+
+concurrency:
+  group: desktop-release
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -14,6 +27,10 @@ jobs:
       contents: read
       id-token: write
       attestations: write
+    outputs:
+      version: ${{ steps.installer.outputs.version }}
+      installer_sha256: ${{ steps.installer.outputs.installer_sha256 }}
+      signature_sha256: ${{ steps.installer.outputs.signature_sha256 }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -32,9 +49,23 @@ jobs:
       - name: Install desktop dependencies
         working-directory: desktop
         run: npm ci
+      - name: Validate release options
+        if: inputs.publish && !inputs.updater
+        run: throw 'Publishing requires an updater-signed installer.'
       - name: Build installer without updater signing
+        if: ${{ !inputs.updater }}
         working-directory: desktop
         run: npm run build:attestable
+      - name: Build updater-signed installer
+        if: inputs.updater
+        working-directory: desktop
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if (-not $env:TAURI_SIGNING_PRIVATE_KEY) { throw 'Configure the desktop updater signing key in repository secrets.' }
+          npm run build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Locate installer
         id: installer
         shell: pwsh
@@ -44,18 +75,121 @@ jobs:
           $version = "$major.$env:GITHUB_RUN_NUMBER.$env:GITHUB_RUN_ATTEMPT"
           $installers = @(Get-ChildItem -LiteralPath $directory -Filter "*_${version}_*-setup.exe" -File)
           if ($installers.Count -ne 1) { throw 'Expected exactly one desktop installer.' }
-          if (@(Get-ChildItem -LiteralPath $directory -Filter '*.sig' -File).Count -ne 0) {
-            throw 'Unexpected updater signature in the attested build.'
+          $signature = "$($installers[0].FullName).sig"
+          if ('${{ inputs.updater }}' -eq 'true') {
+            if (-not (Test-Path -LiteralPath $signature -PathType Leaf)) { throw 'The updater signature is missing.' }
+            "signature=$signature" >> $env:GITHUB_OUTPUT
+            "signature_sha256=$((Get-FileHash -LiteralPath $signature -Algorithm SHA256).Hash)" >> $env:GITHUB_OUTPUT
+          } elseif (@(Get-ChildItem -LiteralPath $directory -Filter '*.sig' -File).Count -ne 0) {
+            throw 'Unexpected updater signature in the unsigned build.'
           }
           "path=$($installers[0].FullName)" >> $env:GITHUB_OUTPUT
+          "installer_sha256=$((Get-FileHash -LiteralPath $installers[0].FullName -Algorithm SHA256).Hash)" >> $env:GITHUB_OUTPUT
           "version=$version" >> $env:GITHUB_OUTPUT
+      - name: Verify updater signature and version
+        if: inputs.updater
+        working-directory: desktop/src-tauri
+        env:
+          ERAUDIO_VERIFY_UPDATE_INSTALLER: ${{ steps.installer.outputs.path }}
+          ERAUDIO_VERIFY_UPDATE_SIGNATURE: ${{ steps.installer.outputs.signature }}
+          ERAUDIO_VERIFY_UPDATE_VERSION: ${{ steps.installer.outputs.version }}
+        run: |
+          cargo test --test updates --locked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Attest installer
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
           subject-path: ${{ steps.installer.outputs.path }}
       - name: Upload attested installer
+        if: ${{ !inputs.updater }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: desktop-installer-${{ steps.installer.outputs.version }}
           path: ${{ steps.installer.outputs.path }}
           if-no-files-found: error
+      - name: Upload attested updater package
+        if: inputs.updater
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: desktop-updater-${{ steps.installer.outputs.version }}
+          path: |
+            ${{ steps.installer.outputs.path }}
+            ${{ steps.installer.outputs.signature }}
+          if-no-files-found: error
+  publish:
+    if: inputs.publish
+    needs: build
+    runs-on: windows-2025
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - name: Download verified updater package
+        uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4
+        with:
+          name: desktop-updater-${{ needs.build.outputs.version }}
+          path: signed-package
+      - name: Publish desktop update
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+          INSTALLER_SHA256: ${{ needs.build.outputs.installer_sha256 }}
+          SIGNATURE_SHA256: ${{ needs.build.outputs.signature_sha256 }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $installers = @(Get-ChildItem -LiteralPath 'signed-package' -Filter '*-setup.exe' -File)
+          if ($installers.Count -ne 1) { throw 'Expected exactly one verified installer.' }
+          $env:INSTALLER = $installers[0].FullName
+          $env:SIGNATURE = "$env:INSTALLER.sig"
+          if (-not (Test-Path -LiteralPath $env:SIGNATURE -PathType Leaf)) { throw 'The verified signature is missing.' }
+          if ((Get-FileHash -LiteralPath $env:INSTALLER -Algorithm SHA256).Hash -ne $env:INSTALLER_SHA256 -or
+            (Get-FileHash -LiteralPath $env:SIGNATURE -Algorithm SHA256).Hash -ne $env:SIGNATURE_SHA256) {
+            throw 'The downloaded installer or signature differs from the verified build artifact.'
+          }
+          $tag = "desktop-$env:VERSION"
+          $asset = [IO.Path]::GetFileName($env:INSTALLER)
+          gh release create $tag $env:INSTALLER $env:SIGNATURE --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --prerelease --title "ErAudio Desktop $env:VERSION" --notes 'Desktop beta update. The installer is updater-signed and has a GitHub provenance attestation; it is not Windows code-signed.'
+          if ($LASTEXITCODE -ne 0) { throw 'Could not publish the versioned desktop release.' }
+          $ErrorActionPreference = 'Continue'
+          $release = & gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/desktop-beta" 2>&1
+          $result = $LASTEXITCODE
+          $ErrorActionPreference = 'Stop'
+          if ($result -ne 0) {
+            if ("$release" -notmatch 'HTTP 404') { throw "Could not check the desktop update feed release: $release" }
+            gh release create desktop-beta --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --prerelease --title 'Desktop beta update feed' --notes 'Update feed for ErAudio Desktop. Download installers from the versioned desktop releases.'
+            if ($LASTEXITCODE -ne 0) { throw 'Could not create the desktop update feed release.' }
+            $release = & gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/desktop-beta"
+            if ($LASTEXITCODE -ne 0) { throw 'Could not inspect the desktop update feed release.' }
+          }
+          $releaseInfo = $release | ConvertFrom-Json
+          $backup = Join-Path $env:RUNNER_TEMP 'eraudio-update-feed-backup'
+          New-Item -ItemType Directory -Path $backup | Out-Null
+          $oldFeed = @($releaseInfo.assets | Where-Object { $_.name -eq 'latest.json' }).Count -gt 0
+          if ($oldFeed) {
+            gh release download desktop-beta --repo $env:GITHUB_REPOSITORY --pattern latest.json --dir $backup
+            if ($LASTEXITCODE -ne 0) { throw 'Could not back up the existing update feed.' }
+            $current = Get-Content -LiteralPath (Join-Path $backup 'latest.json') -Raw | ConvertFrom-Json
+            if ([version]$env:VERSION -le [version]$current.version) {
+              throw 'Refusing to replace the update feed with an equal or older version.'
+            }
+          }
+          $feed = Join-Path $env:RUNNER_TEMP 'latest.json'
+          $encodedAsset = [Uri]::EscapeDataString($asset)
+          $url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$tag/$encodedAsset"
+          node updates\release-feed.mjs $env:VERSION $url $env:SIGNATURE $feed
+          if ($LASTEXITCODE -ne 0) { throw 'Could not generate the desktop update feed.' }
+          gh release upload desktop-beta $feed --repo $env:GITHUB_REPOSITORY --clobber
+          if ($LASTEXITCODE -ne 0) {
+            if ($oldFeed) {
+              gh release upload desktop-beta (Join-Path $backup 'latest.json') --repo $env:GITHUB_REPOSITORY --clobber
+              if ($LASTEXITCODE -ne 0) { throw 'Update feed publication failed and its previous feed could not be restored.' }
+            }
+            throw 'Update feed publication failed. The previous feed was restored if one existed.'
+          }

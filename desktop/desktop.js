@@ -58,39 +58,8 @@
     }
   }
 
-  let updateCheckInFlight = false;
-  function showUpdateStatus(label, message) {
-    let notice = document.querySelector('#desktop-update-status');
-    if (!notice && !message) return;
-    if (!notice) {
-      notice = document.createElement('span');
-      notice.id = 'desktop-update-status';
-      notice.className = 'tooltip-target';
-      notice.tabIndex = 0;
-      notice.setAttribute('role', 'status');
-      document.querySelector('#account-controls').after(notice);
-    }
-    notice.hidden = !message;
-    notice.textContent = label;
-    notice.dataset.tooltip = message;
-    notice.setAttribute('aria-label', message);
-  }
-
-  async function checkForUpdates() {
-    if (updateCheckInFlight) return;
-    updateCheckInFlight = true;
-    try {
-      const version = await invoke('desktop_check_updates');
-      showUpdateStatus(version ? 'UPD READY' : '', version
-        ? `Desktop update ${version} is downloaded and verified. Automatic installation is not available yet.`
-        : '');
-    } catch (error) {
-      console.warn('Could not check for a desktop update.', error);
-      showUpdateStatus('UPD !', `Could not check or download desktop updates: ${error}. ErAudio will retry in an hour.`);
-    } finally {
-      updateCheckInFlight = false;
-    }
-  }
+  const updates = window.ErAudioDesktopUpdates;
+  if (!updates) throw new Error('The desktop update integration is unavailable.');
 
   window.ErAudioDesktop = {
     requiresVisiblePlayer: true,
@@ -107,6 +76,9 @@
     googleCommit() { return invoke('desktop_google_commit'); },
     googleRefresh() { return invoke('desktop_google_refresh'); },
     googleSignOut() { return invoke('desktop_google_sign_out'); },
+    appVersion: updates.appVersion,
+    installUpdate: updates.installUpdate,
+    setUpdateHandler: updates.setUpdateHandler,
   };
 
   titlebar.after(document.querySelector('#login-notice'));
@@ -114,7 +86,7 @@
   window.addEventListener('DOMContentLoaded', () => {
     void initializeTitlebar();
     invoke('desktop_frontend_ready').catch(warn);
-    void checkForUpdates();
-    window.setInterval(checkForUpdates, 60 * 60 * 1000);
+    void updates.checkForUpdates();
+    window.setInterval(updates.checkForUpdates, 60 * 60 * 1000);
   }, { once: true });
 })();

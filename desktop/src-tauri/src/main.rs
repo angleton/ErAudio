@@ -4,13 +4,15 @@
 use eraudio_desktop::capture::Capture;
 #[cfg(windows)]
 use eraudio_desktop::desktop_auth::{Credentials, DesktopAuth};
-use eraudio_desktop::updates::{UpdateStager, download_client};
+use eraudio_desktop::updates::UpdateStager;
 use eraudio_desktop_core::telemetry::{Event, Log, Metric};
 use serde::Deserialize;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 use tauri::{Manager, RunEvent, State, WindowEvent};
-use tauri_plugin_updater::UpdaterExt;
+
+#[path = "../../../updates/commands.rs"]
+mod update_commands;
 
 #[cfg(windows)]
 mod webview;
@@ -81,20 +83,6 @@ async fn desktop_frontend_ready(
         .await
         .map_err(|error| error.to_string())?
         .map_err(|error| error.to_string())
-}
-
-#[tauri::command]
-async fn desktop_check_updates(
-    app: tauri::AppHandle,
-    stager: State<'_, UpdateStager>,
-) -> Result<Option<String>, String> {
-    let updater = app
-        .updater_builder()
-        .timeout(Duration::from_secs(30))
-        .build()
-        .map_err(|error| error.to_string())?;
-    let version = app.package_info().version.to_string();
-    stager.check(&updater, &download_client(&version)?).await
 }
 
 #[cfg(windows)]
@@ -334,7 +322,9 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             desktop_event,
             desktop_frontend_ready,
-            desktop_check_updates,
+            update_commands::desktop_check_updates,
+            update_commands::desktop_app_version,
+            update_commands::desktop_install_update,
             desktop_titlebar_ready,
             desktop_open_support_link,
             desktop_capture_supported,
@@ -350,7 +340,7 @@ fn main() {
     let builder = builder.invoke_handler(tauri::generate_handler![
         desktop_event,
         desktop_frontend_ready,
-        desktop_check_updates
+        update_commands::desktop_check_updates
     ]);
     let app = builder
         .build(tauri::generate_context!())

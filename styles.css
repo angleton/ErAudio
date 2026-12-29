@@ -520,23 +520,6 @@ body {
   gap: 4px;
 }
 
-.update-available:not([hidden]) {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 2px;
-  border: 0;
-  background: transparent;
-  color: #63ed78;
-  font: bold 15px/1 var(--font-mono);
-  cursor: pointer;
-  text-shadow: 0 0 4px #63ed78;
-}
-
-.update-available:not([hidden]):hover {
-  color: #c1ffc9;
-}
-
 .pane-title {
   position: relative;
   padding-inline-end: 26px;
@@ -1033,8 +1016,12 @@ body {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 4px 8px;
+}
+
+#live-level-help-panel p {
+  margin: 4px 0 0;
 }
 
 #live-level-share:disabled {

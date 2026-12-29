@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildEnvironment, containsPrivateBuildPath, privateBuildPaths } from './build-privacy.mjs';
-import { workflowVersion } from './build-version.mjs';
+import { workflowVersion } from '../../updates/build-version.mjs';
 
 const attestable = process.argv.length === 3 && process.argv[2] === '--no-updater-signature';
 if ((!attestable && process.argv.length !== 2) || process.env.CARGO_BUILD_TARGET) {

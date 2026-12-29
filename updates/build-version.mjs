@@ -1,4 +1,4 @@
-import config from '../src-tauri/tauri.conf.json' with { type: 'json' };
+import config from '../desktop/src-tauri/tauri.conf.json' with { type: 'json' };
 
 export function workflowVersion(env) {
   if (env.GITHUB_ACTIONS !== 'true') return null;

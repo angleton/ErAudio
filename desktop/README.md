@@ -167,6 +167,10 @@ a secure, recoverable backup. Losing it prevents existing installations from
 accepting updates signed by a replacement. Update signing is separate from
 Windows code signing.
 
+See [updates and release signing](../updates/README.md) for how this key becomes
+the GitHub Actions signing secret, how the bundled public key verifies releases,
+and how to publish the update feed.
+
 The app writes bounded local JSONL diagnostics to a `logs` folder next to its
 executable; these logs exclude credentials, audio, and listening-history
 details. Logging failures during startup and playback are displayed in the app.
@@ -219,40 +223,30 @@ required. To test a release executable instead, first build it with
 and set `$env:ERAUDIO_DESKTOP_CAPTURE_BUILD = 'release'` before running the
 test; remove that environment variable afterward.
 
-The desktop app checks its beta update feed at startup and hourly. It
-downloads and verifies an available update in the background, retaining it in
-memory while the app runs and retrying failed checks. Account-specific
-checkpoints can save paused playback details and listening-history state across
-restarts, but they are not yet connected to installation or playback
-restoration. No automatic update will be applied, and the update feed has not
-yet been published. Update errors and downloaded updates appear as a compact
-title-bar status; hover over or keyboard-focus it for details.
+## Desktop updates
 
-## Desktop installer provenance
+The current source checks its beta update feed at startup and hourly. It
+downloads and verifies updates in the background without interrupting playback.
+Select **UPD READY** and confirm to pause playback, save its position and
+listening session, and start the installer. ErAudio reopens paused; press Play
+to continue. Updates are never installed without confirmation. **UPD !** shows
+the error on hover or keyboard focus; a previously verified update remains
+available to retry.
 
-The manually started **Build and attest desktop installer** GitHub Actions
-workflow builds from `main`, creates a GitHub provenance attestation, and
-uploads the installer as a workflow artifact. It does not publish a release or
-use the private updater-signing key. After downloading an installer from a
-release or workflow run, verify its provenance with:
+History recovery is tied to the account and version that prepared it. If the
+account does not reconnect automatically, sign in to that same account before
+starting different playback. For a local MP3 or WAV, select the same file again
+when prompted to play; files themselves are not retained across restarts. If
+the installer is canceled, reopen ErAudio to recover the paused session.
+If playback or the account changes before recovery completes, ErAudio reports
+the conflict rather than restoring into the wrong session.
 
-```powershell
-gh attestation verify 'path\to\ErAudio Desktop_setup.exe' -R angleton/ErAudio --signer-workflow angleton/ErAudio/.github/workflows/desktop-attestation.yml --source-ref refs/heads/main
-```
+The published beta 14 does not include this installation control. Install a
+newer release manually first. A signed feed must also be published before
+updates can be offered; the installed update journey has not yet been verified.
 
-The workflow generates a desktop version from its GitHub Actions run number and
-attempt (`2.<run>.<attempt>`); the version appears in the artifact and
-installer names. Versions order by run number, then attempt: an old run retried
-later is still older than a newer run. Local builds retain the version in the
-desktop configuration (`2.0.0`). The major component comes from that same
-configuration, including the workflow's installer lookup. GitHub release
-tags/titles are separate from this installer version; Desktop 2 releases can
-use `desktop-v2...` tags without changing web build-ID-based update detection.
-For a future updater release, download and verify the
-attested workflow artifact, then sign that exact installer locally using
-`npm --prefix desktop exec -- tauri signer sign --app-version <version> --private-key-path <private-key-path> <installer>`
-from the repository root. The signing version must match the generated
-installer version. Publish the unchanged installer and its detached `.sig`;
-rebuilding, Windows code-signing, or otherwise changing the installer after
-attestation invalidates the attestation. Update signing and GitHub provenance
-attestations do not establish that the installer is malware-free.
+Updater code and dedicated tests live in [updates/](../updates/README.md).
+Its README explains download verification, playback/history recovery, installer
+handoff, the GitHub Actions private signing-key secret, generated versions,
+provenance verification, publication/rollback, and automated and installed-app
+checks.

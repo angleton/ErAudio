@@ -59,6 +59,13 @@ Signing out should not silently delete listening history, and uninstalling shoul
 
 ## Updates should respect what is playing
 
+**December 29 update:** The source now includes confirmed update installation
+and paused playback/history recovery, with signing and publication paths in
+GitHub Actions. [The desktop updater follow-up](/blog/eraudio-desktop-updates/)
+explains that work and the signing key in more detail. Production signing-secret
+configuration, signed-feed publication, and an installed-app upgrade test still
+need to be completed; the original description below records the earlier beta.
+
 An installer is only the beginning of a desktop app. Updates need to be trustworthy, and I do not want them restarting the player in the middle of a set. We settled on checking for updates at startup and periodically, downloading them in the background, and aiming to apply them while playback is paused.
 
 The prototype can download and verify a signed update, but automatic installation is deliberately disabled for now. A Windows installer may have to close the app, so the remaining work includes restoring the video, position, playback state, and speed, as well as preserving the listening-history session without counting a play twice. That needs to work across sign-in choices and failures, not just in the happy path. The update feed and the full install-and-restore journey still need to be completed and tested.

@@ -9,6 +9,7 @@
   <meta name="eraudio-build" content="">
   <title>ErAudio - Audio-first YouTube Player</title>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="updates/updates.css">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script src="history.js" defer></script>
   <script src="history-sync.js" defer></script>
@@ -18,6 +19,8 @@
   <script src="visualizer/drawn-spectrum.js" defer></script>
   <script src="skin/vendor/fflate.js" defer></script>
   <script src="skin/skin.js" defer></script>
+  <script src="updates/web.js" defer></script>
+  <script src="updates/playback.js" defer></script>
   <script src="app.js" defer></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -175,10 +178,13 @@
           </div>
           <div id="live-level-setup">
             <div class="live-level-actions">
-              <p id="live-level-status" role="status">Enable the visualizer and BPM by sharing tab audio. Click Share Tab Audio for Visualizer or press Play for the first time. Choose this ErAudio tab and enable audio sharing.</p>
               <button class="pl-btn" id="live-level-share" type="button" disabled>SHARE TAB AUDIO FOR VISUALIZER</button>
+              <button class="pl-btn" id="live-level-help" type="button" aria-label="Show visualizer audio sharing information" aria-controls="live-level-help-panel" aria-expanded="false">?</button>
             </div>
-            <p id="live-level-details">The browser shares tab audio and video. ErAudio discards the video and measures frequency levels locally. The visualizer does not record or upload anything.</p>
+            <div id="live-level-help-panel" hidden>
+              <p id="live-level-status" role="status">Enable the visualizer and BPM by sharing tab audio. Click Share Tab Audio for Visualizer or press Play for the first time. Choose this ErAudio tab and enable audio sharing.</p>
+              <p id="live-level-details">The browser shares tab audio and video. ErAudio discards the video and measures frequency levels locally. The visualizer does not record or upload anything.</p>
+            </div>
           </div>
         </div>
       </div>

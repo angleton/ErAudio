@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 use tauri::async_runtime::Mutex;
 use tauri_plugin_updater::{Update, Updater};
 
@@ -11,7 +11,7 @@ struct StagedUpdate {
 
 #[derive(Default)]
 pub struct UpdateStager {
-    staged: Mutex<Option<StagedUpdate>>,
+    staged: Arc<Mutex<Option<StagedUpdate>>>,
 }
 
 impl UpdateStager {
@@ -46,6 +46,28 @@ impl UpdateStager {
         let version = update.version.clone();
         *staged = Some(StagedUpdate { update, bytes });
         Ok(Some(version))
+    }
+
+    pub async fn install(&self, version: &str) -> Result<(), String> {
+        let staged = Arc::clone(&self.staged);
+        let version = version.to_owned();
+        tauri::async_runtime::spawn_blocking(move || {
+            let staged = staged.blocking_lock();
+            let candidate = staged
+                .as_ref()
+                .ok_or("No desktop update is ready to install.")?;
+            if candidate.update.version != version {
+                return Err(
+                    "The ready desktop update has changed. Check for updates again.".into(),
+                );
+            }
+            candidate
+                .update
+                .install(&candidate.bytes)
+                .map_err(|error| format!("The desktop update installer failed to start: {error}"))
+        })
+        .await
+        .map_err(|error| format!("The desktop update installer failed to start: {error}"))?
     }
 }
 

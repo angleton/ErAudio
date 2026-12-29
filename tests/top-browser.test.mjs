@@ -27,6 +27,10 @@ async function serve(t, handler) {
 const assets = new Map([
   ['/', ['index.html', 'text/html']],
   ['/app.js', ['app.js', 'text/javascript']],
+  ['/updates/web.js', ['updates/web.js', 'text/javascript']],
+  ['/updates/playback.js', ['updates/playback.js', 'text/javascript']],
+  ['/updates/desktop.js', ['updates/desktop.js', 'text/javascript']],
+  ['/updates/updates.css', ['updates/updates.css', 'text/css']],
   ['/history.js', ['history.js', 'text/javascript']],
   ['/history-sync.js', ['history-sync.js', 'text/javascript']],
   ['/local-audio.js', ['local-audio.js', 'text/javascript']],
@@ -39,6 +43,379 @@ const assets = new Map([
   ['/styles.css', ['styles.css', 'text/css']],
 ]);
 
+test('desktop update pauses, checkpoints, and restores a listening session', async (t) => {
+  const origin = await serve(t, async (req, res) => {
+    if (req.url === '/desktop') {
+      const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+      return res.writeHead(200, { 'Content-Type': 'text/html' }).end(html.replace(
+        '<script src="app.js" defer></script>',
+        '<link rel="stylesheet" href="desktop.css"><script src="updates/desktop.js" defer></script><script src="desktop.js" defer></script><script src="app.js" defer></script>',
+      ));
+    }
+    const asset = {
+      '/desktop.css': ['desktop/desktop.css', 'text/css'],
+      '/desktop.js': ['desktop/desktop.js', 'text/javascript'],
+    }[req.url] || assets.get(req.url);
+    if (!asset) return res.writeHead(404).end();
+    const [file, type] = asset;
+    res.writeHead(200, { 'Content-Type': type }).end(await readFile(new URL(`../${file}`, import.meta.url)));
+  });
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  async function openUpdatePage({ failInstall = false, cancelInstaller = false } = {}) {
+    const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+    await page.route('**/*', (route) => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+    await page.addInitScript(({ failInstall, cancelInstaller }) => {
+      window.confirm = () => !window.cancelUpdate;
+      window.updateInstalls = 0;
+      window.__TAURI__ = { core: { invoke: async (command, args) => {
+        if (command === 'desktop_titlebar_ready') return true;
+        if (command === 'desktop_check_updates') return '2.21.1';
+        if (command === 'desktop_app_version') return localStorage.getItem('test:installed') || '2.20.1';
+        if (command === 'desktop_install_update') {
+          window.updateInstalls++;
+          if (failInstall) throw new Error('test installer failed');
+          if (!cancelInstaller) localStorage.setItem('test:installed', args.version);
+          else localStorage.setItem('test:installer-started', 'true');
+          return new Promise(() => {});
+        }
+      } } };
+    }, { failInstall, cancelInstaller });
+    await page.goto(`${origin}/desktop`);
+    await page.locator('#desktop-update-status[aria-disabled="false"]').waitFor();
+    return page;
+  }
+  const page = await openUpdatePage();
+  await page.evaluate(async () => {
+    await localHistoryReady;
+    window.YT = { PlayerState: { ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3, CUED: 5 } };
+    window.updatePlayer = { state: 1, position: 8, pauses: 0 };
+    playingTrack = { videoId: 'abcdefghijk', title: 'Update test', duration: '1:00' };
+    ytReady = true;
+    ytPlayer = {
+      getPlayerState: () => window.updatePlayer.state,
+      getVideoData: () => ({ video_id: 'abcdefghijk' }),
+      getCurrentTime: () => window.updatePlayer.position,
+      getDuration: () => 60,
+      getPlaybackRate: () => 1,
+      setPlaybackRate() {},
+      pauseVideo() {
+        window.updatePlayer.pauses++;
+        setTimeout(() => { window.updatePlayer.state = 2; }, 100);
+      },
+    };
+    const start = Date.now() - 8000;
+    listeningHistory.update({ videoId: 'abcdefghijk', position: 0, playing: true, now: start });
+    listeningHistory.update({ videoId: 'abcdefghijk', position: 8, playing: true, now: start + 8000 });
+  });
+  await page.locator('#desktop-update-status').click();
+  await page.waitForFunction(() => localStorage.getItem('test:installed') === '2.21.1');
+  const before = await page.evaluate(async () => {
+    const marker = JSON.parse(localStorage.getItem('eraudio:desktop-update'));
+    const checkpoint = await listeningHistory.loadUpdateCheckpoint(marker.target);
+    return { marker, checkpoint, paused: window.updatePlayer.state, pauses: window.updatePlayer.pauses };
+  });
+  assert.equal(before.paused, 2);
+  assert.ok(before.pauses > 0);
+  assert.equal(before.checkpoint.playback.position, 8);
+  assert.equal(before.checkpoint.checkpoint.session.counted, true);
+  await page.reload();
+  await page.waitForFunction(() => desktopUpdateStartup === null && desktopRecoveredCheckpoint);
+  await page.reload();
+  await page.waitForFunction(() => desktopUpdateStartup === null && desktopRecoveredCheckpoint);
+  const after = await page.evaluate(async () => {
+    const restored = { track: playingTrack.videoId, cue: desktopUpdateCue, current: listeningHistory.current,
+      session: listeningHistory.session, history: await listeningHistory.getAll() };
+    const now = Date.now();
+    discardRecoveredDesktopUpdate();
+    listeningHistory.update({ videoId: 'abcdefghijk', position: 8, playing: true, now });
+    listeningHistory.update({ videoId: 'abcdefghijk', position: 13, playing: true, now: now + 5000 });
+    listeningHistory.close(now + 5000);
+    restored.resumed = await listeningHistory.getAll();
+    return restored;
+  });
+  assert.equal(after.track, 'abcdefghijk');
+  assert.equal(after.cue.position, 8);
+  assert.equal(after.current, null);
+  assert.equal(after.session.id, before.checkpoint.checkpoint.session.id);
+  assert.equal(after.resumed.videos[0].plays, 1);
+  assert.deepEqual(after.resumed.spans.map(({ start, end }) => [start, end]), [[0, 13]]);
+
+  await t.test('cancellation and installer errors leave playback data intact', async () => {
+    const failure = await openUpdatePage({ failInstall: true });
+    await failure.evaluate(() => { window.cancelUpdate = true; });
+    await failure.locator('#desktop-update-status').click();
+    assert.equal(await failure.evaluate(() => window.updateInstalls), 0);
+    const sessionId = await failure.evaluate(async () => {
+      window.cancelUpdate = false;
+      await localHistoryReady;
+      window.YT = { PlayerState: { ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3, CUED: 5 } };
+      playingTrack = { videoId: 'abcdefghijk', title: 'Update test', duration: '1:00' };
+      ytReady = true;
+      ytPlayer = { getPlayerState: () => 2, getVideoData: () => ({ video_id: 'abcdefghijk' }),
+        getCurrentTime: () => 3, getDuration: () => 60, getPlaybackRate: () => 1 };
+      const now = Date.now() - 3000;
+      listeningHistory.update({ videoId: 'abcdefghijk', position: 0, playing: true, now });
+      listeningHistory.update({ videoId: 'abcdefghijk', position: 3, playing: true, now: now + 3000 });
+      listeningHistory.close(now + 3000);
+      return listeningHistory.session.id;
+    });
+    await failure.locator('#desktop-update-status').click();
+    await failure.waitForFunction(() => document.querySelector('#desktop-update-status').textContent === 'UPD !');
+    const result = await failure.evaluate(async () => ({
+      marker: localStorage.getItem('eraudio:desktop-update'),
+      checkpoint: await listeningHistory.loadUpdateCheckpoint('2.21.1'),
+      installs: window.updateInstalls,
+      dialog: Boolean(document.querySelector('dialog:modal')),
+      session: listeningHistory.session,
+      end: listeningHistory.last.end,
+    }));
+    assert.equal(result.installs, 1);
+    assert.equal(result.marker, null);
+    assert.equal(result.checkpoint, null);
+    assert.equal(result.dialog, false);
+    assert.equal(result.session.id, sessionId);
+    assert.equal(result.end, 3);
+    assert.match(await failure.locator('#desktop-update-status').getAttribute('aria-label'), /test installer failed/i);
+    await failure.close();
+  });
+
+  await t.test('unconfirmed YouTube pause cannot start the installer', async () => {
+    const stuck = await openUpdatePage();
+    await stuck.evaluate(async () => {
+      await localHistoryReady;
+      window.YT = { PlayerState: { ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3, CUED: 5 } };
+      playingTrack = { videoId: 'abcdefghijk', title: 'Update test', duration: '1:00' };
+      ytReady = true;
+      ytPlayer = { getPlayerState: () => 1, getVideoData: () => ({ video_id: 'abcdefghijk' }),
+        getCurrentTime: () => 2, getDuration: () => 60, getPlaybackRate: () => 1, pauseVideo() {} };
+    });
+    await stuck.locator('#desktop-update-status').click();
+    await stuck.waitForFunction(() => document.querySelector('#desktop-update-status').textContent === 'UPD !');
+    assert.equal(await stuck.evaluate(() => window.updateInstalls), 0);
+    assert.equal(await stuck.evaluate(() => localStorage.getItem('eraudio:desktop-update')), null);
+    assert.match(await stuck.locator('#desktop-update-status').getAttribute('aria-label'), /did not confirm/i);
+    await stuck.close();
+  });
+
+  await t.test('history changes during the update prevent installation', async () => {
+    const changed = await openUpdatePage();
+    await changed.evaluate(async () => {
+      await localHistoryReady;
+      const save = listeningHistory.saveUpdateCheckpoint.bind(listeningHistory);
+      listeningHistory.saveUpdateCheckpoint = async (...args) => {
+        const id = await save(...args);
+        window.checkpointSaved = true;
+        await new Promise((resolve) => { window.releaseCheckpoint = resolve; });
+        return id;
+      };
+    });
+    await changed.locator('#desktop-update-status').click();
+    await changed.waitForFunction(() => window.checkpointSaved);
+    await changed.evaluate(() => {
+      listeningHistory.endSession();
+      window.releaseCheckpoint();
+    });
+    await changed.waitForFunction(() => document.querySelector('#desktop-update-status').textContent === 'UPD !');
+    const state = await changed.evaluate(async () => ({
+      installs: window.updateInstalls,
+      marker: localStorage.getItem('eraudio:desktop-update'),
+      checkpoint: await listeningHistory.loadUpdateCheckpoint('2.21.1'),
+    }));
+    assert.deepEqual(state, { installs: 0, marker: null, checkpoint: null });
+    assert.match(await changed.locator('#desktop-update-status').getAttribute('aria-label'), /changed while saving/i);
+    await changed.close();
+  });
+
+  await t.test('failed recovery cleanup blocks playback until restart', async () => {
+    const cleanup = await openUpdatePage({ failInstall: true });
+    await cleanup.evaluate(async () => {
+      await localHistoryReady;
+      const remove = Storage.prototype.removeItem;
+      Storage.prototype.removeItem = function removeItem(key) {
+        if (key === 'eraudio:desktop-update') throw new Error('test local storage failure');
+        return remove.call(this, key);
+      };
+      listeningHistory.discardUpdateCheckpoint = async () => { throw new Error('test history failure'); };
+    });
+    await cleanup.locator('#desktop-update-status').click();
+    await cleanup.waitForFunction(() => document.querySelector('dialog:modal')?.textContent.includes('Close and reopen'));
+    assert.notEqual(await cleanup.evaluate(() => localStorage.getItem('eraudio:desktop-update')), null);
+    await cleanup.reload();
+    await cleanup.waitForFunction(() => desktopUpdateStartup === null && desktopRecoveredCheckpoint);
+    assert.match(await cleanup.locator('#playback-warning').innerText(), /not installed/i);
+    await cleanup.close();
+  });
+
+  await t.test('canceling the Windows installer restores the old version paused', async () => {
+    const canceled = await openUpdatePage({ cancelInstaller: true });
+    await canceled.evaluate(async () => {
+      await localHistoryReady;
+      window.YT = { PlayerState: { ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3, CUED: 5 } };
+      playingTrack = { videoId: 'abcdefghijk', title: 'Update test', duration: '1:00' };
+      ytReady = true;
+      ytPlayer = { getPlayerState: () => 2, getVideoData: () => ({ video_id: 'abcdefghijk' }),
+        getCurrentTime: () => 3, getDuration: () => 60, getPlaybackRate: () => 1 };
+      const now = Date.now() - 3000;
+      listeningHistory.update({ videoId: 'abcdefghijk', position: 0, playing: true, now });
+      listeningHistory.update({ videoId: 'abcdefghijk', position: 3, playing: true, now: now + 3000 });
+      listeningHistory.close(now + 3000);
+    });
+    await canceled.locator('#desktop-update-status').click();
+    await canceled.waitForFunction(() => localStorage.getItem('test:installer-started') === 'true');
+    await canceled.reload();
+    await canceled.waitForFunction(() => desktopUpdateStartup === null && desktopRecoveredCheckpoint);
+    assert.equal(await canceled.evaluate(() => desktopUpdateCue.position), 3);
+    assert.match(await canceled.locator('#playback-warning').innerText(), /not installed.*restored paused/i);
+    await canceled.close();
+  });
+
+  await t.test('account recovery waits for the matching account', async () => {
+    const accountPage = await openUpdatePage();
+    await accountPage.evaluate(async () => {
+      const store = new ErAudioHistory.ListeningHistory('eraudio-history-test-account-1');
+      await store.init();
+      const now = Date.now();
+      store.update({ videoId: 'abcdefghijk', position: 0, playing: true, now });
+      store.update({ videoId: 'abcdefghijk', position: 3, playing: true, now: now + 3000 });
+      store.close(now + 3000);
+      const id = await store.saveUpdateCheckpoint('2.21.1', {
+        videoId: 'abcdefghijk', title: 'Private test', duration: '1:00', local: false,
+        state: 'paused', position: 3, speed: 1,
+      });
+      localStorage.setItem('eraudio:desktop-update', JSON.stringify({
+        target: '2.21.1', origin: '2.20.1', dbName: store.dbName, id,
+      }));
+      localStorage.setItem('test:installed', '2.21.1');
+      store.closeDatabase();
+    });
+    await accountPage.reload();
+    await accountPage.waitForFunction(() => document.querySelector('#playback-warning').textContent.includes('same history account'));
+    await accountPage.evaluate(async () => {
+      const wrong = new ErAudioHistory.ListeningHistory('eraudio-history-other-account-1');
+      await wrong.init();
+      changeHistoryStore(wrong);
+    });
+    await accountPage.waitForFunction(() => !desktopUpdateRestoring);
+    assert.notEqual(await accountPage.evaluate(() => localStorage.getItem('eraudio:desktop-update')), null);
+    assert.equal(await accountPage.evaluate(() => listeningHistory.session), null);
+    await accountPage.evaluate(async () => {
+      const correct = new ErAudioHistory.ListeningHistory('eraudio-history-test-account-1');
+      await correct.init();
+      changeHistoryStore(correct);
+    });
+    await accountPage.waitForFunction(() => desktopUpdateStartup === null && desktopRecoveredCheckpoint);
+    const recovered = await accountPage.evaluate(() => ({
+      id: listeningHistory.session.id, counted: listeningHistory.session.counted,
+      track: playingTrack.videoId, position: desktopUpdateCue.position,
+    }));
+    assert.equal(recovered.counted, false);
+    assert.equal(recovered.track, 'abcdefghijk');
+    assert.equal(recovered.position, 3);
+    await accountPage.evaluate(() => {
+      const now = Date.now();
+      listeningHistory.update({ videoId: 'abcdefghijk', position: 3, playing: true, now });
+      listeningHistory.update({ videoId: 'abcdefghijk', position: 4, playing: true, now: now + 1000 });
+      settleRecoveredListening();
+    });
+    assert.notEqual(await accountPage.evaluate(() => localStorage.getItem('eraudio:desktop-update')), null);
+    await accountPage.evaluate(() => {
+      const span = listeningHistory.current;
+      listeningHistory.update({ videoId: 'abcdefghijk', position: 6, playing: true, now: span.lastTick + 2000 });
+      settleRecoveredListening();
+    });
+    await accountPage.waitForFunction(() => localStorage.getItem('eraudio:desktop-update') === null);
+    const savedHistory = await accountPage.evaluate(() => listeningHistory.getAll());
+    assert.equal(savedHistory.videos[0].plays, 1);
+    assert.deepEqual(savedHistory.spans.map(({ start, end }) => [start, end]), [[0, 6]]);
+    await accountPage.close();
+  });
+
+  await t.test('playback before account reconnection is not replaced by stale recovery', async () => {
+    const changed = await openUpdatePage();
+    await changed.evaluate(async () => {
+      const store = new ErAudioHistory.ListeningHistory('eraudio-history-pending-account-1');
+      await store.init();
+      const id = await store.saveUpdateCheckpoint('2.21.1', {
+        videoId: 'abcdefghijk', title: 'Private test', duration: '1:00', local: false,
+        state: 'paused', position: 3, speed: 1,
+      });
+      localStorage.setItem('eraudio:desktop-update', JSON.stringify({
+        target: '2.21.1', origin: '2.20.1', dbName: store.dbName, id,
+      }));
+      localStorage.setItem('test:installed', '2.21.1');
+      store.closeDatabase();
+    });
+    await changed.reload();
+    await changed.waitForFunction(() => document.querySelector('#playback-warning').textContent.includes('same history account'));
+    await changed.evaluate(async () => {
+      localHistory.update({ videoId: 'lmnopqrstuv', position: 0, playing: true });
+      localHistory.close();
+      const store = new ErAudioHistory.ListeningHistory('eraudio-history-pending-account-1');
+      await store.init();
+      changeHistoryStore(store);
+    });
+    await changed.waitForFunction(() => document.querySelector('#playback-warning').textContent.includes('Playback changed'));
+    assert.notEqual(await changed.evaluate(() => localStorage.getItem('eraudio:desktop-update')), null);
+    assert.equal(await changed.evaluate(() => listeningHistory.session), null);
+    await changed.close();
+  });
+
+  await t.test('a local file is reselected before continuing the same session', async () => {
+    const localPage = await openUpdatePage();
+    const externalRequests = [];
+    localPage.on('request', (request) => {
+      if (new URL(request.url()).origin !== origin) externalRequests.push(request.url());
+    });
+    const audio = await readFile(new URL('./fixtures/tone.mp3', import.meta.url));
+    const expectedSession = await localPage.evaluate(async (bytes) => {
+      await localHistoryReady;
+      const file = new File([new Uint8Array(bytes)], 'tone.mp3', { type: 'audio/mpeg' });
+      const { videoId, source } = await ErAudioLocalAudio.identify(file);
+      const now = Date.now();
+      listeningHistory.update({ videoId, position: 0, playing: true, now,
+        getMeta: () => ({ videoId, title: 'tone.mp3', source }) });
+      listeningHistory.update({ videoId, position: 0.3, playing: true, now: now + 300 });
+      listeningHistory.close(now + 300);
+      const session = listeningHistory.session.id;
+      const id = await listeningHistory.saveUpdateCheckpoint('2.21.1', {
+        videoId, title: 'tone.mp3', duration: '0:01', local: false,
+        state: 'paused', position: 0.3, speed: 1, source,
+      });
+      localStorage.setItem('eraudio:desktop-update', JSON.stringify({
+        target: '2.21.1', origin: '2.20.1', dbName: listeningHistory.dbName, id,
+      }));
+      localStorage.setItem('test:installed', '2.21.1');
+      localStorage.setItem('eraudio:youtube-credentials', JSON.stringify({ googleClientId: '', youtubeApiKey: 'test-key' }));
+      return session;
+    }, Array.from(audio));
+    await localPage.reload();
+    await localPage.waitForFunction(() => desktopUpdateStartup === null && desktopRecoveredCheckpoint);
+    assert.equal(externalRequests.some((url) => url.includes('file_')), false);
+    assert.equal(await localPage.evaluate(() => localAudio.paused), true);
+    await localPage.waitForTimeout(300);
+    assert.equal(await localPage.evaluate(() => displayedPosition), 0.3);
+    assert.equal(await localPage.evaluate(() => listeningHistory.session.id), expectedSession);
+    const chooserPromise = localPage.waitForEvent('filechooser');
+    await localPage.locator('.transport-btn[data-action="play"]').click();
+    const chooser = await chooserPromise;
+    const wrong = Buffer.from(audio);
+    wrong[wrong.length - 1] ^= 1;
+    await chooser.setFiles({ name: 'different.mp3', mimeType: 'audio/mpeg', buffer: wrong });
+    await localPage.waitForFunction(() => document.querySelector('#local-audio-status').textContent.includes('does not match'));
+    assert.equal(await localPage.evaluate(() => listeningHistory.session.id), expectedSession);
+    assert.notEqual(await localPage.evaluate(() => localStorage.getItem('eraudio:desktop-update')), null);
+    const retryPromise = localPage.waitForEvent('filechooser');
+    await localPage.locator('.transport-btn[data-action="play"]').click();
+    const retry = await retryPromise;
+    await retry.setFiles({ name: 'tone.mp3', mimeType: 'audio/mpeg', buffer: audio });
+    await localPage.waitForFunction(() => !localAudio.paused && localAudio.currentTime >= 0.3);
+    assert.equal(await localPage.evaluate(() => listeningHistory.session.id), expectedSession);
+    await localPage.evaluate(() => localAudio.pause());
+    await localPage.close();
+  });
+});
+
 for (const [name, engine] of [['chromium', chromium], ['firefox', firefox]]) {
   test(`API setup preserves playback and resumes only an accidental pause (${name})`, async (t) => {
     const origin = await serve(t, async (req, res) => {
@@ -46,7 +423,7 @@ for (const [name, engine] of [['chromium', chromium], ['firefox', firefox]]) {
         const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
         return res.writeHead(200, { 'Content-Type': 'text/html' }).end(html.replace(
           '<script src="app.js" defer></script>',
-          '<link rel="stylesheet" href="desktop.css"><script src="desktop.js" defer></script><script src="app.js" defer></script>',
+          '<link rel="stylesheet" href="desktop.css"><script src="updates/desktop.js" defer></script><script src="desktop.js" defer></script><script src="app.js" defer></script>',
         ));
       }
       const asset = {
@@ -235,7 +612,7 @@ test('desktop TOP keeps its collapse control beside the native window controls',
       const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
       return res.writeHead(200, { 'Content-Type': 'text/html' }).end(html.replace(
         '<script src="app.js" defer></script>',
-        '<link rel="stylesheet" href="desktop.css"><script src="desktop.js" defer></script><script src="app.js" defer></script>',
+        '<link rel="stylesheet" href="desktop.css"><script src="updates/desktop.js" defer></script><script src="desktop.js" defer></script><script src="app.js" defer></script>',
       ));
     }
     const asset = {
@@ -384,7 +761,7 @@ test('desktop floats VID and pauses playback when the player is not visible', as
       const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
       return res.writeHead(200, { 'Content-Type': 'text/html' }).end(html.replace(
         '<script src="app.js" defer></script>',
-        '<link rel="stylesheet" href="desktop.css"><script src="desktop.js" defer></script><script src="app.js" defer></script>',
+        '<link rel="stylesheet" href="desktop.css"><script src="updates/desktop.js" defer></script><script src="desktop.js" defer></script><script src="app.js" defer></script>',
       ));
     }
     const asset = {
@@ -917,6 +1294,8 @@ test('unsupported desktop audio capture explains the unavailable visualizer with
   await browserPage.goto(origin);
   assert.match(await browserPage.locator('#live-level-status').textContent(), /Use a supported desktop browser/);
   assert.equal(await browserPage.locator('#live-level-share').isVisible(), true);
+  assert.equal(await browserPage.locator('#live-level-details').isHidden(), true);
+  await browserPage.getByRole('button', { name: 'Show visualizer audio sharing information' }).click();
   assert.equal(await browserPage.locator('#live-level-details').isVisible(), true);
 });
 
@@ -1001,6 +1380,8 @@ test('desktop visualizer starts automatically and permits retry after capture fa
   await enable.click();
   await page.waitForFunction(() => window.desktopCapture.stops === 2 && !document.querySelector('#live-level-share').disabled);
   assert.match(await page.locator('#live-level-status').textContent(), /could not start isolated desktop audio/i);
+  assert.equal(await page.locator('#live-level-status').isVisible(), true);
+  assert.equal(await page.locator('#live-level-help').getAttribute('aria-expanded'), 'true');
   assert.equal(await enable.textContent(), 'RETRY DESKTOP VISUALIZER');
   await page.evaluate(() => {
     window.desktopCapture.failStart = false;
@@ -2041,6 +2422,8 @@ test('live spectrum uses the shared renderer and stops sampling while paused', {
   await page.evaluate(() => window.stopSharedAudio());
   assert.equal(await share.isVisible(), true);
   assert.match(await page.locator('#live-level-status').textContent(), /restore the visualizer and BPM/);
+  assert.equal(await page.locator('#live-level-status').isVisible(), true);
+  assert.equal(await page.locator('#live-level-help').getAttribute('aria-expanded'), 'true');
 
   await page.evaluate(() => {
     window.spectrumValue = -Infinity;

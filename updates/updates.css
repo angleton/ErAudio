@@ -1,0 +1,49 @@
+.update-available:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: #63ed78;
+  font: bold 15px/1 var(--font-mono);
+  cursor: pointer;
+  text-shadow: 0 0 4px #63ed78;
+}
+
+.update-available:not([hidden]):hover {
+  color: #c1ffc9;
+}
+
+#desktop-update-status {
+  flex: none;
+  margin: 0 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #ffcc00;
+  font: bold 10px var(--font-mono);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+#desktop-update-status:focus-visible {
+  outline: 2px solid var(--accent-gold);
+  outline-offset: 2px;
+}
+
+#desktop-update-status[aria-disabled="true"] {
+  cursor: default;
+}
+
+#desktop-update-status::after {
+  overflow-wrap: anywhere;
+}
+
+.account-title:has(#desktop-update-status:not([hidden])) #account-controls {
+  flex: 2 1 0;
+}
+
+.account-title:has(#desktop-update-status:not([hidden])) .youtube-control {
+  flex: 1 1 0;
+}

@@ -388,10 +388,15 @@ function requestLocalPlayback(track, position = 0) {
 }
 
 function playLocalTrack(track, position = 0) {
+  const resumingUpdate = playingTrack === track && updateLocalResume?.videoId === track.videoId
+    && (!listeningHistory.session || listeningHistory.session.videoId === track.videoId);
+  if (resumingUpdate) position = updateLocalResume.position;
   if (!requestLocalPlayback(track, position)) return;
   cancelNudgePreview(true);
   stopSpeedRamp();
-  listeningHistory.endSession();
+  if (!resumingUpdate) listeningHistory.endSession();
+  updateLocalResume = null;
+  desktopUpdateCue = null;
   playingList = localQueue;
   playingTrack = track;
   track.markers ||= { chapters: [], timestamps: [], duration: 0 };
@@ -2090,6 +2095,8 @@ function playTrack(list, track, startSeconds, { automatic = false } = {}) {
   if (!canPlay && !automatic) return;
   cancelNudgePreview(true);
   if (track !== playingTrack) stopSpeedRamp();
+  updateLocalResume = null;
+  desktopUpdateCue = null;
   listeningHistory.endSession();
   playingList = list;
   playingTrack = track;
@@ -2123,6 +2130,8 @@ function loadTrackIntoPlayer(list, track) {
     playTrack(list, track);
     return;
   }
+  updateLocalResume = null;
+  desktopUpdateCue = null;
   listeningHistory.endSession();
   playingList = list;
   playingTrack = track;
@@ -2143,6 +2152,8 @@ function loadTrackIntoPlayer(list, track) {
 
 function stopPlayback() {
   cancelNudgePreview(true);
+  updateLocalResume = null;
+  desktopUpdateCue = null;
   listeningHistory.endSession();
   pendingPlayerPlayback = false;
   if (isLocalAudio()) {
@@ -2222,6 +2233,23 @@ function stepMarker(step) {
 
 const liveLevelStatus = document.querySelector('#live-level-status');
 const liveLevelSetup = document.querySelector('#live-level-setup');
+const liveLevelHelp = document.querySelector('#live-level-help');
+const liveLevelHelpPanel = document.querySelector('#live-level-help-panel');
+
+function setLiveLevelHelp(expanded) {
+  liveLevelHelpPanel.hidden = !expanded;
+  liveLevelHelp.setAttribute('aria-expanded', String(expanded));
+  liveLevelHelp.setAttribute('aria-label', expanded
+    ? 'Hide visualizer audio sharing information' : 'Show visualizer audio sharing information');
+}
+
+function setLiveLevelStatus(message, reveal = false) {
+  liveLevelStatus.textContent = message;
+  if (reveal) setLiveLevelHelp(true);
+}
+
+liveLevelHelp.addEventListener('click', () => setLiveLevelHelp(liveLevelHelpPanel.hidden));
+
 const spectrum = document.querySelector('#live-spectrum');
 const spectrumArea = document.querySelector('.spectrum-area');
 const spectrumContainer = document.querySelector('.vis-container');
@@ -2229,9 +2257,9 @@ const fullscreenContainer = document.querySelector('.winamp-container');
 const mainWindow = document.querySelector('.main-window');
 const drawnSpectrum = new ErAudioDrawnSpectrum(spectrum, visualizerPlayButton,
   () => liveLevelSetup.hidden,
-  () => { liveLevelStatus.textContent = window.ErAudioDesktop
+  () => { setLiveLevelStatus(window.ErAudioDesktop
     ? 'Retry the desktop visualizer to draw live spectra.'
-    : 'Share tab audio to draw live spectra in the visualizer.'; });
+    : 'Share tab audio to draw live spectra in the visualizer.', true); });
 const visualizerFullscreenButton = document.querySelector('#visualizer-fullscreen');
 const visualizerMinimizeButton = document.querySelector('#visualizer-minimize');
 const liveLevelButton = document.querySelector('#live-level-share');
@@ -2679,7 +2707,7 @@ liveLevelButton.disabled = !tabCaptureAvailable;
 liveLevelButton.addEventListener('click', requestLiveLevels);
 if (!tabCaptureAvailable) {
   if (window.ErAudioDesktop) {
-    liveLevelStatus.textContent = 'Desktop audio capture is not available yet. The visualizer and automatic BPM are unavailable.';
+    setLiveLevelStatus('Desktop audio capture is not available yet. The visualizer and automatic BPM are unavailable.');
     liveLevelButton.hidden = true;
     document.querySelector('#live-level-details').hidden = true;
     if (window.ErAudioDesktop.audioCaptureSupported && typeof window.AudioContext === 'function'
@@ -2698,11 +2726,11 @@ if (!tabCaptureAvailable) {
         void requestLiveLevels();
       }).catch((error) => {
         console.error('Could not check desktop audio capture support.', error);
-        liveLevelStatus.textContent = 'Could not check desktop audio capture support. Playback still works.';
+        setLiveLevelStatus('Could not check desktop audio capture support. Playback still works.', true);
       });
     }
   } else {
-    liveLevelStatus.textContent = 'The visualizer and BPM need tab audio sharing. Use a supported desktop browser on HTTPS or localhost.';
+    setLiveLevelStatus('The visualizer and BPM need tab audio sharing. Use a supported desktop browser on HTTPS or localhost.');
   }
 }
 
@@ -2734,7 +2762,7 @@ async function requestLiveLevels() {
   function stopDesktopAudio() {
     return desktopCapture.stopAudioCapture().then(() => true, (error) => {
       console.error('Could not stop desktop audio capture.', error);
-      liveLevelStatus.textContent = 'Could not stop desktop audio capture. Restart ErAudio before trying again.';
+      setLiveLevelStatus('Could not stop desktop audio capture. Restart ErAudio before trying again.', true);
       return false;
     });
   }
@@ -2758,7 +2786,7 @@ async function requestLiveLevels() {
     drawing?.clearRect(0, 0, spectrum.width, spectrum.height);
     drawnSpectrum.clear();
     resetLiveTempo();
-    liveLevelStatus.textContent = message;
+    setLiveLevelStatus(message, true);
     liveLevelSetup.hidden = false;
     visualizerFullscreenButton.hidden = true;
     setVisualizerFullscreen(false);
@@ -2770,9 +2798,9 @@ async function requestLiveLevels() {
     : 'Tab audio sharing stopped. Use Share Tab Audio for Visualizer to restore the visualizer and BPM.';
   const onPageHide = () => stop(stoppedMessage);
   window.addEventListener('pagehide', onPageHide);
-  liveLevelStatus.textContent = desktopCapture
+  setLiveLevelStatus(desktopCapture
     ? 'Starting isolated desktop audio capture.'
-    : 'Waiting for tab audio sharing to enable the visualizer and BPM.';
+    : 'Waiting for tab audio sharing to enable the visualizer and BPM.');
 
   try {
     let source;
@@ -2926,7 +2954,8 @@ async function requestLiveLevels() {
 function togglePlayback() {
   if (isLocalAudio()) {
     if (!playingTrack.file) {
-      requestLocalPlayback(playingTrack);
+      requestLocalPlayback(playingTrack, updateLocalResume?.videoId === playingTrack.videoId
+        ? updateLocalResume.position : 0);
     } else if (localAudio.paused) {
       const track = playingTrack;
       void localAudio.play().catch((error) => {
@@ -2977,7 +3006,7 @@ document.addEventListener('keydown', (event) => {
     if (target instanceof Element && target.closest('#live-bpm, [data-bpm]')) event.preventDefault();
     return;
   }
-  if (target instanceof Element && target.closest('.skin-pane-toggle')) return;
+  if (target instanceof Element && target.closest('.skin-pane-toggle, #live-level-help')) return;
   event.preventDefault();
   event.stopPropagation();
   if (event.repeat) return;
@@ -2998,10 +3027,6 @@ let listeningHistory = localHistory;
 const { buildSegments, segmentStats, heatBuckets, heatColor, heatGradient } = ErAudioHistory;
 const listenHeat = document.querySelector('#listen-heat');
 const historyWindow = document.querySelector('#history-window');
-const appBuildId = document.querySelector('meta[name="eraudio-build"]')?.content.trim() ?? '';
-const appUpdateButtons = document.querySelectorAll('.update-available');
-let appUpdateAvailable = false;
-let appUpdateCheckInFlight = false;
 const historyList = document.querySelector('#history-list');
 const historySearch = document.querySelector('#history-search');
 const historyColumns = document.querySelector('#history-columns');
@@ -3094,6 +3119,7 @@ function changeHistoryStore(store, { erasePrevious = false, preserveLocalFiles =
   recentRowLimit = maxHistoryRows;
   historyInfo.textContent = 'LOADING HISTORY';
   refreshHistoryViews(null);
+  if (desktopUpdateStartup) void restoreDesktopUpdate();
   return cleanup;
 }
 
@@ -3804,6 +3830,7 @@ function recordListening(state = ytReady ? ytPlayer.getPlayerState() : -1) {
       playing: !localAudio.paused && !localAudio.ended,
       rate: localAudio.playbackRate, getMeta: () => trackHistoryMeta(track),
     });
+    settleRecoveredListening();
     return;
   }
   if (!ytReady || !playingTrack) {
@@ -3819,6 +3846,7 @@ function recordListening(state = ytReady ? ytPlayer.getPlayerState() : -1) {
     rate: ytPlayer.getPlaybackRate?.() || 1,
     getMeta: () => trackHistoryMeta(track),
   });
+  settleRecoveredListening();
 }
 
 function applyMarkerHeat(spans, duration) {
@@ -4351,29 +4379,6 @@ localHistoryReady.then(() => {
   renderRecentHistory();
 });
 
-async function checkForAppUpdate() {
-  if (!/^[\da-f]{40}$/i.test(appBuildId) || appUpdateAvailable || appUpdateCheckInFlight) return;
-  appUpdateCheckInFlight = true;
-  try {
-    const response = await fetch(`version.json?check=${Date.now()}`, { cache: 'no-store' });
-    if (!response.ok) throw new Error(`Update check failed with HTTP ${response.status}.`);
-    const version = await response.json();
-    if (typeof version?.buildId !== 'string' || !/^[\da-f]{40}$/i.test(version.buildId)) {
-      throw new Error('The published version file has an invalid build ID.');
-    }
-    if (version.buildId !== appBuildId) {
-      appUpdateAvailable = true;
-      appUpdateButtons.forEach((button) => { button.hidden = false; });
-    }
-  } catch (error) {
-    console.warn('Could not check for an ErAudio update.', error);
-  } finally {
-    appUpdateCheckInFlight = false;
-  }
-}
-
-appUpdateButtons.forEach((button) => button.addEventListener('click', () => window.location.reload()));
-
 function onPlayerStateChange(event) {
   if (credentialsPanelActive && credentialsResumePlayer
     && event.data !== YT.PlayerState.PAUSED) credentialsPanelInteracted = true;
@@ -4477,7 +4482,11 @@ function initYouTubePlayer() {
             if (pendingPlayerPlayback && requireVisiblePlayer()) ytPlayer.loadVideoById(playingTrack.videoId);
             else {
               pendingPlayerPlayback = false;
-              ytPlayer.cueVideoById(playingTrack.videoId);
+              const cue = desktopUpdateCue?.videoId === playingTrack.videoId
+                ? { videoId: playingTrack.videoId, startSeconds: desktopUpdateCue.position }
+                : playingTrack.videoId;
+              desktopUpdateCue = null;
+              ytPlayer.cueVideoById(cue);
             }
           }
         },
@@ -4520,8 +4529,10 @@ function initYouTubePlayer() {
       if (!localAudio.paused) setPlaybackHighlight({ videoId: playingTrack.videoId, position: localAudio.currentTime });
       if (!scrubbing) {
         const duration = currentDuration();
-        updateTimeDisplay(localAudio.currentTime, duration);
-        if (duration > 0) controls.scrubber.value = (localAudio.currentTime / duration) * 100;
+        const position = updateLocalResume?.videoId === playingTrack.videoId && !playingTrack.file
+          ? updateLocalResume.position : localAudio.currentTime;
+        updateTimeDisplay(position, duration);
+        if (duration > 0) controls.scrubber.value = (position / duration) * 100;
       }
       return;
     }
@@ -6516,6 +6527,8 @@ if (!loadSharedVideo()) restoreLastPlayed();
 initYouTubePlayer();
 updateNowPlaying();
 if (credentialsLoadError) showLoginError(credentialsLoadError);
+
+initializeDesktopUpdates();
 
 // Application code can react here without coupling the controls to playback yet.
 document.addEventListener('eraudio:control', (event) => {

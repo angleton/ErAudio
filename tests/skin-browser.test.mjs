@@ -34,6 +34,7 @@ for (const [name, engine] of [['chromium', chromium], ['firefox', firefox]]) {
   test(`classic skins lock native size and restore the resizable player (${name})`, async (t) => {
     const root = new URL('../', import.meta.url);
     const allowed = new Set(['index.html', 'styles.css', 'app.js', 'history.js', 'history-sync.js', 'local-audio.js',
+      'updates/web.js', 'updates/playback.js', 'updates/updates.css',
       'bpm/tempo.js', 'visualizer/spectrum.js', 'visualizer/drawn-spectrum.js',
       'skin/skin.js', 'skin/vendor/fflate.js']);
     const server = createServer(async (req, res) => {
