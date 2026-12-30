@@ -50,7 +50,7 @@ Use the Google button in its connection hint to sign in, or select anywhere on t
 
 ### Link directly to a video
 
-Put a YouTube video ID after `?`, for example: <https://ericangleton.com/?dwDQAdNgyCA>. The more descriptive <https://ericangleton.com/?video=dwDQAdNgyCA> works too. The link opens ErAudio with that video instead of the last-played selection and attempts to play it. If the browser blocks autoplay, press **Play** or **Space** with focus in ErAudio; if playback is still blocked, click the video itself. A link opened in a background tab is cued rather than played. Opening a link does not add the video to Local Videos.
+Put a YouTube video ID after `?`, for example: <https://ericangleton.com/?dwDQAdNgyCA>. The more descriptive <https://ericangleton.com/?video=dwDQAdNgyCA> works too. A path-style link such as <https://ericangleton.com/dwDQAdNgyCA> also opens that video. It opens ErAudio with the video instead of the last-played selection and attempts to play it. If the browser blocks autoplay, press **Play** or **Space** with focus in ErAudio; if playback is still blocked, click the video itself. A link opened in a background tab is cued rather than played. Opening a link does not add the video to Local Videos.
 
 ### Prefer to run the web player locally?
 

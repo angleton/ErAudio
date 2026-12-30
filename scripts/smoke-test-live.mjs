@@ -63,6 +63,14 @@ await check('apex redirects to /eraudio/', async () => {
     'homepage canonical URL is not the ErAudio player');
 });
 
+await check('custom 404 redirects YouTube-ID paths', async () => {
+  const response = await get(`${origin}/dwDQAdNgyCA`);
+  const body = await response.text();
+  assert(response.status === 404, `path should use GitHub Pages custom 404, got ${response.status}`);
+  assert(body.includes('searchParams.set(\'video\', videoId)') && body.includes('location.replace'),
+    'video-ID redirect is missing from the custom 404 page');
+});
+
 await check('http redirects to https', async () => {
   const response = await get(`http://${host}/`);
   assert([301, 302, 308].includes(response.status), `status ${response.status}`);

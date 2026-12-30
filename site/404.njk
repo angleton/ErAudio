@@ -1,0 +1,29 @@
+---
+layout: false
+permalink: /404.html
+---
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta http-equiv="Content-Security-Policy" content="base-uri 'none'; object-src 'none'">
+  <script>
+    const videoId = /^\/([A-Za-z0-9_-]{11})\/?$/.exec(location.pathname)?.[1];
+    if (videoId) {
+      const query = new URLSearchParams(location.search);
+      query.set('video', videoId);
+      location.replace('/eraudio/?' + query.toString() + location.hash);
+    }
+  </script>
+  <title>Page not found | ErAudio</title>
+</head>
+<body>
+  <main>
+    <h1>Page not found</h1>
+    <p>The page you requested does not exist.</p>
+    <p><a href="/eraudio/">Open ErAudio</a></p>
+  </main>
+</body>
+</html>
