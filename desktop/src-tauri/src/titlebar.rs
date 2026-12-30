@@ -8,15 +8,16 @@ use windows::Win32::Graphics::Gdi::{
     BLACK_BRUSH, CombineRgn, CreateRectRgn, DeleteObject, FillRect, GetStockObject, HDC, HRGN,
     RDW_ERASE, RDW_FRAME, RDW_INVALIDATE, RDW_UPDATENOW, RGN_DIFF, RedrawWindow, SetWindowRgn,
 };
-use windows::Win32::UI::Controls::MARGINS;
+use windows::Win32::UI::Controls::{MARGINS, STATE_SYSTEM_INVISIBLE};
 use windows::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
     GA_ROOT, GWL_STYLE, GetAncestor, GetClientRect, GetWindowLongPtrW, GetWindowRect, HTCAPTION,
-    HTTOP, IsZoomed, NCCALCSIZE_PARAMS, SIZE_MINIMIZED, SM_CXPADDEDBORDER, SM_CYSIZEFRAME,
-    SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos,
-    WM_ACTIVATE, WM_DPICHANGED, WM_DWMCOMPOSITIONCHANGED, WM_ERASEBKGND, WM_NCCALCSIZE,
-    WM_NCDESTROY, WM_NCHITTEST, WM_SIZE, WS_CAPTION,
+    HTCLOSE, HTMAXBUTTON, HTMINBUTTON, HTTOP, IsZoomed, NCCALCSIZE_PARAMS, SIZE_MINIMIZED,
+    SM_CXPADDEDBORDER, SM_CYSIZEFRAME, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    SWP_NOZORDER, SendMessageW, SetWindowPos, TITLEBARINFOEX, WM_ACTIVATE, WM_DPICHANGED,
+    WM_DWMCOMPOSITIONCHANGED, WM_ERASEBKGND, WM_GETTITLEBARINFOEX, WM_NCCALCSIZE, WM_NCDESTROY,
+    WM_NCHITTEST, WM_SIZE, WS_CAPTION,
 };
 use windows::core::Interface;
 
@@ -116,6 +117,20 @@ fn top_hit_test(y: i32, top: i32, border: i32, height: i32, maximized: bool) -> 
     }
 }
 
+fn caption_button_hit_test(info: &TITLEBARINFOEX, x: i32, y: i32) -> Option<u32> {
+    [(2, HTMINBUTTON), (3, HTMAXBUTTON), (5, HTCLOSE)]
+        .into_iter()
+        .find_map(|(index, hit)| {
+            let button = info.rgrect[index];
+            (info.rgstate[index] & STATE_SYSTEM_INVISIBLE.0 == 0
+                && x >= button.left
+                && x < button.right
+                && y >= button.top
+                && y < button.bottom)
+                .then_some(hit)
+        })
+}
+
 unsafe extern "system" fn frame_proc(
     hwnd: HWND,
     message: u32,
@@ -192,16 +207,28 @@ unsafe extern "system" fn frame_proc(
                     + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
                 let x = (lparam.0 & 0xffff) as i16 as i32;
                 let y = ((lparam.0 >> 16) & 0xffff) as i16 as i32;
+                let maximized = IsZoomed(hwnd).as_bool();
+                if maximized {
+                    // DWM may decline the hit test over maximized caption buttons.
+                    let mut info = TITLEBARINFOEX {
+                        cbSize: std::mem::size_of::<TITLEBARINFOEX>() as u32,
+                        ..Default::default()
+                    };
+                    SendMessageW(
+                        hwnd,
+                        WM_GETTITLEBARINFOEX,
+                        None,
+                        Some(LPARAM(std::ptr::addr_of_mut!(info) as isize)),
+                    );
+                    if let Some(hit) = caption_button_hit_test(&info, x, y) {
+                        return LRESULT(hit as isize);
+                    }
+                }
                 // Leave the side and corner resize hit tests to Windows.
                 if x >= rect.left + border
                     && x < rect.right - border
-                    && let Some(hit) = top_hit_test(
-                        y,
-                        rect.top,
-                        border,
-                        title_height(dpi),
-                        IsZoomed(hwnd).as_bool(),
-                    )
+                    && let Some(hit) =
+                        top_hit_test(y, rect.top, border, title_height(dpi), maximized)
                 {
                     return LRESULT(hit as isize);
                 }
@@ -313,5 +340,40 @@ mod tests {
                 assert_eq!(top_hit_test(top + height, top, border, height, false), None);
             }
         }
+    }
+
+    #[test]
+    fn caption_button_fallback_uses_visible_windows_button_bounds() {
+        let mut info = TITLEBARINFOEX::default();
+        info.rgrect[2] = RECT {
+            left: -150,
+            top: 0,
+            right: -100,
+            bottom: 30,
+        };
+        info.rgrect[3] = RECT {
+            left: -100,
+            top: 0,
+            right: -50,
+            bottom: 30,
+        };
+        info.rgrect[5] = RECT {
+            left: -50,
+            top: 0,
+            right: 0,
+            bottom: 30,
+        };
+
+        assert_eq!(caption_button_hit_test(&info, -125, 10), Some(HTMINBUTTON));
+        assert_eq!(caption_button_hit_test(&info, -100, 0), Some(HTMAXBUTTON));
+        assert_eq!(caption_button_hit_test(&info, -50, 29), Some(HTCLOSE));
+        assert_eq!(caption_button_hit_test(&info, 0, 10), None);
+        assert_eq!(caption_button_hit_test(&info, -75, 30), None);
+        info.rgstate[3] = STATE_SYSTEM_INVISIBLE.0;
+        assert_eq!(caption_button_hit_test(&info, -75, 10), None);
+        assert_eq!(
+            caption_button_hit_test(&TITLEBARINFOEX::default(), 0, 0),
+            None
+        );
     }
 }

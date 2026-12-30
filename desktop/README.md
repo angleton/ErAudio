@@ -73,6 +73,8 @@ pane resizing is retained, while classic skins retain their intended dimensions.
 The implementation uses DWM's native caption buttons and WebView2's draggable
 regions rather than HTML replacements for Windows controls. The WebView host
 is clipped only beneath the native caption buttons so it cannot cover them.
+If DWM does not identify a maximized caption button, hit testing falls back to
+the button bounds reported by Windows.
 If native title-area initialization fails, a visible warning explains the
 failure and the standard Windows title bar remains available.
 
