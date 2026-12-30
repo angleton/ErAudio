@@ -67,7 +67,7 @@ await check('custom 404 redirects YouTube-ID paths', async () => {
   const response = await get(`${origin}/dwDQAdNgyCA`);
   const body = await response.text();
   assert(response.status === 404, `path should use GitHub Pages custom 404, got ${response.status}`);
-  assert(body.includes('searchParams.set(\'video\', videoId)') && body.includes('location.replace'),
+  assert(body.includes('query.set(\'video\', videoId)') && body.includes('location.replace'),
     'video-ID redirect is missing from the custom 404 page');
 });
 
