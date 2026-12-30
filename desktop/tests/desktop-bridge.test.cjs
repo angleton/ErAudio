@@ -37,8 +37,14 @@ function openDesktop(invoke) {
   };
   const listeners = {};
   const timers = [];
+  const alerts = [];
   const window = {
-    __TAURI__: { core: { invoke } },
+    __TAURI__: { core: { invoke: async (...args) => {
+      const result = await invoke(...args);
+      return args[0] === 'desktop_take_taskbar_update_request' && result === undefined
+        ? { requested: false, registration_error: null } : result;
+    } } },
+    alert(message) { alerts.push(message); },
     addEventListener(name, callback) { listeners[name] = callback; },
     dispatchEvent(event) { listeners[event.type]?.(event); },
     setInterval(callback, delay) { timers.push({ callback, delay }); },
@@ -49,7 +55,7 @@ function openDesktop(invoke) {
     window, document, Event, performance: { now: () => 100 },
     console: { error: (...args) => errors.push(args), warn: (...args) => warnings.push(args) },
   });
-  return { window, toggle, titleBar, loginNotice, notices, errors, warnings, listeners, timers, classes };
+  return { window, toggle, titleBar, loginNotice, notices, errors, warnings, alerts, listeners, timers, classes };
 }
 
 test('desktop starts with the YouTube player visible and records allowed events', async () => {
@@ -72,6 +78,7 @@ test('desktop starts with the YouTube player visible and records allowed events'
     ['desktop_titlebar_ready', undefined],
     ['desktop_frontend_ready', undefined],
     ['desktop_check_updates', undefined],
+    ['desktop_take_taskbar_update_request', undefined],
     ['desktop_event', { event: 'playback_playing' }],
     ['desktop_event', { event: 'playback_paused' }],
     ['desktop_event', { event: 'playback_ended' }],
@@ -81,6 +88,106 @@ test('desktop starts with the YouTube player visible and records allowed events'
   assert.equal(desktop.notices.get('desktop-titlebar'), desktop.titleBar);
   assert.equal(desktop.titleBar.textContent, 'ErAudio');
   assert.equal(desktop.classes.has('desktop-custom-frame'), true);
+});
+
+test('taskbar requests share an in-flight check and offer the verified update', async () => {
+  let resolveCheck;
+  let checks = 0;
+  let pending = true;
+  const desktop = openDesktop((command) => {
+    if (command === 'desktop_titlebar_ready') return true;
+    if (command === 'desktop_take_taskbar_update_request') {
+      const requested = pending;
+      pending = false;
+      return { requested, registration_error: null };
+    }
+    if (command === 'desktop_check_updates') {
+      checks++;
+      return new Promise((resolve) => { resolveCheck = resolve; });
+    }
+  });
+  const installs = [];
+  desktop.window.ErAudioDesktop.setUpdateHandler(async (version) => { installs.push(version); });
+  desktop.listeners.DOMContentLoaded();
+  await new Promise(setImmediate);
+  assert.equal(checks, 1);
+  assert.equal(desktop.notices.get('desktop-update-status').textContent, 'UPD ...');
+  resolveCheck('2.24.1');
+  await new Promise(setImmediate);
+  assert.deepEqual(installs, ['2.24.1']);
+  assert.deepEqual(desktop.alerts, []);
+});
+
+test('taskbar checks report up-to-date and failures without installing', async () => {
+  let pending = false;
+  let failure = false;
+  const desktop = openDesktop((command) => {
+    if (command === 'desktop_titlebar_ready') return true;
+    if (command === 'desktop_take_taskbar_update_request') {
+      const requested = pending;
+      pending = false;
+      return { requested, registration_error: null };
+    }
+    if (command === 'desktop_check_updates') {
+      if (failure) throw new Error('offline');
+      return null;
+    }
+  });
+  desktop.listeners.DOMContentLoaded();
+  await new Promise(setImmediate);
+  pending = true;
+  desktop.window.dispatchEvent(new Event('eraudio-taskbar-update-check'));
+  await new Promise(setImmediate);
+  assert.match(desktop.alerts[0], /up to date/i);
+  failure = true;
+  pending = true;
+  desktop.window.dispatchEvent(new Event('eraudio-taskbar-update-check'));
+  await new Promise(setImmediate);
+  assert.match(desktop.alerts[1], /could not check.*offline/i);
+  assert.equal(desktop.notices.get('desktop-update-status').textContent, 'UPD !');
+});
+
+test('taskbar registration errors are visible', async () => {
+  const desktop = openDesktop((command) => {
+    if (command === 'desktop_titlebar_ready') return true;
+    if (command === 'desktop_take_taskbar_update_request') {
+      return { requested: false, registration_error: 'shell unavailable' };
+    }
+  });
+  desktop.listeners.DOMContentLoaded();
+  await new Promise(setImmediate);
+  const warning = desktop.notices.get('desktop-taskbar-warning');
+  assert.equal(warning.role, 'alert');
+  assert.match(warning.textContent, /shell unavailable/);
+});
+
+test('a failed manual check preserves a previously verified update', async () => {
+  let pending = false;
+  let checks = 0;
+  const desktop = openDesktop((command) => {
+    if (command === 'desktop_titlebar_ready') return true;
+    if (command === 'desktop_take_taskbar_update_request') {
+      const requested = pending;
+      pending = false;
+      return { requested, registration_error: null };
+    }
+    if (command === 'desktop_check_updates') {
+      if (++checks === 1) return '2.24.1';
+      throw new Error('offline');
+    }
+  });
+  const installs = [];
+  desktop.window.ErAudioDesktop.setUpdateHandler(async (version) => { installs.push(version); });
+  desktop.listeners.DOMContentLoaded();
+  await new Promise(setImmediate);
+  pending = true;
+  desktop.window.dispatchEvent(new Event('eraudio-taskbar-update-check'));
+  await new Promise(setImmediate);
+  assert.match(desktop.alerts[0], /offline.*previously verified update/i);
+  const notice = desktop.notices.get('desktop-update-status');
+  assert.equal(notice['aria-disabled'], 'false');
+  await notice.listeners.click();
+  assert.deepEqual(installs, ['2.24.1']);
 });
 
 test('title-area setup failure retains the native frame and shows an explicit warning', async () => {

@@ -7,7 +7,14 @@ use eraudio_desktop::desktop_auth::{Credentials, DesktopAuth};
 use eraudio_desktop::updates::UpdateStager;
 use eraudio_desktop_core::telemetry::{Event, Log, Metric};
 use serde::Deserialize;
+#[cfg(windows)]
+use serde::Serialize;
 use std::sync::Arc;
+#[cfg(windows)]
+use std::sync::{
+    Mutex,
+    atomic::{AtomicBool, Ordering},
+};
 use std::time::Instant;
 use tauri::{Manager, RunEvent, State, WindowEvent};
 
@@ -15,12 +22,45 @@ use tauri::{Manager, RunEvent, State, WindowEvent};
 mod update_commands;
 
 #[cfg(windows)]
-mod webview;
+mod taskbar;
 #[cfg(windows)]
 mod titlebar;
+#[cfg(windows)]
+mod webview;
 
 struct Telemetry(Result<Arc<Log>, String>);
 struct StartedAt(Instant);
+
+#[cfg(windows)]
+struct TaskbarUpdates {
+    requested: AtomicBool,
+    registration_error: Mutex<Option<String>>,
+}
+
+#[cfg(windows)]
+#[derive(Serialize)]
+struct TaskbarUpdateRequest {
+    requested: bool,
+    registration_error: Option<String>,
+}
+
+#[cfg(windows)]
+#[tauri::command]
+fn desktop_take_taskbar_update_request(
+    window: tauri::WebviewWindow,
+    state: State<'_, TaskbarUpdates>,
+) -> Result<TaskbarUpdateRequest, String> {
+    check_desktop_window(&window)?;
+    let registration_error = state
+        .registration_error
+        .lock()
+        .map_err(|error| format!("Could not read taskbar status: {error}"))?
+        .clone();
+    Ok(TaskbarUpdateRequest {
+        requested: state.requested.swap(false, Ordering::SeqCst),
+        registration_error,
+    })
+}
 
 #[cfg(windows)]
 #[derive(Default)]
@@ -245,8 +285,8 @@ fn main() {
             match window.is_minimized() {
                 Ok(true) => {
                     if let Some(webview) = window.get_webview_window("main") {
-                        if let Err(error) =
-                            webview.eval("window.dispatchEvent(new Event('eraudio-window-minimized'))")
+                        if let Err(error) = webview
+                            .eval("window.dispatchEvent(new Event('eraudio-window-minimized'))")
                         {
                             eprintln!("Could not pause playback after minimizing: {error}");
                         }
@@ -256,14 +296,31 @@ fn main() {
                 Err(error) => eprintln!("Could not check whether the window is minimized: {error}"),
             }
         })
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+        .plugin(tauri_plugin_single_instance::init(|app, args, _| {
+            #[cfg(windows)]
+            let check_updates = taskbar::requested(&args);
+            #[cfg(not(windows))]
+            let _ = args;
+            #[cfg(windows)]
+            if check_updates {
+                app.state::<TaskbarUpdates>()
+                    .requested
+                    .store(true, Ordering::SeqCst);
+            }
             let result = app
                 .get_webview_window("main")
                 .ok_or_else(|| "the main window is unavailable".to_string())
                 .and_then(|window| {
                     window.unminimize().map_err(|error| error.to_string())?;
                     window.show().map_err(|error| error.to_string())?;
-                    window.set_focus().map_err(|error| error.to_string())
+                    window.set_focus().map_err(|error| error.to_string())?;
+                    #[cfg(windows)]
+                    if check_updates {
+                        window
+                            .eval("window.dispatchEvent(new Event('eraudio-taskbar-update-check'))")
+                            .map_err(|error| error.to_string())?;
+                    }
+                    Ok(())
                 });
             if let Err(error) = result {
                 eprintln!("Could not restore the running ErAudio window: {error}");
@@ -280,6 +337,15 @@ fn main() {
         .manage(StartedAt(started))
         .manage(UpdateStager::default())
         .setup(|app| {
+            #[cfg(all(windows, not(debug_assertions)))]
+            if let Err(error) = taskbar::register(&app.config().identifier) {
+                eprintln!("Could not register the taskbar update action: {error}");
+                *app.state::<TaskbarUpdates>()
+                    .registration_error
+                    .lock()
+                    .map_err(|error| format!("Could not save taskbar status: {error}"))? =
+                    Some(error);
+            }
             let logging = std::env::current_exe()
                 .and_then(|path| {
                     path.parent()
@@ -317,11 +383,16 @@ fn main() {
         });
     #[cfg(windows)]
     let builder = builder
+        .manage(TaskbarUpdates {
+            requested: AtomicBool::new(taskbar::requested(std::env::args())),
+            registration_error: Mutex::new(None),
+        })
         .manage(DesktopAuth::default())
         .manage(DesktopCapture::default())
         .invoke_handler(tauri::generate_handler![
             desktop_event,
             desktop_frontend_ready,
+            desktop_take_taskbar_update_request,
             update_commands::desktop_check_updates,
             update_commands::desktop_app_version,
             update_commands::desktop_install_update,

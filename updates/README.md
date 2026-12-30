@@ -68,7 +68,11 @@ builds without deployment metadata do not check.
 1. **Check in the background.** Startup and hourly checks call
    `desktop_check_updates`. Tauri reads the configured beta feed:
    <https://github.com/angleton/ErAudio/releases/download/desktop-beta/latest.json>.
-   The feed check has a 30-second timeout.
+   The feed check has a 30-second timeout. On Windows, right-click the ErAudio
+   taskbar icon and select **Check for updates** to check immediately. The
+   manual check shares any check already in progress, reports when the app is
+   up to date or a check fails, and offers the normal installation confirmation
+   when a verified update is ready.
 2. **Download and verify.** `UpdateStager` downloads the installer over HTTPS
    with a five-minute timeout and a 128 MiB limit. It verifies the signature
    using the app's configured public key, including the signed version.

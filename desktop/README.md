@@ -66,6 +66,9 @@ uses a dark track, lighter draggable thumb, and native up/down scroll buttons.
 Mouse-wheel scrolling remains available. Hover or keyboard-focus **UPD !** to
 read the update failure, including its actual error reason; the title area
 does not add a competing browser hover tooltip.
+Right-click the ErAudio icon on the Windows taskbar and select **Check for
+updates** to check immediately. ErAudio reports the result and asks before
+installing an available, verified update. Checking does not itself pause playback.
 
 The title area and its controls stay outside the skin menu when a classic skin
 is applied, without replacing the skin's own artwork. Default main

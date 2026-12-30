@@ -61,6 +61,33 @@
   const updates = window.ErAudioDesktopUpdates;
   if (!updates) throw new Error('The desktop update integration is unavailable.');
 
+  let frontendReady = false;
+  async function takeTaskbarUpdateRequest() {
+    if (!frontendReady) return;
+    try {
+      const result = await invoke('desktop_take_taskbar_update_request');
+      if (result.registration_error) {
+        let notice = document.querySelector('#desktop-taskbar-warning');
+        if (!notice) {
+          notice = document.createElement('p');
+          notice.id = 'desktop-taskbar-warning';
+          notice.setAttribute('role', 'alert');
+          document.querySelector('.main-window').prepend(notice);
+        }
+        notice.textContent = `The Windows taskbar update action is unavailable: ${result.registration_error}`;
+      }
+      if (result.requested) void updates.checkForUpdatesManually();
+    } catch (error) {
+      console.error('Could not receive the taskbar update request.', error);
+      const notice = document.createElement('p');
+      notice.id = 'desktop-taskbar-warning';
+      notice.setAttribute('role', 'alert');
+      notice.textContent = `Could not receive a Windows taskbar update request: ${error}`;
+      document.querySelector('.main-window').prepend(notice);
+    }
+  }
+  window.addEventListener('eraudio-taskbar-update-check', () => { void takeTaskbarUpdateRequest(); });
+
   window.ErAudioDesktop = {
     requiresVisiblePlayer: true,
     playbackState(state) {
@@ -84,9 +111,11 @@
   titlebar.after(document.querySelector('#login-notice'));
 
   window.addEventListener('DOMContentLoaded', () => {
+    frontendReady = true;
     void initializeTitlebar();
     invoke('desktop_frontend_ready').catch(warn);
     void updates.checkForUpdates();
+    void takeTaskbarUpdateRequest();
     window.setInterval(updates.checkForUpdates, 60 * 60 * 1000);
   }, { once: true });
 })();

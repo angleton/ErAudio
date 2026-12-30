@@ -68,8 +68,14 @@ test('desktop update pauses, checkpoints, and restores a listening session', asy
     await page.addInitScript(({ failInstall, cancelInstaller }) => {
       window.confirm = () => !window.cancelUpdate;
       window.updateInstalls = 0;
+      window.taskbarUpdateRequested = false;
       window.__TAURI__ = { core: { invoke: async (command, args) => {
         if (command === 'desktop_titlebar_ready') return true;
+        if (command === 'desktop_take_taskbar_update_request') {
+          const requested = window.taskbarUpdateRequested;
+          window.taskbarUpdateRequested = false;
+          return { requested, registration_error: null };
+        }
         if (command === 'desktop_check_updates') return '2.21.1';
         if (command === 'desktop_app_version') return localStorage.getItem('test:installed') || '2.20.1';
         if (command === 'desktop_install_update') {
@@ -108,7 +114,10 @@ test('desktop update pauses, checkpoints, and restores a listening session', asy
     listeningHistory.update({ videoId: 'abcdefghijk', position: 0, playing: true, now: start });
     listeningHistory.update({ videoId: 'abcdefghijk', position: 8, playing: true, now: start + 8000 });
   });
-  await page.locator('#desktop-update-status').click();
+  await page.evaluate(() => {
+    window.taskbarUpdateRequested = true;
+    window.dispatchEvent(new Event('eraudio-taskbar-update-check'));
+  });
   await page.waitForFunction(() => localStorage.getItem('test:installed') === '2.21.1');
   const before = await page.evaluate(async () => {
     const marker = JSON.parse(localStorage.getItem('eraudio:desktop-update'));
@@ -440,7 +449,10 @@ for (const [name, engine] of [['chromium', chromium], ['firefox', firefox]]) {
       const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
       await page.route('**/*', (route) => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
       if (desktop) await page.addInitScript(() => {
-        window.__TAURI__ = { core: { invoke: async (command) => command === 'desktop_titlebar_ready' ? true : undefined } };
+        window.__TAURI__ = { core: { invoke: async (command) => {
+          if (command === 'desktop_titlebar_ready') return true;
+          if (command === 'desktop_take_taskbar_update_request') return { requested: false, registration_error: null };
+        } } };
       });
       await page.goto(`${origin}${desktop ? '/desktop' : '/'}`);
       if (desktop) await page.locator('#desktop-titlebar').waitFor();
@@ -630,6 +642,7 @@ test('desktop TOP keeps its collapse control beside the native window controls',
   await page.addInitScript(() => {
     window.__TAURI__ = { core: { invoke: async (command) => {
       if (command === 'desktop_titlebar_ready') return true;
+      if (command === 'desktop_take_taskbar_update_request') return { requested: false, registration_error: null };
       if (command === 'desktop_check_updates') return '2.1.1';
     } } };
   });
@@ -782,6 +795,7 @@ test('desktop floats VID and pauses playback when the player is not visible', as
     window.__TAURI__ = { core: { invoke: async (command, args) => {
       if (command === 'desktop_google_sign_in') throw new Error('test sign-in failure');
       if (command === 'desktop_titlebar_ready') return true;
+      if (command === 'desktop_take_taskbar_update_request') return { requested: false, registration_error: null };
       if (command === 'desktop_event' && window.failDesktopLogging) throw new Error('test logging failure');
       if (command === 'desktop_open_support_link') {
         window.supportLinks.push(args.link);
