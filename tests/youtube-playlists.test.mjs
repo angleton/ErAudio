@@ -1042,9 +1042,11 @@ test('description timestamps bypass comment lookup and comment failures are expl
   await openVideo(page, 'bbbbbbbbbbb');
   await page.waitForFunction(() => document.querySelector('#marker-list').textContent.includes('comments are disabled'));
   assert.equal(commentRequests, 1);
+  assert.equal(await page.locator('#event-notice').isVisible(), false);
   await openVideo(page, 'ccccccccccc');
   await page.waitForFunction(() => document.querySelector('#marker-info').textContent === 'ERROR');
   assert.equal(commentRequests, 1);
+  assert.match(await page.locator('#event-status').textContent(), /Could not load chapters/);
 });
 
 test('comment fallback handles no candidates, retryable failures and late responses', async (t) => {
@@ -1072,7 +1074,8 @@ test('comment fallback handles no candidates, retryable failures and late respon
   await page.waitForFunction(() => document.querySelector('#marker-info').textContent === 'COMMENTS UNAVAILABLE');
   release();
   await page.waitForTimeout(100);
-  assert.match(await page.locator('#marker-list').textContent(), /could not check YouTube comments/);
+  assert.equal(await page.locator('#marker-list').textContent(), 'No timestamps found in Description. Could not check Comments.');
+  assert.equal(await page.locator('#event-notice').isVisible(), false);
   await openVideo(page, 'bbbbbbbbbbb');
   await page.waitForFunction(() => document.querySelector('#marker-list').textContent.includes('no timestamps') ||
     document.querySelector('#marker-list').textContent.includes('No timestamps in the description or plausible'));

@@ -1523,9 +1523,8 @@ async function ensureMarkers(track) {
         console.warn('Could not check YouTube comments for a tracklist.', error);
         markers.commentMessage = error.reason === 'commentsDisabled'
           ? 'No timestamps in the description; comments are disabled for this video.'
-          : 'No timestamps in the description; could not check YouTube comments. Reopen the video or reload to retry.';
+          : 'No timestamps found in Description. Could not check Comments.';
         markers.commentRetry = error.reason !== 'commentsDisabled';
-        announceEvent({ type: 'error', name: markers.commentMessage });
       }
     }
     track.markers = markers;
