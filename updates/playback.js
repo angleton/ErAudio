@@ -1,4 +1,5 @@
 const desktopUpdateKey = 'eraudio:desktop-update';
+const desktopUpdateAccountWarning = 'Sign in to the same history account used before the update to restore your paused playback.';
 let desktopUpdateStartup = null;
 let desktopUpdateDirty = false;
 let desktopUpdateRestoring = false;
@@ -75,7 +76,7 @@ async function restoreDesktopUpdate() {
     }
     const store = listeningHistory;
     if (store.dbName !== saved.dbName) {
-      desktopUpdateWarning('Sign in to the same history account used before the update to restore your paused playback.');
+      desktopUpdateWarning(desktopUpdateAccountWarning);
       return;
     }
     if (desktopUpdateDirty || localHistory.playbackGeneration !== desktopUpdateInitialPlaybackGeneration
@@ -127,6 +128,11 @@ async function restoreDesktopUpdate() {
     }
     desktopRecoveredCheckpoint = { store, id: saved.id, videoId: playback?.videoId };
     desktopUpdateStartup = null;
+    if (playbackWarning.textContent === desktopUpdateAccountWarning) {
+      playbackWarning.hidden = true;
+      playbackWarning.textContent = '';
+    }
+    clearEventError(desktopUpdateAccountWarning);
     if (playback?.source) desktopUpdateWarning(`Playback was restored paused. Select ${playback.title} again before playing.`);
     else if (version === saved.origin) desktopUpdateWarning('The update was not installed. Playback was restored paused.');
   } catch (error) {

@@ -308,12 +308,17 @@ test('desktop update pauses, checkpoints, and restores a listening session', asy
     await accountPage.waitForFunction(() => !desktopUpdateRestoring);
     assert.notEqual(await accountPage.evaluate(() => localStorage.getItem('eraudio:desktop-update')), null);
     assert.equal(await accountPage.evaluate(() => listeningHistory.session), null);
+    await accountPage.evaluate(() => announceEvent({ type: 'error', name: 'Another warning remains.' }));
+    await accountPage.getByText('Sign in to the same history account used before the update to restore your paused playback.').first().waitFor();
     await accountPage.evaluate(async () => {
       const correct = new ErAudioHistory.ListeningHistory('eraudio-history-test-account-1');
       await correct.init();
       changeHistoryStore(correct);
     });
     await accountPage.waitForFunction(() => desktopUpdateStartup === null && desktopRecoveredCheckpoint);
+    assert.doesNotMatch(await accountPage.locator('#event-status').innerText(), /same history account/i);
+    assert.match(await accountPage.locator('#event-status').innerText(), /Another warning remains/);
+    assert.equal(await accountPage.locator('#event-notice').isVisible(), true);
     const recovered = await accountPage.evaluate(() => ({
       id: listeningHistory.session.id, counted: listeningHistory.session.counted,
       track: playingTrack.videoId, position: desktopUpdateCue.position,
@@ -337,6 +342,31 @@ test('desktop update pauses, checkpoints, and restores a listening session', asy
     const savedHistory = await accountPage.evaluate(() => listeningHistory.getAll());
     assert.equal(savedHistory.videos[0].plays, 1);
     assert.deepEqual(savedHistory.spans.map(({ start, end }) => [start, end]), [[0, 6]]);
+    await accountPage.close();
+  });
+
+  await t.test('successful recovery clears its only warning even without saved playback', async () => {
+    const accountPage = await openUpdatePage();
+    await accountPage.evaluate(async () => {
+      const store = new ErAudioHistory.ListeningHistory('eraudio-history-test-account-2');
+      await store.init();
+      const id = await store.saveUpdateCheckpoint('2.21.1', null);
+      localStorage.setItem('eraudio:desktop-update', JSON.stringify({
+        target: '2.21.1', origin: '2.20.1', dbName: store.dbName, id,
+      }));
+      localStorage.setItem('test:installed', '2.21.1');
+      store.closeDatabase();
+    });
+    await accountPage.reload();
+    await accountPage.waitForFunction(() => document.querySelector('#playback-warning').textContent.includes('same history account'));
+    await accountPage.evaluate(async () => {
+      const store = new ErAudioHistory.ListeningHistory('eraudio-history-test-account-2');
+      await store.init();
+      changeHistoryStore(store);
+    });
+    await accountPage.waitForFunction(() => desktopUpdateStartup === null && desktopRecoveredCheckpoint);
+    assert.equal(await accountPage.locator('#event-notice').isHidden(), true);
+    assert.equal(await accountPage.locator('#playback-warning').isHidden(), true);
     await accountPage.close();
   });
 
@@ -365,6 +395,7 @@ test('desktop update pauses, checkpoints, and restores a listening session', asy
       changeHistoryStore(store);
     });
     await changed.waitForFunction(() => document.querySelector('#playback-warning').textContent.includes('Playback changed'));
+    assert.match(await changed.locator('#event-status').innerText(), /same history account/i);
     assert.notEqual(await changed.evaluate(() => localStorage.getItem('eraudio:desktop-update')), null);
     assert.equal(await changed.evaluate(() => listeningHistory.session), null);
     await changed.close();

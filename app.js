@@ -4678,6 +4678,14 @@ function announceEvent(detail) {
   }
 }
 
+function clearEventError(name) {
+  if (!pendingErrors.delete(name)) return;
+  for (const message of eventStatus.querySelectorAll('p')) {
+    if (message.textContent === name) message.remove();
+  }
+  if (!pendingErrors.size) eventNotice.hidden = true;
+}
+
 // The player reports 0 until a video has loaded, so fall back to the track's known duration.
 function currentDuration() {
   if (isLocalAudio()) return Number.isFinite(localAudio.duration) ? localAudio.duration : 0;

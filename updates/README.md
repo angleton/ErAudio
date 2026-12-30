@@ -105,6 +105,7 @@ builds without deployment metadata do not check.
 7. **Restore paused.** On reopening, recovery accepts either the target
    version or the original version (installer cancellation), and only the
    matching history account. Sign in to that account if it did not reconnect.
+   The account warning clears after recovery succeeds; unrelated warnings remain.
    Changed playback is not overwritten. YouTube is cued at its saved position
    and speed; local MP3/WAV files must be selected again before playing.
    File contents are not retained, and local identifiers are not sent to YouTube.
