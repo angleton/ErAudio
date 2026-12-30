@@ -4457,9 +4457,12 @@ function onPlayerError(event) {
     cancelNudgePreview(true);
     nudgeError('The nudge preview failed because the video could not be played.');
   }
-  const reason = event?.data === 153
+  let reason = event?.data === 153
     ? 'YouTube could not identify this player (error 153). Playback is unavailable.'
     : 'This video cannot be played (it may be private or not embeddable)';
+  if (event?.data === 153 && window.location.protocol === 'file:') {
+    reason = 'YouTube playback is unavailable (error 153). ErAudio was opened directly as a file; open it through a local web server instead.';
+  }
   playbackWarning.textContent = reason;
   playbackWarning.hidden = false;
   announceEvent({ type: 'error', name: reason });

@@ -59,6 +59,8 @@ Put a YouTube video ID after `?`, for example: <https://ericangleton.com/?dwDQAd
 3. Visit <http://localhost:8000> in your browser.
 
 Pasting links works this way. For YouTube API features, configure your own credentials and authorize `http://localhost:8000` as described below.
+Opening the HTML file directly can cause YouTube player error 153; use the local
+web server instead.
 
 ## Windows desktop beta
 

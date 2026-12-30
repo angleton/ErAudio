@@ -90,7 +90,7 @@ function item(id, videoId, title) {
 }
 
 async function setup(t, initScript, { unifiedSignIn = false, combinedSignIn = false, productionSignIn = false,
-  browserType = chromium, reducedMotion, speedConfig = {}, siteRoot = false, initialPath = '/' } = {}) {
+  browserType = chromium, reducedMotion, speedConfig = {}, siteRoot = false, initialPath = '/', openFile = false } = {}) {
   const productionHistory = productionSignIn
     ? JSON.parse(await readFile(new URL('../ErAudio.json', import.meta.url), 'utf8')).historySync : null;
   const server = createServer(async (req, res) => {
@@ -192,7 +192,7 @@ async function setup(t, initScript, { unifiedSignIn = false, combinedSignIn = fa
   await page.route('**/*', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
-    if (url.origin === origin) return route.continue();
+    if (url.origin === origin || (openFile && url.protocol === 'file:')) return route.continue();
     if (url.hostname === 'history.example.test') {
       historyRequests.push({ path: url.pathname, authorization: request.headers().authorization });
       if (url.pathname === '/google-code') {
@@ -241,7 +241,7 @@ async function setup(t, initScript, { unifiedSignIn = false, combinedSignIn = fa
     if (path === 'videos') return route.fulfill({ json: { items: [] } });
     return route.abort();
   });
-  await page.goto(`${origin}${initialPath}`);
+  await page.goto(openFile ? new URL('../index.html', import.meta.url).href : `${origin}${initialPath}`);
   if (siteRoot && initialPath.startsWith('/?')) {
     await page.waitForURL((url) => url.pathname === '/eraudio/');
   }
@@ -1205,6 +1205,18 @@ test('playback reports player identity errors and blocked automatic playback', a
   assert.match(await warning.textContent(), /blocked.*press play/i);
   await page.evaluate(() => playerOptions.events.onStateChange({ data: YT.PlayerState.PLAYING }));
   assert.equal(await warning.isHidden(), true);
+});
+
+test('a player identity error from a local file explains how to run ErAudio', async (t) => {
+  const { page } = await setup(t, null, { openFile: true });
+  await openVideo(page, 'aaaaaaaaaaa');
+  await page.evaluate(() => playerOptions.events.onError({ data: 153 }));
+  const warning = page.locator('#playback-warning');
+  assert.equal(await warning.isVisible(), true);
+  assert.match(await warning.textContent(), /153.*directly as a file.*local web server/i);
+  assert.match(await page.locator('#event-status').innerText(), /153.*directly as a file.*local web server/i);
+  await page.evaluate(() => playerOptions.events.onError({ data: 150 }));
+  assert.match(await warning.textContent(), /private or not embeddable/i);
 });
 
 async function checkProportionalSpeedSteps(t, browserType) {

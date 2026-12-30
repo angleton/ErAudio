@@ -159,8 +159,20 @@ None of these mechanisms establishes that an installer is malware-free.
 
 ## Building and publishing
 
-The manually dispatched **Build and attest desktop installer** workflow runs
-from `main`. Its inputs are intentionally separate:
+The **Build and attest desktop installer** workflow checks `main` daily at
+00:00 UTC. If the desktop-relevant files differ from the version currently in
+the published beta update feed, it builds, verifies, attests, and publishes a
+signed desktop update. Documentation-only, test-only, and preview-only changes
+do not trigger a release. The detector's path list is in
+[desktop-release-check.mjs](./desktop-release-check.mjs); update it when the
+desktop build gains inputs outside the tracked paths. A missing or invalid feed
+or release tag, or a published release outside `main`'s history, fails the
+check rather than publishing. The next daily run retries. GitHub may delay
+scheduled runs. The website and history worker retain their existing
+push-triggered deployments.
+
+The workflow can also be dispatched manually from `main`. Manual runs do not
+require changes. Its inputs are intentionally separate:
 
 | `updater` | `publish` | Result |
 | --- | --- | --- |
@@ -197,7 +209,8 @@ Publishing rejects an equal/older version, backs up an existing feed, and
 attempts to restore it if upload fails. If rollback also fails, inspect the
 failed run and restore the previous feed manually. A published versioned release
 alone does not make an update discoverable: the feed must reference it.
-Release concurrency is serialized and does not cancel an ongoing release.
+Release concurrency is serialized, with manual and scheduled runs queued rather
+than replacing an already pending run.
 
 Changing/rebuilding/code-signing the installer after updater signing or
 attestation invalidates those results. Verify a downloaded installer's provenance:

@@ -1,6 +1,8 @@
 name: Build and attest desktop installer
 
 on:
+  schedule:
+    - cron: '0 0 * * *'
   workflow_dispatch:
     inputs:
       updater:
@@ -18,10 +20,42 @@ permissions:
 concurrency:
   group: desktop-release
   cancel-in-progress: false
+  queue: max
 
 jobs:
+  check-changes:
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.check.outputs.release }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        if: github.event_name == 'schedule'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        if: github.event_name == 'schedule'
+        with:
+          node-version: 24
+      - name: Test release change detection
+        if: github.event_name == 'schedule'
+        run: node --test updates/tests/desktop-release-check.test.mjs
+      - name: Check changes since the published desktop update
+        id: check
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release download desktop-beta --repo "$GITHUB_REPOSITORY" --pattern latest.json --dir "$RUNNER_TEMP"
+          needed="$(node updates/desktop-release-check.mjs "$RUNNER_TEMP/latest.json" "$GITHUB_SHA" "$GITHUB_REPOSITORY")"
+          echo "release=$needed" >> "$GITHUB_OUTPUT"
+          echo "Desktop-relevant changes since the published update: $needed"
+
   build:
-    if: github.ref == 'refs/heads/main'
+    needs: check-changes
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || needs.check-changes.outputs.release == 'true')
     runs-on: windows-2025
     permissions:
       contents: read
@@ -53,11 +87,11 @@ jobs:
         if: inputs.publish && !inputs.updater
         run: throw 'Publishing requires an updater-signed installer.'
       - name: Build installer without updater signing
-        if: ${{ !inputs.updater }}
+        if: ${{ github.event_name != 'schedule' && !inputs.updater }}
         working-directory: desktop
         run: npm run build:attestable
       - name: Build updater-signed installer
-        if: inputs.updater
+        if: github.event_name == 'schedule' || inputs.updater
         working-directory: desktop
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -76,7 +110,7 @@ jobs:
           $installers = @(Get-ChildItem -LiteralPath $directory -Filter "*_${version}_*-setup.exe" -File)
           if ($installers.Count -ne 1) { throw 'Expected exactly one desktop installer.' }
           $signature = "$($installers[0].FullName).sig"
-          if ('${{ inputs.updater }}' -eq 'true') {
+          if ('${{ github.event_name == 'schedule' || inputs.updater }}' -eq 'true') {
             if (-not (Test-Path -LiteralPath $signature -PathType Leaf)) { throw 'The updater signature is missing.' }
             "signature=$signature" >> $env:GITHUB_OUTPUT
             "signature_sha256=$((Get-FileHash -LiteralPath $signature -Algorithm SHA256).Hash)" >> $env:GITHUB_OUTPUT
@@ -87,7 +121,7 @@ jobs:
           "installer_sha256=$((Get-FileHash -LiteralPath $installers[0].FullName -Algorithm SHA256).Hash)" >> $env:GITHUB_OUTPUT
           "version=$version" >> $env:GITHUB_OUTPUT
       - name: Verify updater signature and version
-        if: inputs.updater
+        if: github.event_name == 'schedule' || inputs.updater
         working-directory: desktop/src-tauri
         env:
           ERAUDIO_VERIFY_UPDATE_INSTALLER: ${{ steps.installer.outputs.path }}
@@ -101,14 +135,14 @@ jobs:
         with:
           subject-path: ${{ steps.installer.outputs.path }}
       - name: Upload attested installer
-        if: ${{ !inputs.updater }}
+        if: ${{ github.event_name != 'schedule' && !inputs.updater }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: desktop-installer-${{ steps.installer.outputs.version }}
           path: ${{ steps.installer.outputs.path }}
           if-no-files-found: error
       - name: Upload attested updater package
-        if: inputs.updater
+        if: github.event_name == 'schedule' || inputs.updater
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: desktop-updater-${{ steps.installer.outputs.version }}
@@ -117,7 +151,7 @@ jobs:
             ${{ steps.installer.outputs.signature }}
           if-no-files-found: error
   publish:
-    if: inputs.publish
+    if: github.event_name == 'schedule' || inputs.publish
     needs: build
     runs-on: windows-2025
     permissions:
