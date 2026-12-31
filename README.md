@@ -52,6 +52,8 @@ Use the Google button in its connection hint to sign in, or select anywhere on t
 
 Put a YouTube video ID after `?`, for example: <https://ericangleton.com/?dwDQAdNgyCA>. The more descriptive <https://ericangleton.com/?video=dwDQAdNgyCA> works too. A path-style link such as <https://ericangleton.com/dwDQAdNgyCA> also opens that video. It opens ErAudio with the video instead of the last-played selection and attempts to play it. If the browser blocks autoplay, press **Play** or **Space** with focus in ErAudio; if playback is still blocked, click the video itself. A link opened in a background tab is cued rather than played. Opening a link does not add the video to Local Videos.
 
+Right-click a **YT**, **PL**, **TOP**, or **HIST** entry and choose **COPY ERAUDIO LINK** to share it in ErAudio. These links use `eraudio.ericangleton.com` to provide video titles and thumbnails to social previews before opening the player. Links to segments, markers, and history entries include their starting position. Local audio files cannot be shared this way.
+
 ### Prefer to run the web player locally?
 
 1. On this page, click the green **Code** button, then **Download ZIP**, and unzip it.

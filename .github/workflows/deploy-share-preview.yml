@@ -1,0 +1,35 @@
+name: Deploy ErAudio share previews
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'cloudflare/share/**'
+      - 'tests/share-preview.test.mjs'
+      - '.github/workflows/deploy-share-preview.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-share-preview
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --test tests/share-preview.test.mjs
+      - name: Deploy share previews
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy cloudflare/share --project-name=eraudio-share --branch=main

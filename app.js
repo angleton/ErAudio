@@ -204,6 +204,7 @@ const idleTitle = 'ErAudio - press ⏏ to open a YouTube video';
 let ytPlayer = null;
 let ytReady = false;
 let pendingPlayerPlayback = false;
+let sharedVideoStart = null;
 let playingTrack = null;
 let playingList = null;
 let playbackHighlight = null;
@@ -620,7 +621,8 @@ function restoreLastPlayed() {
 function loadSharedVideo() {
   const [first] = location.search.slice(1).split('&');
   const bareId = first && !first.includes('=') ? first : null;
-  const namedIds = new URLSearchParams(location.search).getAll('video');
+  const query = new URLSearchParams(location.search);
+  const namedIds = query.getAll('video');
   if (!bareId && !namedIds.length) return false;
   const videoId = bareId ?? namedIds[0];
   if (namedIds.length > 1 || (bareId && namedIds.length) || !/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
@@ -630,8 +632,18 @@ function loadSharedVideo() {
     announceEvent({ type: 'error', name: reason });
     return false;
   }
+  const times = query.getAll('t');
+  const seconds = times.length === 1 && /^\d+s$/.test(times[0]) ? Number(times[0].slice(0, -1)) : null;
+  if (times.length && (times.length !== 1 || !Number.isSafeInteger(seconds))) {
+    const reason = 'The shared link timestamp must be a nonnegative number of seconds followed by s.';
+    playbackWarning.textContent = reason;
+    playbackWarning.hidden = false;
+    announceEvent({ type: 'error', name: reason });
+    return false;
+  }
   playingList = null;
   playingTrack = { videoId, title: `YouTube video ${videoId}`, duration: '--:--' };
+  sharedVideoStart = seconds === null ? null : { videoId, startSeconds: seconds };
   pendingPlayerPlayback = true;
   ensureMarkers(playingTrack);
   void resolveTrackTitle(playingTrack);
@@ -4480,13 +4492,15 @@ function initYouTubePlayer() {
           ytReady = true;
           ytPlayer.setVolume(Number(controls.volume.value));
           if (playingTrack && !isLocalAudio()) {
+            const sharedVideo = sharedVideoStart?.videoId === playingTrack.videoId ? sharedVideoStart : null;
+            sharedVideoStart = null;
             if (pendingPlayerPlayback && !playerVisible()) handlePlayerViewportChange();
-            if (pendingPlayerPlayback && requireVisiblePlayer()) ytPlayer.loadVideoById(playingTrack.videoId);
+            if (pendingPlayerPlayback && requireVisiblePlayer()) ytPlayer.loadVideoById(sharedVideo ?? playingTrack.videoId);
             else {
               pendingPlayerPlayback = false;
-              const cue = desktopUpdateCue?.videoId === playingTrack.videoId
+              const cue = sharedVideo ?? (desktopUpdateCue?.videoId === playingTrack.videoId
                 ? { videoId: playingTrack.videoId, startSeconds: desktopUpdateCue.position }
-                : playingTrack.videoId;
+                : playingTrack.videoId);
               desktopUpdateCue = null;
               ytPlayer.cueVideoById(cue);
             }
@@ -5722,16 +5736,15 @@ copyMenu.addEventListener('click', async (event) => {
     try {
       videoId = parseYouTubeInput(selection.videoId).videoId;
     } catch (error) {
-      console.error('Could not create a YouTube link for this item.', error);
-      announceEvent({ type: 'error', name: 'Could not create a YouTube link: the video ID is unavailable.' });
+      console.error('Could not create an ErAudio link for this item.', error);
+      announceEvent({ type: 'error', name: 'Could not create an ErAudio link: the video ID is unavailable.' });
       return;
     }
-    if (selection.position !== null && (!Number.isFinite(selection.position) || selection.position < 0)) {
-      announceEvent({ type: 'error', name: 'Could not create a YouTube link: the timestamp is unavailable.' });
+    if (selection.position !== null && (selection.position < 0 || !Number.isSafeInteger(Math.floor(selection.position)))) {
+      announceEvent({ type: 'error', name: 'Could not create an ErAudio link: the timestamp is unavailable.' });
       return;
     }
-    const url = new URL('https://www.youtube.com/watch');
-    url.searchParams.set('v', videoId);
+    const url = new URL(`https://eraudio.ericangleton.com/${videoId}`);
     if (selection.position !== null) url.searchParams.set('t', `${Math.floor(selection.position)}s`);
     value = url.toString();
   }

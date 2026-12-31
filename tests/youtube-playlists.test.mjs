@@ -51,7 +51,7 @@ const playerScript = `
       getAvailablePlaybackRates() { return this.availableRates; }
       loadVideoById(video) {
         this.videoId = typeof video === 'string' ? video : video.videoId;
-        this.position = 0;
+        this.position = typeof video === 'string' ? 0 : (video.startSeconds ?? 0);
         this.rate = 1;
         if (window.blockAutoplay) {
           this.state = -1;
@@ -62,7 +62,11 @@ const playerScript = `
         this.state = 1;
         window.playerEvents.push(['play', this.videoId]);
       }
-      cueVideoById(videoId) { this.videoId = videoId; this.position = 0; this.rate = 1; this.state = 5; window.playerEvents.push(['cue', videoId]); }
+      cueVideoById(video) {
+        this.videoId = typeof video === 'string' ? video : video.videoId;
+        this.position = typeof video === 'string' ? 0 : (video.startSeconds ?? 0);
+        this.rate = 1; this.state = 5; window.playerEvents.push(['cue', video]);
+      }
       getPlayerState() { return this.state; }
       getDuration() { return this.duration || 0; }
       getCurrentTime() { return this.position || 0; }
@@ -3035,6 +3039,34 @@ test('a shared video opened in a background tab is cued until the listener start
   assert.equal(await page.evaluate(() => ytPlayer.videoId), 'dwDQAdNgyCA');
 });
 
+test('shared video timestamps are used for playback, background cues, and blocked autoplay', async (t) => {
+  for (const mode of ['playing', 'background', 'blocked']) {
+    const { page } = await setup(t, () => {
+      if (window.location.search.includes('mode=background')) {
+        Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+      }
+      if (window.location.search.includes('mode=blocked')) window.blockAutoplay = true;
+      localStorage.setItem('eraudio:last-played', JSON.stringify({
+        videoId: 'aaaaaaaaaaa', title: 'Earlier video', duration: '3:00', local: false,
+      }));
+    }, { siteRoot: true, initialPath: `/eraudio/?video=dwDQAdNgyCA&t=60s&mode=${mode}` });
+    await page.waitForFunction(() => window.playerEvents.length > 0);
+    assert.deepEqual(await page.evaluate(() => [ytPlayer.videoId, ytPlayer.position]), ['dwDQAdNgyCA', 60]);
+    if (mode !== 'playing') {
+      if (mode === 'background') await page.evaluate(() => { delete document.hidden; });
+      await page.keyboard.press('Space');
+      assert.deepEqual(await page.evaluate(() => [ytPlayer.videoId, ytPlayer.position, ytPlayer.getPlayerState()]),
+        ['dwDQAdNgyCA', 60, 1]);
+    }
+  }
+});
+
+test('a shared link accepts a zero-second starting position', async (t) => {
+  const { page } = await setup(t, undefined, { siteRoot: true, initialPath: '/?dwDQAdNgyCA&t=0s' });
+  await page.waitForFunction(() => window.playerEvents.length > 0);
+  assert.deepEqual(await page.evaluate(() => [ytPlayer.videoId, ytPlayer.position]), ['dwDQAdNgyCA', 0]);
+});
+
 test('a browser that also blocks Play directs the listener to the video', async (t) => {
   const { page } = await setup(t, () => {
     window.blockAutoplay = true;
@@ -3062,6 +3094,12 @@ test('invalid shared IDs are reported while ordinary query parameters retain nor
     await page.waitForFunction(() => ytReady && window.playerEvents.length > 0);
     assert.deepEqual(await page.evaluate(() => window.playerEvents), [['cue', 'aaaaaaaaaaa']]);
     assert.match(await page.locator('#playback-warning').textContent(), /exactly one valid 11-character youtube video id/i);
+  }
+  for (const timestamp of ['-1s', '1.5s', '1', '9007199254740992s', '1s&t=2s']) {
+    await page.goto(new URL(`/eraudio/?video=dwDQAdNgyCA&t=${timestamp}`, page.url()).href);
+    await page.waitForFunction(() => ytReady && window.playerEvents.length > 0);
+    assert.deepEqual(await page.evaluate(() => window.playerEvents), [['cue', 'aaaaaaaaaaa']]);
+    assert.match(await page.locator('#playback-warning').textContent(), /timestamp.*seconds/i);
   }
   await page.goto(new URL('/eraudio/?utm_source=share', page.url()).href);
   await page.waitForFunction(() => ytReady && window.playerEvents.length > 0);

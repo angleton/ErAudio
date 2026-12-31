@@ -11,6 +11,29 @@ tracker and accept authenticated Salesforce edits back to GitHub. See the
 [GitHub/Salesforce issue sync guide](issue-sync.md) for its separate
 credentials, D1 migration, webhook, retry behavior, and Salesforce setup.
 
+## Video share previews
+
+The separate `eraudio-share` Cloudflare Pages project serves share links from
+`eraudio.ericangleton.com`. Its [worker](share/_worker.js) fetches public
+YouTube oEmbed metadata on request and returns video-specific Open Graph
+metadata before redirecting browsers to the GitHub Pages player. It does not
+store preview metadata in D1. A failed metadata request produces an error page
+with a link to the player. Social platforms decide how to render and cache the
+preview; inline playback is not guaranteed.
+
+The subdomain is attached to the Pages project under **Custom domains**.
+Squarespace DNS must contain a `CNAME` record named `eraudio` pointing to
+`eraudio-share.pages.dev`; the parent domain's nameservers and other DNS
+records do not need to change. Do not enable the copied share URLs until the
+custom domain and HTTPS certificate are active.
+
+Pushes changing the share worker or its test deploy it through
+`.github/workflows/deploy-share-preview.yml`. The existing
+`CLOUDFLARE_API_TOKEN` GitHub Actions secret needs Cloudflare Pages edit
+permission as well as the permissions needed by the history Worker. Run
+`node --test tests\share-preview.test.mjs` to test previews without calling
+YouTube or Cloudflare.
+
 ## Blog issue voting
 
 The Worker also serves roadmap voting for blog posts. `GET /issue-votes`
