@@ -28,9 +28,10 @@ records do not need to change. Do not enable the copied share URLs until the
 custom domain and HTTPS certificate are active.
 
 Pushes changing the share worker or its test deploy it through
-`.github/workflows/deploy-share-preview.yml`. The existing
-`CLOUDFLARE_API_TOKEN` GitHub Actions secret needs Cloudflare Pages edit
-permission as well as the permissions needed by the history Worker. Run
+`.github/workflows/deploy-share-preview.yml`. Configure the
+`CLOUDFLARE_PAGES_API_TOKEN` GitHub Actions secret with a token scoped to
+Cloudflare Pages edit access for this account; the workflow reuses the existing
+`CLOUDFLARE_ACCOUNT_ID` secret. The history Worker retains its separate token. Run
 `node --test tests\share-preview.test.mjs` to test previews without calling
 YouTube or Cloudflare.
 
