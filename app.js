@@ -5781,7 +5781,7 @@ const copyNotice = document.querySelector('#copy-notice');
 const copyMenu = document.querySelector('#copy-menu');
 const copyMenuItems = [...copyMenu.querySelectorAll('[role="menuitem"]')];
 const removeVideoMenuItem = copyMenu.querySelector('[data-remove-video]');
-const copyLinkMenuItem = copyMenu.querySelector('[data-copy="link"]');
+const copyLinkMenuItems = copyMenu.querySelectorAll('[data-copy="link"], [data-copy="youtube"]');
 let copyNoticeTimer = null;
 let copySelection = null;
 
@@ -5793,9 +5793,10 @@ function closeCopyMenu(restoreFocus = false) {
 }
 
 [playlistList, markerList, historyList, recentList, locationsList, savedLocationsLayer].forEach((list) => {
-  list.addEventListener('contextmenu', (event) => {
-    const item = event.target.closest(list === locationsList ? '[data-location-index]'
-      : list === savedLocationsLayer ? '[data-saved-location]' : '.playlist-item');
+  const selector = list === locationsList ? '[data-location-index]'
+    : list === savedLocationsLayer ? '[data-saved-location]' : '.playlist-item';
+  function openCopyMenu(event) {
+    const item = event.target.closest(selector);
     if (!item || !list.contains(item)) return;
     event.preventDefault();
     const isPlaylistItem = list === playlistList;
@@ -5823,7 +5824,7 @@ function closeCopyMenu(restoreFocus = false) {
         : isRecentItem ? Number(item.dataset.recentStart)
           : isHistoryItem && item.hasAttribute('data-history-end') ? Number(item.dataset.historyStart) : null,
     };
-    copyLinkMenuItem.hidden = copySelection.videoId?.startsWith('file_') === true;
+    copyLinkMenuItems.forEach((link) => { link.hidden = copySelection.videoId?.startsWith('file_') === true; });
     removeVideoMenuItem.hidden = !track || videoList !== favoriteLists[0];
     copyMenu.hidden = false;
     const itemRect = item.getBoundingClientRect();
@@ -5834,6 +5835,11 @@ function closeCopyMenu(restoreFocus = false) {
       return;
     }
     copyMenuItems[0].focus();
+  }
+  list.addEventListener('contextmenu', openCopyMenu);
+  list.addEventListener('keydown', (event) => {
+    if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
+    openCopyMenu(event);
   });
 });
 
@@ -5884,7 +5890,9 @@ copyMenu.addEventListener('click', async (event) => {
   copyNotice.hidden = true;
 
   let value = selection.text;
-  if (button.dataset.copy === 'link') {
+  if (button.dataset.copy === 'link' || button.dataset.copy === 'youtube') {
+    const youtube = button.dataset.copy === 'youtube';
+    const service = youtube ? 'a YouTube' : 'an ErAudio';
     if (selection.location && (playingTrack?.videoId !== selection.location.videoId
       || savedLocations.get(selection.location.videoId)?.[selection.location.index] !== selection.location.position)) {
       announceEvent({ type: 'error', name: 'The saved location changed. Select it and try again.' });
@@ -5894,21 +5902,23 @@ copyMenu.addEventListener('click', async (event) => {
     try {
       videoId = parseVideoInput(selection.videoId).videoId;
     } catch (error) {
-      console.error('Could not create an ErAudio link for this item.', error);
-      announceEvent({ type: 'error', name: 'Could not create an ErAudio link: the video ID is unavailable.' });
+      console.error(`Could not create ${service} link for this item.`, error);
+      announceEvent({ type: 'error', name: `Could not create ${service} link: the video ID is unavailable.` });
       return;
     }
     if (selection.position !== null && (!Number.isFinite(selection.position)
       || selection.position < 0 || !Number.isSafeInteger(Math.floor(selection.position)))) {
-      announceEvent({ type: 'error', name: 'Could not create an ErAudio link: the timestamp is unavailable.' });
+      announceEvent({ type: 'error', name: `Could not create ${service} link: the timestamp is unavailable.` });
       return;
     }
-    const url = new URL(`https://eraudio.ericangleton.com/${videoId}`);
+    const url = youtube ? new URL('https://www.youtube.com/watch')
+      : new URL(`https://eraudio.ericangleton.com/${videoId}`);
+    if (youtube) url.searchParams.set('v', videoId);
     if (selection.position !== null) {
-      const position = selection.location ? selection.position : Math.floor(selection.position);
+      const position = selection.location && !youtube ? selection.position : Math.floor(selection.position);
       url.searchParams.set('t', `${position}s`);
     }
-    url.searchParams.set('autoplay', autoplayEnabled ? '1' : '0');
+    if (!youtube) url.searchParams.set('autoplay', autoplayEnabled ? '1' : '0');
     value = url.toString();
   }
 

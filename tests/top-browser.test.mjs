@@ -2608,6 +2608,13 @@ test('local-file history shows its format and does not send its identifier to Yo
   assert.match(await entry.locator('.history-title').evaluate((element) => getComputedStyle(element, '::before').content), /MP3/);
   await entry.click({ button: 'right' });
   assert.equal(await page.locator('#copy-menu [data-copy="link"]').isHidden(), true);
+  assert.equal(await page.locator('#copy-menu [data-copy="youtube"]').isHidden(), true);
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => addTrack('aaaaaaaaaaa'));
+  await page.locator('#btn-vid').click();
+  await page.locator('#playlist-list [data-video-id="aaaaaaaaaaa"]').click({ button: 'right' });
+  assert.equal(await page.locator('#copy-menu [data-copy="link"]').isVisible(), true);
+  assert.equal(await page.locator('#copy-menu [data-copy="youtube"]').isVisible(), true);
   await page.keyboard.press('Escape');
   const chooser = page.waitForEvent('filechooser');
   await entry.click();
@@ -3291,6 +3298,9 @@ test('HIST keeps chronological sessions across reloads, searches all plays and r
   await rows.nth(1).click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'COPY ERAUDIO LINK', exact: true }).click();
   assert.equal(await page.evaluate(() => window.lastCopied), 'https://eraudio.ericangleton.com/aaaaaaaaaaa?t=60s&autoplay=1');
+  await rows.nth(1).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'COPY YOUTUBE LINK', exact: true }).click();
+  assert.equal(await page.evaluate(() => window.lastCopied), 'https://www.youtube.com/watch?v=aaaaaaaaaaa&t=60s');
   await rows.nth(1).click();
   assert.deepEqual(await page.evaluate(() => [ytPlayer.videoId, ytPlayer.position]), ['aaaaaaaaaaa', 60]);
   assert.equal(await page.locator('#recent-message').innerText(), '');
@@ -3463,18 +3473,28 @@ test('playing video and segment highlights follow playback across the lists', { 
   const copyMenu = page.getByRole('menu', { name: 'List item actions' });
   assert.equal(await copyMenu.getByRole('menuitem', { name: 'COPY TEXT' }).isVisible(), true);
   assert.equal(await copyMenu.getByRole('menuitem', { name: 'COPY ERAUDIO LINK' }).isVisible(), true);
+  assert.equal(await copyMenu.getByRole('menuitem', { name: 'COPY YOUTUBE LINK' }).isVisible(), true);
   assert.equal(await copyMenu.getByRole('menuitem', { name: 'REMOVE FROM VIDEOS', includeHidden: true }).isHidden(), true);
   await copyMenu.getByRole('menuitem', { name: 'COPY ERAUDIO LINK' }).click();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()),
     'https://eraudio.ericangleton.com/aaaaaaaaaaa?t=20s&autoplay=1');
+  await page.locator('#history-list [data-history-location="aaaaaaaaaaa:20"]').click({ button: 'right' });
+  await copyMenu.getByRole('menuitem', { name: 'COPY YOUTUBE LINK' }).click();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'https://www.youtube.com/watch?v=aaaaaaaaaaa&t=20s');
   await page.locator('#marker-list [data-marker="1"]').click({ button: 'right' });
   await copyMenu.getByRole('menuitem', { name: 'COPY ERAUDIO LINK' }).click();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()),
     'https://eraudio.ericangleton.com/aaaaaaaaaaa?t=20s&autoplay=1');
+  await page.locator('#marker-list [data-marker="1"]').click({ button: 'right' });
+  await copyMenu.getByRole('menuitem', { name: 'COPY YOUTUBE LINK' }).click();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'https://www.youtube.com/watch?v=aaaaaaaaaaa&t=20s');
   await page.locator('#playlist-list [data-video-id="aaaaaaaaaaa"]').click({ button: 'right' });
   await copyMenu.getByRole('menuitem', { name: 'COPY ERAUDIO LINK' }).click();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()),
     'https://eraudio.ericangleton.com/aaaaaaaaaaa?autoplay=1');
+  await page.locator('#playlist-list [data-video-id="aaaaaaaaaaa"]').click({ button: 'right' });
+  await copyMenu.getByRole('menuitem', { name: 'COPY YOUTUBE LINK' }).click();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'https://www.youtube.com/watch?v=aaaaaaaaaaa');
   await page.locator('#history-list [data-history-location="aaaaaaaaaaa:20"]').click({ button: 'right' });
   await copyMenu.getByRole('menuitem', { name: 'COPY TEXT' }).click();
   assert.match(await page.evaluate(() => navigator.clipboard.readText()),

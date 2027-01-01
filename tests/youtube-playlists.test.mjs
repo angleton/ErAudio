@@ -1864,7 +1864,7 @@ test(`cue-point clicks play or wait at the selected time according to autoplay (
 });
 }
 
-test('saved locations copy exact ErAudio links from the bar, list, and PL without seeking', async (t) => {
+test('saved locations copy ErAudio and YouTube links from the bar, list, and PL without seeking', async (t) => {
   const { page } = await setup(t);
   await page.setViewportSize({ width: 1400, height: 1000 });
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(page.url()).origin });
@@ -1884,12 +1884,17 @@ test('saved locations copy exact ErAudio links from the bar, list, and PL withou
   await page.evaluate(() => { ytPlayer.position = 70; });
 
   const linkItem = page.getByRole('menuitem', { name: 'COPY ERAUDIO LINK', exact: true });
+  const youtubeItem = page.getByRole('menuitem', { name: 'COPY YOUTUBE LINK', exact: true });
   const bar = page.locator('#saved-locations [data-saved-location="0"]');
   await bar.click({ button: 'right' });
   await linkItem.click();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'https://eraudio.ericangleton.com/aaaaaaaaaaa?t=18.375s&autoplay=1');
   assert.equal(await page.evaluate(() => ytPlayer.position), 70);
   assert.equal(await page.evaluate(() => selectedLocation), null);
+  await bar.click({ button: 'right' });
+  await youtubeItem.click();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'https://www.youtube.com/watch?v=aaaaaaaaaaa&t=18s');
+  assert.equal(await page.evaluate(() => ytPlayer.position), 70);
 
   await page.locator('#toggle-locations').click();
   const location = page.locator('#locations-list [data-location-index="1"]');
@@ -1901,6 +1906,12 @@ test('saved locations copy exact ErAudio links from the bar, list, and PL withou
     'https://eraudio.ericangleton.com/aaaaaaaaaaa?t=48.123456789s&autoplay=1');
   assert.equal(await page.evaluate(() => ytPlayer.position), 70);
   assert.equal(await page.evaluate(() => selectedLocation), null);
+  await location.focus();
+  await page.keyboard.press('Shift+F10');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'https://www.youtube.com/watch?v=aaaaaaaaaaa&t=48s');
 
   await page.locator('#btn-pl').click();
   await page.locator('#marker-source-toggle').click();
@@ -1910,14 +1921,23 @@ test('saved locations copy exact ErAudio links from the bar, list, and PL withou
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()),
     'https://eraudio.ericangleton.com/aaaaaaaaaaa?t=48.123456789s&autoplay=1');
   assert.equal(await page.evaluate(() => ytPlayer.position), 70);
+  await plLocation.click({ button: 'right' });
+  await youtubeItem.click();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'https://www.youtube.com/watch?v=aaaaaaaaaaa&t=48s');
 
   for (const [index, time] of [[2, '0s'], [3, '1e-7s']]) {
     await page.locator(`#marker-list [data-user-location="${index}"]`).click({ button: 'right' });
     await linkItem.click();
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()),
       `https://eraudio.ericangleton.com/aaaaaaaaaaa?t=${time}&autoplay=1`);
+    await page.locator(`#marker-list [data-user-location="${index}"]`).click({ button: 'right' });
+    await youtubeItem.click();
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'https://www.youtube.com/watch?v=aaaaaaaaaaa&t=0s');
   }
   await page.locator('.transport-btn.play').click({ button: 'right' });
+  await plLocation.click({ button: 'right' });
+  await youtubeItem.click();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'https://www.youtube.com/watch?v=aaaaaaaaaaa&t=48s');
   await plLocation.click({ button: 'right' });
   await linkItem.click();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()),
@@ -1925,6 +1945,14 @@ test('saved locations copy exact ErAudio links from the bar, list, and PL withou
   await plLocation.click({ button: 'right' });
   await page.evaluate(() => { savedLocations.set('aaaaaaaaaaa', [18.375, 49, 0, 1e-7]); });
   await linkItem.click();
+  assert.match(await page.locator('#event-status').textContent(), /saved location changed/i);
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()),
+    'https://eraudio.ericangleton.com/aaaaaaaaaaa?t=48.123456789s&autoplay=0');
+
+  await page.evaluate(() => { savedLocations.set('aaaaaaaaaaa', [18.375, 48.123456789, 0, 1e-7]); });
+  await plLocation.click({ button: 'right' });
+  await page.evaluate(() => { savedLocations.set('aaaaaaaaaaa', [18.375, 49, 0, 1e-7]); });
+  await youtubeItem.click();
   assert.match(await page.locator('#event-status').textContent(), /saved location changed/i);
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()),
     'https://eraudio.ericangleton.com/aaaaaaaaaaa?t=48.123456789s&autoplay=0');
@@ -1938,6 +1966,30 @@ test('saved locations copy exact ErAudio links from the bar, list, and PL withou
   await plLocation.click({ button: 'right' });
   await linkItem.click();
   assert.match(await page.locator('#event-status').textContent(), /could not copy.*clipboard permissions/i);
+});
+
+test('YouTube link copying works from the keyboard in Firefox', async (t) => {
+  const { page } = await setup(t, () => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async (text) => { window.copiedLink = text; } }, configurable: true,
+    });
+  }, { browserType: firefox });
+  await page.setViewportSize({ width: 1400, height: 1000 });
+  await openVideo(page, 'aaaaaaaaaaa');
+  await page.getByRole('button', { name: 'DJ', exact: true }).click();
+  await page.evaluate(() => { ytPlayer.duration = 90; ytPlayer.position = 18.375; });
+  await page.locator('[data-pf="M+"]').click();
+  await page.locator('#toggle-locations').click();
+  await page.locator('#locations-list [data-location-index="0"]').focus();
+  await page.keyboard.press('Shift+F10');
+  assert.equal(await page.getByRole('menu', { name: 'List item actions' }).isVisible(), true);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await page.getByRole('menuitem', { name: 'COPY YOUTUBE LINK' }).evaluate((element) => element === document.activeElement), true);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.copiedLink !== undefined);
+  assert.equal(await page.evaluate(() => window.copiedLink), 'https://www.youtube.com/watch?v=aaaaaaaaaaa&t=18s');
+  assert.equal(await page.evaluate(() => ytPlayer.position), 18.375);
 });
 
 test('Google sign-in connects TOP when a previously connected YouTube account needs consent', async (t) => {
