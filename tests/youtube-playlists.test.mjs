@@ -3269,6 +3269,86 @@ test('shared video attempts playback when visible and accepts ordinary tracking 
   assert.deepEqual(await page.evaluate(() => window.playerEvents), [['play', 'dwDQAdNgyCA']]);
 });
 
+for (const [name, browserType] of [['Chromium', chromium], ['Firefox', firefox]]) {
+test(`Open Audio accepts ErAudio links with their positions and autoplay settings (${name})`, async (t) => {
+  const { page } = await setup(t, undefined, { browserType });
+  const state = () => page.evaluate(() => [ytPlayer.videoId, ytPlayer.position, ytPlayer.getPlayerState()]);
+
+  await openVideo(page, 'https://eraudio.ericangleton.com/_B99UmnapV8?t=3019.857419s&autoplay=0');
+  assert.deepEqual(await state(), ['_B99UmnapV8', 3019.857419, 5]);
+  await page.evaluate(() => { ytPlayer.getCurrentTime = () => 0; });
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator('#time-display').textContent(), '50:19');
+  assert.equal(await page.locator('#scrubber').getAttribute('aria-valuetext'), '50:19.857');
+  await page.keyboard.press('Space');
+  assert.deepEqual(await state(), ['_B99UmnapV8', 3019.857419, 1]);
+  await page.evaluate(() => { delete ytPlayer.getCurrentTime; });
+
+  await page.locator('.transport-btn.play').click({ button: 'right' });
+  assert.equal(await page.evaluate(() => autoplayEnabled), false);
+  await openVideo(page, 'https://ericangleton.com/eraudio/?video=_B99UmnapV8&t=3019.857419s');
+  assert.deepEqual(await state(), ['_B99UmnapV8', 3019.857419, 5]);
+  await openVideo(page, 'https://ericangleton.com/eraudio/?video=_B99UmnapV8&t=50:19&autoplay=1');
+  assert.deepEqual(await state(), ['_B99UmnapV8', 3019, 1]);
+  assert.equal(await page.evaluate(() => autoplayEnabled), false, 'a link does not change the local setting');
+  await openVideo(page, 'https://ericangleton.com/?_B99UmnapV8&t=1e-7s');
+  assert.deepEqual(await state(), ['_B99UmnapV8', 1e-7, 5]);
+  await openVideo(page, 'https://ericangleton.com/_B99UmnapV8?t=0s&autoplay=1');
+  assert.deepEqual(await state(), ['_B99UmnapV8', 0, 1]);
+  await openVideo(page, 'https://www.youtube.com/watch?v=aaaaaaaaaaa');
+  assert.deepEqual(await state(), ['aaaaaaaaaaa', 0, 1], 'YouTube links retain their existing behavior');
+});
+}
+
+test('Open Audio reports malformed ErAudio links without changing playback', async (t) => {
+  const { page } = await setup(t);
+  await openVideo(page, 'aaaaaaaaaaa');
+  for (const [link, error] of [
+    ['https://eraudio.ericangleton.com/bad', /video id/i],
+    ['https://ericangleton.com/eraudio/?video=bbbbbbbbbbb&video=ccccccccccc', /exactly one.*video id/i],
+    ['https://eraudio.ericangleton.com/bbbbbbbbbbb?t=1:60', /timestamp/i],
+    ['https://eraudio.ericangleton.com/bbbbbbbbbbb?t=1s&t=2s', /timestamp/i],
+    ['https://eraudio.ericangleton.com/bbbbbbbbbbb?autoplay=2', /autoplay/i],
+    ['https://eraudio.ericangleton.com/bbbbbbbbbbb?autoplay=0&autoplay=1', /autoplay/i],
+    ['https://eraudio.ericangleton.com.example.test/bbbbbbbbbbb', /eraudio.*youtube/i],
+  ]) {
+    await page.getByRole('button', { name: 'Open a YouTube URL, video ID, or local audio file' }).click();
+    await page.getByLabel('VIDEO URL OR ID').fill(link);
+    await page.getByRole('button', { name: 'OPEN', exact: true }).click();
+    assert.match(await page.locator('#youtube-input-error').textContent(), error);
+    assert.equal(await page.locator('#open-dialog').isVisible(), true);
+    assert.equal(await page.evaluate(() => playingTrack.videoId), 'aaaaaaaaaaa');
+    await page.getByRole('button', { name: 'CANCEL', exact: true }).click();
+  }
+});
+
+test('ErAudio links retain their cue when opened before the YouTube player is ready', async (t) => {
+  const { page } = await setup(t);
+  await page.evaluate(() => { ytReady = false; });
+  await openVideo(page, 'https://eraudio.ericangleton.com/bbbbbbbbbbb?t=50:19&autoplay=0');
+  await page.evaluate(() => window.playerOptions.events.onReady());
+  assert.deepEqual(await page.evaluate(() => [ytPlayer.videoId, ytPlayer.position, ytPlayer.getPlayerState()]),
+    ['bbbbbbbbbbb', 3019, 5]);
+  assert.equal(await page.locator('#time-display').textContent(), '50:19');
+  await page.evaluate(() => { ytReady = false; });
+  await openVideo(page, 'https://eraudio.ericangleton.com/ccccccccccc?t=123.5s&autoplay=1');
+  await page.evaluate(() => window.playerOptions.events.onReady());
+  assert.deepEqual(await page.evaluate(() => [ytPlayer.videoId, ytPlayer.position, ytPlayer.getPlayerState()]),
+    ['ccccccccccc', 123.5, 1]);
+});
+
+test('adding an ErAudio link to Local Videos does not start the added video', async (t) => {
+  const { page } = await setup(t);
+  await openVideo(page, 'aaaaaaaaaaa');
+  await page.getByRole('button', { name: 'YT', exact: true }).click();
+  await page.getByRole('button', { name: '+ ADD URL', exact: true }).click();
+  const previousState = await page.evaluate(() => ytPlayer.getPlayerState());
+  await page.getByLabel('VIDEO URL OR ID').fill('https://eraudio.ericangleton.com/bbbbbbbbbbb?t=60s&autoplay=0');
+  await page.getByRole('button', { name: 'OPEN', exact: true }).click();
+  assert.equal(await page.evaluate(() => favoriteLists[0].tracks.some((track) => track.videoId === 'bbbbbbbbbbb')), true);
+  assert.deepEqual(await page.evaluate(() => [ytPlayer.videoId, ytPlayer.getPlayerState()]), ['aaaaaaaaaaa', previousState]);
+});
+
 test('shared-link autoplay toggle persists and explicit links override the local default', async (t) => {
   const { page } = await setup(t);
   const play = page.locator('.transport-btn.play');

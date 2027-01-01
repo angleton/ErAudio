@@ -476,7 +476,7 @@ function playLocalTrack(track, position = 0) {
 
 restoreLocalQueue();
 
-function parseYouTubeInput(value) {
+function parseVideoInput(value) {
   const input = String(value || '').trim();
   const videoIdPattern = /^[A-Za-z0-9_-]{11}$/;
 
@@ -484,7 +484,7 @@ function parseYouTubeInput(value) {
     return { videoId: input };
   }
   if (!input) {
-    throw new Error('Paste a YouTube link or enter an 11-character video ID.');
+    throw new Error('Paste an ErAudio or YouTube link, or enter an 11-character video ID.');
   }
 
   let url;
@@ -494,16 +494,27 @@ function parseYouTubeInput(value) {
       : `https://${input.replace(/^\/\//, '')}`;
     url = new URL(normalizedInput);
   } catch {
-    throw new Error('Enter a valid YouTube link or an 11-character video ID.');
+    throw new Error('Enter a valid ErAudio or YouTube link, or an 11-character video ID.');
   }
 
   const hostname = url.hostname.toLowerCase();
+  if (['https:', 'http:'].includes(url.protocol)
+    && ['eraudio.ericangleton.com', 'ericangleton.com'].includes(hostname)) {
+    const pathId = /^\/([A-Za-z0-9_-]{11})\/?$/.exec(url.pathname)?.[1];
+    const playerPath = hostname === 'ericangleton.com' && ['/', '/eraudio', '/eraudio/'].includes(url.pathname);
+    if (!pathId && !playerPath) throw new Error('That ErAudio link does not contain a valid video ID.');
+    const videoId = pathId || sharedVideoId(url.search);
+    if (!videoIdPattern.test(videoId || '')) {
+      throw new Error('The shared link must contain exactly one valid 11-character YouTube video ID.');
+    }
+    return { videoId, ...parseSharedLinkOptions(url.searchParams), shared: true };
+  }
   const supportedHosts = new Set([
     'youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com',
     'youtube-nocookie.com', 'www.youtube-nocookie.com', 'youtu.be', 'www.youtu.be',
   ]);
   if (!['https:', 'http:'].includes(url.protocol) || !supportedHosts.has(hostname)) {
-    throw new Error('Use a link from youtube.com or youtu.be.');
+    throw new Error('Use an ErAudio, youtube.com, or youtu.be link.');
   }
 
   const pathSegments = url.pathname.split('/').filter(Boolean);
@@ -671,20 +682,20 @@ function restoreLastPlayed() {
   ensureMarkers(playingTrack);
 }
 
-function loadSharedVideo() {
-  const [first] = location.search.slice(1).split('&');
+function sharedVideoId(search) {
+  const [first] = search.slice(1).split('&');
   const bareId = first && !first.includes('=') ? first : null;
-  const query = new URLSearchParams(location.search);
+  const query = new URLSearchParams(search);
   const namedIds = query.getAll('video');
-  if (!bareId && !namedIds.length) return false;
+  if (!bareId && !namedIds.length) return null;
   const videoId = bareId ?? namedIds[0];
   if (namedIds.length > 1 || (bareId && namedIds.length) || !/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
-    const reason = 'The shared link must contain exactly one valid 11-character YouTube video ID.';
-    playbackWarning.textContent = reason;
-    playbackWarning.hidden = false;
-    announceEvent({ type: 'error', name: reason });
-    return false;
+    throw new Error('The shared link must contain exactly one valid 11-character YouTube video ID.');
   }
+  return videoId;
+}
+
+function parseSharedLinkOptions(query) {
   const times = query.getAll('t');
   const clock = times.length === 1 && /^\d+:[0-5]\d(?:\.\d+)?$/.test(times[0]);
   const seconds = clock ? parseClockToSeconds(times[0])
@@ -693,24 +704,32 @@ function loadSharedVideo() {
   if (times.length && (times.length !== 1 || seconds === null
     || !Number.isFinite(seconds) || !Number.isSafeInteger(Math.floor(seconds))
     || (seconds === 0 && /[1-9]/.test(times[0].split(/[eE]/)[0])))) {
-    const reason = 'The shared link timestamp must be MM:SS or a nonnegative number of seconds followed by s.';
-    playbackWarning.textContent = reason;
-    playbackWarning.hidden = false;
-    announceEvent({ type: 'error', name: reason });
-    return false;
+    throw new Error('The shared link timestamp must be MM:SS or a nonnegative number of seconds followed by s.');
   }
   const autoplay = query.getAll('autoplay');
   if (autoplay.length > 1 || (autoplay.length === 1 && !['0', '1'].includes(autoplay[0]))) {
-    const reason = 'The shared link autoplay setting must be 0 or 1.';
-    playbackWarning.textContent = reason;
+    throw new Error('The shared link autoplay setting must be 0 or 1.');
+  }
+  return { startSeconds: seconds ?? undefined, autoplay: autoplay.length ? autoplay[0] === '1' : null };
+}
+
+function loadSharedVideo() {
+  let videoId;
+  let options;
+  try {
+    videoId = sharedVideoId(location.search);
+    if (!videoId) return false;
+    options = parseSharedLinkOptions(new URLSearchParams(location.search));
+  } catch (error) {
+    playbackWarning.textContent = error.message;
     playbackWarning.hidden = false;
-    announceEvent({ type: 'error', name: reason });
+    announceEvent({ type: 'error', name: error.message });
     return false;
   }
   playingList = null;
   playingTrack = { videoId, title: `YouTube video ${videoId}`, duration: '--:--' };
-  sharedVideoStart = seconds === null ? null : { videoId, startSeconds: seconds };
-  pendingPlayerPlayback = autoplay.length ? autoplay[0] === '1' : autoplayEnabled;
+  sharedVideoStart = options.startSeconds === undefined ? null : { videoId, startSeconds: options.startSeconds };
+  pendingPlayerPlayback = options.autoplay ?? autoplayEnabled;
   ensureMarkers(playingTrack);
   void resolveTrackTitle(playingTrack);
   return true;
@@ -2173,7 +2192,7 @@ function seekToMarker(index) {
   ytPlayer.playVideo();
 }
 
-function playTrack(list, track, startSeconds, { automatic = false } = {}) {
+function playTrack(list, track, startSeconds, { automatic = false, autoplay = true } = {}) {
   if (isLocalAudio(track)) {
     if (automatic && !track.file) {
       localAudioError(`Select ${track.title} again before it can play.`);
@@ -2182,8 +2201,8 @@ function playTrack(list, track, startSeconds, { automatic = false } = {}) {
     playLocalTrack(track, startSeconds || 0);
     return;
   }
-  const canPlay = requireVisiblePlayer({ reveal: !automatic });
-  if (!canPlay && !automatic) return;
+  const canPlay = autoplay && requireVisiblePlayer({ reveal: !automatic });
+  if (autoplay && !canPlay && !automatic) return;
   cancelNudgePreview(true);
   if (track !== playingTrack) stopSpeedRamp();
   updateLocalResume = null;
@@ -2199,9 +2218,14 @@ function playTrack(list, track, startSeconds, { automatic = false } = {}) {
     localAudio.load();
   }
   pendingPlayerPlayback = canPlay;
+  sharedVideoStart = !ytReady && startSeconds !== undefined ? { videoId: track.videoId, startSeconds } : null;
   updateNowPlaying();
   ensureMarkers(track);
-  resetTransportDisplay({ preserveWarning: !canPlay });
+  resetTransportDisplay({ preserveWarning: autoplay && !canPlay });
+  if (!canPlay && startSeconds !== undefined) {
+    if (ytReady) pendingSavedLocationCue = { player: ytPlayer, track, position: startSeconds, duration: 0 };
+    updateTimeDisplay(startSeconds, 0);
+  }
   if (ytReady) {
     const video = startSeconds === undefined ? track.videoId : { videoId: track.videoId, startSeconds };
     if (canPlay) ytPlayer.loadVideoById(video);
@@ -4595,6 +4619,10 @@ function initYouTubePlayer() {
                 ? { videoId: playingTrack.videoId, startSeconds: desktopUpdateCue.position }
                 : playingTrack.videoId);
               desktopUpdateCue = null;
+              if (sharedVideo) {
+                pendingSavedLocationCue = { player: ytPlayer, track: playingTrack, position: sharedVideo.startSeconds, duration: 0 };
+                updateTimeDisplay(sharedVideo.startSeconds, 0);
+              }
               ytPlayer.cueVideoById(cue);
             }
           }
@@ -5862,7 +5890,7 @@ copyMenu.addEventListener('click', async (event) => {
     }
     let videoId;
     try {
-      videoId = parseYouTubeInput(selection.videoId).videoId;
+      videoId = parseVideoInput(selection.videoId).videoId;
     } catch (error) {
       console.error('Could not create an ErAudio link for this item.', error);
       announceEvent({ type: 'error', name: 'Could not create an ErAudio link: the video ID is unavailable.' });
@@ -5900,12 +5928,16 @@ copyMenu.addEventListener('click', async (event) => {
 openForm.addEventListener('submit', (event) => {
   event.preventDefault();
   try {
-    const parsedInput = parseYouTubeInput(youtubeInput.value);
+    const parsedInput = parseVideoInput(youtubeInput.value);
     youtubeInputError.textContent = '';
     youtubeInput.removeAttribute('aria-invalid');
     openDialog.close();
     const { list, track } = addTrack(parsedInput.videoId);
-    if (openDialog.dataset.mode !== 'add') playTrack(list, track);
+    if (openDialog.dataset.mode !== 'add') {
+      playTrack(list, track, parsedInput.startSeconds, {
+        autoplay: parsedInput.shared ? parsedInput.autoplay ?? autoplayEnabled : true,
+      });
+    }
     announceEvent({
       type: openDialog.dataset.mode === 'add' ? 'add-request' : 'open-request',
       name: parsedInput.videoId,
