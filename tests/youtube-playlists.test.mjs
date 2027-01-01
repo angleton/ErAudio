@@ -1663,6 +1663,77 @@ test('nudging preserves selected saved locations and M+ saves a new position', a
   assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('eraudio:saved-locations')).aaaaaaaaaaa), saved);
 });
 
+test('saved locations copy exact ErAudio links from the bar, list, and PL without seeking', async (t) => {
+  const { page } = await setup(t);
+  await page.setViewportSize({ width: 1400, height: 1000 });
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(page.url()).origin });
+  await openVideo(page, 'aaaaaaaaaaa');
+  await page.getByRole('button', { name: 'DJ', exact: true }).click();
+  await page.evaluate(() => {
+    ytPlayer.duration = 90;
+    ytPlayer.position = 18.375;
+  });
+  await page.locator('[data-pf="M+"]').click();
+  await page.evaluate(() => { ytPlayer.position = 48.123456789; });
+  await page.locator('[data-pf="M+"]').click();
+  await page.evaluate(() => { ytPlayer.position = 0; });
+  await page.locator('[data-pf="M+"]').click();
+  await page.evaluate(() => { ytPlayer.position = 1e-7; });
+  await page.locator('[data-pf="M+"]').click();
+  await page.evaluate(() => { ytPlayer.position = 70; });
+
+  const linkItem = page.getByRole('menuitem', { name: 'COPY ERAUDIO LINK', exact: true });
+  const bar = page.locator('#saved-locations [data-saved-location="0"]');
+  await bar.click({ button: 'right' });
+  await linkItem.click();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'https://eraudio.ericangleton.com/aaaaaaaaaaa?t=18.375s');
+  assert.equal(await page.evaluate(() => ytPlayer.position), 70);
+  assert.equal(await page.evaluate(() => selectedLocation), null);
+
+  await page.locator('#toggle-locations').click();
+  const location = page.locator('#locations-list [data-location-index="1"]');
+  await location.focus();
+  await page.keyboard.press('Shift+F10');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()),
+    'https://eraudio.ericangleton.com/aaaaaaaaaaa?t=48.123456789s');
+  assert.equal(await page.evaluate(() => ytPlayer.position), 70);
+  assert.equal(await page.evaluate(() => selectedLocation), null);
+
+  await page.locator('#btn-pl').click();
+  await page.locator('#marker-source-toggle').click();
+  const plLocation = page.locator('#marker-list [data-user-location="1"]');
+  await plLocation.click({ button: 'right' });
+  await linkItem.click();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()),
+    'https://eraudio.ericangleton.com/aaaaaaaaaaa?t=48.123456789s');
+  assert.equal(await page.evaluate(() => ytPlayer.position), 70);
+
+  for (const [index, time] of [[2, '0s'], [3, '1e-7s']]) {
+    await page.locator(`#marker-list [data-user-location="${index}"]`).click({ button: 'right' });
+    await linkItem.click();
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()),
+      `https://eraudio.ericangleton.com/aaaaaaaaaaa?t=${time}`);
+  }
+  await plLocation.click({ button: 'right' });
+  await page.evaluate(() => { savedLocations.set('aaaaaaaaaaa', [18.375, 49, 0, 1e-7]); });
+  await linkItem.click();
+  assert.match(await page.locator('#event-status').textContent(), /saved location changed/i);
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()),
+    'https://eraudio.ericangleton.com/aaaaaaaaaaa?t=1e-7s');
+
+  await page.evaluate(() => {
+    savedLocations.set('aaaaaaaaaaa', [18.375, 48.123456789, 0, 1e-7]);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async () => { throw new Error('Permission denied'); } }, configurable: true,
+    });
+  });
+  await plLocation.click({ button: 'right' });
+  await linkItem.click();
+  assert.match(await page.locator('#event-status').textContent(), /could not copy.*clipboard permissions/i);
+});
+
 test('Google sign-in connects TOP when a previously connected YouTube account needs consent', async (t) => {
   const { page, historyRequests } = await setup(t, () => {
     localStorage.setItem('eraudio:youtube-reconnect:test.apps.googleusercontent.com', 'true');
@@ -3094,22 +3165,36 @@ test('shared video timestamps are used for playback, background cues, and blocke
       localStorage.setItem('eraudio:last-played', JSON.stringify({
         videoId: 'aaaaaaaaaaa', title: 'Earlier video', duration: '3:00', local: false,
       }));
-    }, { siteRoot: true, initialPath: `/eraudio/?video=dwDQAdNgyCA&t=60s&mode=${mode}` });
+    }, { siteRoot: true, initialPath: `/eraudio/?video=dwDQAdNgyCA&t=60.123456789s&mode=${mode}` });
     await page.waitForFunction(() => window.playerEvents.length > 0);
-    assert.deepEqual(await page.evaluate(() => [ytPlayer.videoId, ytPlayer.position]), ['dwDQAdNgyCA', 60]);
+    assert.deepEqual(await page.evaluate(() => [ytPlayer.videoId, ytPlayer.position]), ['dwDQAdNgyCA', 60.123456789]);
     if (mode !== 'playing') {
       if (mode === 'background') await page.evaluate(() => { delete document.hidden; });
       await page.keyboard.press('Space');
       assert.deepEqual(await page.evaluate(() => [ytPlayer.videoId, ytPlayer.position, ytPlayer.getPlayerState()]),
-        ['dwDQAdNgyCA', 60, 1]);
+        ['dwDQAdNgyCA', 60.123456789, 1]);
     }
   }
 });
 
-test('a shared link accepts a zero-second starting position', async (t) => {
+test('a shared link accepts zero and very small starting positions', async (t) => {
   const { page } = await setup(t, undefined, { siteRoot: true, initialPath: '/?dwDQAdNgyCA&t=0s' });
   await page.waitForFunction(() => window.playerEvents.length > 0);
   assert.deepEqual(await page.evaluate(() => [ytPlayer.videoId, ytPlayer.position]), ['dwDQAdNgyCA', 0]);
+  await page.goto(new URL('/eraudio/?video=dwDQAdNgyCA&t=1e-7s', page.url()).href);
+  await page.waitForFunction(() => window.playerEvents.length > 0);
+  assert.deepEqual(await page.evaluate(() => [ytPlayer.videoId, ytPlayer.position]), ['dwDQAdNgyCA', 1e-7]);
+});
+
+test('shared MM:SS timestamps open at the requested position', async (t) => {
+  const { page } = await setup(t, undefined, { siteRoot: true, initialPath: '/?dwDQAdNgyCA&t=50:19' });
+  await page.waitForFunction(() => window.playerEvents.length > 0);
+  assert.deepEqual(await page.evaluate(() => [ytPlayer.videoId, ytPlayer.position]), ['dwDQAdNgyCA', 3019]);
+  for (const [time, seconds] of [['0:00', 0], ['125:01.5', 7501.5]]) {
+    await page.goto(new URL(`/eraudio/?video=dwDQAdNgyCA&t=${time}`, page.url()).href);
+    await page.waitForFunction(() => window.playerEvents.length > 0);
+    assert.deepEqual(await page.evaluate(() => [ytPlayer.videoId, ytPlayer.position]), ['dwDQAdNgyCA', seconds]);
+  }
 });
 
 test('a browser that also blocks Play directs the listener to the video', async (t) => {
@@ -3140,7 +3225,8 @@ test('invalid shared IDs are reported while ordinary query parameters retain nor
     assert.deepEqual(await page.evaluate(() => window.playerEvents), [['cue', 'aaaaaaaaaaa']]);
     assert.match(await page.locator('#playback-warning').textContent(), /exactly one valid 11-character youtube video id/i);
   }
-  for (const timestamp of ['-1s', '1.5s', '1', '9007199254740992s', '1s&t=2s']) {
+  for (const timestamp of ['-1s', '1.s', '.5s', '1e309s', '1e-999s', '1', '9007199254740992s', '1s&t=2s',
+    '-1:00', '1:60', '1:5', '1:00:', '150119987579017:00', '1:00&t=2s']) {
     await page.goto(new URL(`/eraudio/?video=dwDQAdNgyCA&t=${timestamp}`, page.url()).href);
     await page.waitForFunction(() => ytReady && window.playerEvents.length > 0);
     assert.deepEqual(await page.evaluate(() => window.playerEvents), [['cue', 'aaaaaaaaaaa']]);

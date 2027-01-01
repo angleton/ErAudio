@@ -47,12 +47,35 @@ test('share pages support no timestamp, zero seconds, and HEAD requests', async 
   assert.equal(await head.text(), '');
 });
 
+test('share pages preserve fractional cue-point positions in previews and player links', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json(metadata));
+  for (const time of ['18.123456789s', '1e-7s']) {
+    const result = await worker.fetch(new Request(`${share}?t=${time}`));
+    const html = await result.text();
+    assert.equal(result.status, 200);
+    assert.ok(html.includes(`content="${share}?t=${time}"`));
+    assert.ok(html.includes(`href="https://ericangleton.com/eraudio/?video=dwDQAdNgyCA&amp;t=${time}"`));
+  }
+});
+
+test('share pages accept MM:SS timestamps and forward their position in seconds', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json(metadata));
+  for (const [time, seconds] of [['0:00', '0'], ['50:19', '3019'], ['125:01.5', '7501.5']]) {
+    const result = await worker.fetch(new Request(`${share}?t=${time}`));
+    const html = await result.text();
+    assert.equal(result.status, 200);
+    assert.ok(html.includes(`content="${share}?t=${seconds}s"`));
+    assert.ok(html.includes(`href="https://ericangleton.com/eraudio/?video=dwDQAdNgyCA&amp;t=${seconds}s"`));
+  }
+});
+
 test('invalid links and methods do not request YouTube metadata', async (t) => {
   const upstream = t.mock.method(globalThis, 'fetch', async () => { throw new Error('Unexpected request'); });
   for (const path of ['/bad', '/dwDQAdNgyCA/extra']) {
     assert.equal((await worker.fetch(new Request(`https://eraudio.ericangleton.com${path}`))).status, 404);
   }
-  for (const time of ['-1s', '1.5s', '1', '9007199254740992s', '1s&t=2s']) {
+  for (const time of ['-1s', '1.s', '.5s', '1e309s', '1e-999s', '1', '9007199254740992s', '1s&t=2s',
+    '-1:00', '1:60', '1:5', '1:00:', '150119987579017:00', '1:00&t=2s']) {
     assert.equal((await worker.fetch(new Request(`${share}?t=${time}`))).status, 400);
   }
   const post = await worker.fetch(new Request(share, { method: 'POST' }));
@@ -64,10 +87,13 @@ test('invalid links and methods do not request YouTube metadata', async (t) => {
 test('metadata failures are explicit and leave a usable player link', async (t) => {
   const upstream = t.mock.method(globalThis, 'fetch', async () => new Response('unavailable', { status: 503 }));
   const log = t.mock.method(console, 'error', () => {});
-  const failure = await worker.fetch(new Request(`${share}?t=30s`));
+  const failure = await worker.fetch(new Request(`${share}?t=30.123456789s`));
   assert.equal(failure.status, 502);
-  assert.match(await failure.text(), /Could not load the video preview.*video=dwDQAdNgyCA&amp;t=30s/);
+  assert.match(await failure.text(), /Could not load the video preview.*video=dwDQAdNgyCA&amp;t=30\.123456789s/);
   assert.equal(log.mock.callCount(), 1);
+  const clockFailure = await worker.fetch(new Request(`${share}?t=50:19.125`));
+  assert.equal(clockFailure.status, 502);
+  assert.match(await clockFailure.text(), /Could not load the video preview.*video=dwDQAdNgyCA&amp;t=3019\.125s/);
   upstream.mock.mockImplementation(async () => Response.json({ ...metadata, thumbnail_url: 'https://example.com/image' }));
   assert.equal((await worker.fetch(new Request(share))).status, 502);
 });

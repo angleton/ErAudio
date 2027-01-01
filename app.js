@@ -633,9 +633,14 @@ function loadSharedVideo() {
     return false;
   }
   const times = query.getAll('t');
-  const seconds = times.length === 1 && /^\d+s$/.test(times[0]) ? Number(times[0].slice(0, -1)) : null;
-  if (times.length && (times.length !== 1 || !Number.isSafeInteger(seconds))) {
-    const reason = 'The shared link timestamp must be a nonnegative number of seconds followed by s.';
+  const clock = times.length === 1 && /^\d+:[0-5]\d(?:\.\d+)?$/.test(times[0]);
+  const seconds = clock ? parseClockToSeconds(times[0])
+    : times.length === 1 && /^\d+(?:\.\d+)?(?:e[+-]?\d+)?s$/i.test(times[0])
+      ? Number(times[0].slice(0, -1)) : null;
+  if (times.length && (times.length !== 1 || seconds === null
+    || !Number.isFinite(seconds) || !Number.isSafeInteger(Math.floor(seconds))
+    || (seconds === 0 && /[1-9]/.test(times[0].split(/[eE]/)[0])))) {
+    const reason = 'The shared link timestamp must be MM:SS or a nonnegative number of seconds followed by s.';
     playbackWarning.textContent = reason;
     playbackWarning.hidden = false;
     announceEvent({ type: 'error', name: reason });
@@ -1429,6 +1434,7 @@ function renderMarkers() {
         item.type = 'button';
         item.dataset.marker = String(index);
         item.dataset.userLocation = String(entry.locationIndex);
+        item.setAttribute('aria-haspopup', 'menu');
         item.textContent = `${index + 1}. [${formatLocationTime(entry.start)}]`;
         item.setAttribute('aria-label', `Seek to saved location ${formatLocationTime(entry.start)}`);
         return item;
@@ -4800,6 +4806,7 @@ function renderSavedLocations() {
       marker.dataset.savedLocation = String(index);
       marker.title = `Saved location ${index + 1}: ${formatClock(position)}`;
       marker.setAttribute('aria-label', `Seek to ${marker.title.toLowerCase()}`);
+      marker.setAttribute('aria-haspopup', 'menu');
       return marker;
     }));
   }
@@ -4841,6 +4848,7 @@ function renderSavedLocations() {
         item.dataset.locationIndex = String(index);
         item.textContent = distinctByTime.get(time).size > 1 ? `${time} (${position}s)` : time;
         item.setAttribute('aria-label', `Seek to saved location ${index + 1}: ${item.textContent}. Double-click or press F2 to edit.`);
+        item.setAttribute('aria-haspopup', 'menu');
         return item;
       }));
     }
@@ -5663,9 +5671,10 @@ function closeCopyMenu(restoreFocus = false) {
   if (restoreFocus && item?.isConnected && !item.disabled) item.focus();
 }
 
-[playlistList, markerList, historyList, recentList].forEach((list) => {
+[playlistList, markerList, historyList, recentList, locationsList, savedLocationsLayer].forEach((list) => {
   list.addEventListener('contextmenu', (event) => {
-    const item = event.target.closest('.playlist-item');
+    const item = event.target.closest(list === locationsList ? '[data-location-index]'
+      : list === savedLocationsLayer ? '[data-saved-location]' : '.playlist-item');
     if (!item || !list.contains(item)) return;
     event.preventDefault();
     const isPlaylistItem = list === playlistList;
@@ -5673,13 +5682,23 @@ function closeCopyMenu(restoreFocus = false) {
     const isRecentItem = list === recentList;
     const videoList = isPlaylistItem ? currentList() : null;
     const track = videoList?.tracks[Number(item.dataset.track) - 1];
+    const locationIndex = list === locationsList ? Number(item.dataset.locationIndex)
+      : list === savedLocationsLayer ? Number(item.dataset.savedLocation)
+        : list === markerList && item.hasAttribute('data-user-location') ? Number(item.dataset.userLocation) : null;
+    const location = locationIndex === null ? null : {
+      videoId: playingTrack?.videoId,
+      index: locationIndex,
+      position: savedLocations.get(playingTrack?.videoId)?.[locationIndex],
+    };
     copySelection = {
       item,
       videoList,
       track,
-      text: item.dataset.copyText ?? item.textContent.trim(),
+      location,
+      text: list === savedLocationsLayer && Number.isFinite(location.position)
+        ? formatLocationTime(location.position) : item.dataset.copyText ?? item.textContent.trim(),
       videoId: isPlaylistItem || isHistoryItem || isRecentItem ? item.dataset.videoId : playingTrack?.videoId,
-      position: list === markerList ? currentMarkerEntries()[Number(item.dataset.marker)]?.start
+      position: location ? location.position : list === markerList ? currentMarkerEntries()[Number(item.dataset.marker)]?.start
         : isRecentItem ? Number(item.dataset.recentStart)
           : isHistoryItem && item.hasAttribute('data-history-end') ? Number(item.dataset.historyStart) : null,
     };
@@ -5745,6 +5764,11 @@ copyMenu.addEventListener('click', async (event) => {
 
   let value = selection.text;
   if (button.dataset.copy === 'link') {
+    if (selection.location && (playingTrack?.videoId !== selection.location.videoId
+      || savedLocations.get(selection.location.videoId)?.[selection.location.index] !== selection.location.position)) {
+      announceEvent({ type: 'error', name: 'The saved location changed. Select it and try again.' });
+      return;
+    }
     let videoId;
     try {
       videoId = parseYouTubeInput(selection.videoId).videoId;
@@ -5753,12 +5777,16 @@ copyMenu.addEventListener('click', async (event) => {
       announceEvent({ type: 'error', name: 'Could not create an ErAudio link: the video ID is unavailable.' });
       return;
     }
-    if (selection.position !== null && (selection.position < 0 || !Number.isSafeInteger(Math.floor(selection.position)))) {
+    if (selection.position !== null && (!Number.isFinite(selection.position)
+      || selection.position < 0 || !Number.isSafeInteger(Math.floor(selection.position)))) {
       announceEvent({ type: 'error', name: 'Could not create an ErAudio link: the timestamp is unavailable.' });
       return;
     }
     const url = new URL(`https://eraudio.ericangleton.com/${videoId}`);
-    if (selection.position !== null) url.searchParams.set('t', `${Math.floor(selection.position)}s`);
+    if (selection.position !== null) {
+      const position = selection.location ? selection.position : Math.floor(selection.position);
+      url.searchParams.set('t', `${position}s`);
+    }
     value = url.toString();
   }
 

@@ -34,9 +34,14 @@ export default {
 
     const videoId = match[1];
     const times = url.searchParams.getAll('t');
-    const seconds = times.length === 1 && /^\d+s$/.test(times[0]) ? Number(times[0].slice(0, -1)) : null;
-    if (times.length && (times.length !== 1 || !Number.isSafeInteger(seconds))) {
-      return response('The shared link timestamp must be a nonnegative number of seconds followed by s.', 400, request.method);
+    const clock = times.length === 1 && /^\d+:[0-5]\d(?:\.\d+)?$/.test(times[0]);
+    const seconds = clock ? times[0].split(':').map(Number).reduce((total, part) => (total * 60) + part, 0)
+      : times.length === 1 && /^\d+(?:\.\d+)?(?:e[+-]?\d+)?s$/i.test(times[0])
+        ? Number(times[0].slice(0, -1)) : null;
+    if (times.length && (times.length !== 1 || seconds === null
+      || !Number.isFinite(seconds) || !Number.isSafeInteger(Math.floor(seconds))
+      || (seconds === 0 && /[1-9]/.test(times[0].split(/[eE]/)[0])))) {
+      return response('The shared link timestamp must be MM:SS or a nonnegative number of seconds followed by s.', 400, request.method);
     }
 
     const playerUrl = new URL(playerOrigin);
