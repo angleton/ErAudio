@@ -1967,6 +1967,46 @@ body {
   animation: play-border-pulse 2.4s ease-in-out infinite;
 }
 
+.transport-play-icon {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.transport-icon-fill {
+  fill: currentColor;
+}
+
+.transport-icon-pause,
+.transport-btn.play.playing .transport-icon-play {
+  display: none;
+}
+
+.transport-btn.play.playing .transport-icon-pause {
+  display: inline;
+}
+
+.transport-play-icon .autoplay-trace {
+  fill: none;
+  stroke: #4cff68;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 28 72;
+  visibility: hidden;
+}
+
+.transport-btn.play.autoplay-enabled .autoplay-trace {
+  visibility: visible;
+  animation: autoplay-trace 2.4s linear infinite;
+}
+
+@keyframes autoplay-trace {
+  to { stroke-dashoffset: -100; }
+}
+
 @keyframes play-border-pulse {
   0%, 100% { border-color: var(--accent-gold); }
   50% { border-color: #806600; }
@@ -1975,6 +2015,11 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .transport-btn.play.pulsing {
     animation: none;
+  }
+
+  .transport-btn.play.autoplay-enabled .autoplay-trace {
+    animation: none;
+    stroke-dasharray: none;
   }
 }
 

@@ -108,6 +108,15 @@ for (const [name, engine] of [['chromium', chromium], ['firefox', firefox]]) {
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('#skin-menu').isVisible(), false);
     assert.equal(await page.locator('.transport-btn.play').evaluate((el) => getComputedStyle(el).backgroundImage.startsWith('url("data:image/png')), true);
+    const skinnedPlay = page.locator('.transport-btn.play');
+    assert.equal(await skinnedPlay.evaluate((el) => el.classList.contains('autoplay-enabled')), true);
+    assert.equal(await skinnedPlay.locator('.transport-icon-fill').first().evaluate((el) => getComputedStyle(el).fill),
+      await skinnedPlay.evaluate((el) => getComputedStyle(el).color));
+    await skinnedPlay.click({ button: 'right' });
+    assert.equal(await skinnedPlay.evaluate((el) => el.classList.contains('autoplay-enabled')), false);
+    assert.match(await skinnedPlay.evaluate((el) => getComputedStyle(el).backgroundImage), /data:image\/png/);
+    await skinnedPlay.click({ button: 'right' });
+    assert.equal(await skinnedPlay.evaluate((el) => el.classList.contains('autoplay-enabled')), true);
     assert.equal(await page.locator('.playlist-list').first().evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(28, 61, 125)');
     await page.locator('#skin-ml').focus();
     await page.keyboard.press('Space');

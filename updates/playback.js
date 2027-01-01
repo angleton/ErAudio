@@ -193,7 +193,7 @@ async function prepareDesktopUpdate(version) {
       playback = {
         videoId: track.videoId, title: String(track.title || ''), duration: String(track.duration || '--:--'),
         local: playingList === favoriteLists[0], state,
-        position: isLocalAudio(track) ? (updateLocalResume?.position ?? localAudio.currentTime) : ytPlayer.getCurrentTime(),
+        position: isLocalAudio(track) ? (updateLocalResume?.position ?? localAudio.currentTime) : currentYouTubePosition(),
         speed: currentSpeedRate(),
         ...(isLocalAudio(track) ? { source: track.source } : {}),
       };
@@ -210,7 +210,7 @@ async function prepareDesktopUpdate(version) {
         && Math.abs(localAudio.currentTime - playback.position) > 0.1)
       || (!isLocalAudio(track) && ytReady && track && [YT.PlayerState.PLAYING, YT.PlayerState.BUFFERING].includes(ytPlayer.getPlayerState()))
       || (playback && !isLocalAudio(track) && (ytPlayer.getVideoData?.()?.video_id !== track.videoId
-        || Math.abs(ytPlayer.getCurrentTime() - playback.position) > 0.1))) {
+        || Math.abs(currentYouTubePosition() - playback.position) > 0.1))) {
       throw new Error('Playback or account changed while saving the update.');
     }
     const marker = JSON.stringify({ target: version, origin, dbName: store.dbName, id: savedId });

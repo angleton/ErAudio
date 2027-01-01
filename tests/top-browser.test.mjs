@@ -3290,7 +3290,7 @@ test('HIST keeps chronological sessions across reloads, searches all plays and r
   });
   await rows.nth(1).click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'COPY ERAUDIO LINK', exact: true }).click();
-  assert.equal(await page.evaluate(() => window.lastCopied), 'https://eraudio.ericangleton.com/aaaaaaaaaaa?t=60s');
+  assert.equal(await page.evaluate(() => window.lastCopied), 'https://eraudio.ericangleton.com/aaaaaaaaaaa?t=60s&autoplay=1');
   await rows.nth(1).click();
   assert.deepEqual(await page.evaluate(() => [ytPlayer.videoId, ytPlayer.position]), ['aaaaaaaaaaa', 60]);
   assert.equal(await page.locator('#recent-message').innerText(), '');
@@ -3466,15 +3466,15 @@ test('playing video and segment highlights follow playback across the lists', { 
   assert.equal(await copyMenu.getByRole('menuitem', { name: 'REMOVE FROM VIDEOS', includeHidden: true }).isHidden(), true);
   await copyMenu.getByRole('menuitem', { name: 'COPY ERAUDIO LINK' }).click();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()),
-    'https://eraudio.ericangleton.com/aaaaaaaaaaa?t=20s');
+    'https://eraudio.ericangleton.com/aaaaaaaaaaa?t=20s&autoplay=1');
   await page.locator('#marker-list [data-marker="1"]').click({ button: 'right' });
   await copyMenu.getByRole('menuitem', { name: 'COPY ERAUDIO LINK' }).click();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()),
-    'https://eraudio.ericangleton.com/aaaaaaaaaaa?t=20s');
+    'https://eraudio.ericangleton.com/aaaaaaaaaaa?t=20s&autoplay=1');
   await page.locator('#playlist-list [data-video-id="aaaaaaaaaaa"]').click({ button: 'right' });
   await copyMenu.getByRole('menuitem', { name: 'COPY ERAUDIO LINK' }).click();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()),
-    'https://eraudio.ericangleton.com/aaaaaaaaaaa');
+    'https://eraudio.ericangleton.com/aaaaaaaaaaa?autoplay=1');
   await page.locator('#history-list [data-history-location="aaaaaaaaaaa:20"]').click({ button: 'right' });
   await copyMenu.getByRole('menuitem', { name: 'COPY TEXT' }).click();
   assert.match(await page.evaluate(() => navigator.clipboard.readText()),
@@ -3489,7 +3489,7 @@ test('playing video and segment highlights follow playback across the lists', { 
   await page.locator('#history-list [aria-current="true"]').click({ button: 'right' });
   await copyMenu.getByRole('menuitem', { name: 'COPY ERAUDIO LINK' }).click();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()),
-    'https://eraudio.ericangleton.com/aaaaaaaaaaa');
+    'https://eraudio.ericangleton.com/aaaaaaaaaaa?autoplay=1');
   assert.deepEqual(await highlights(), [
     ['history-list', 'aaaaaaaaaaa:0', 'true'], ['playlist-list', 'aaaaaaaaaaa', 'true'], ['marker-list', '1', 'time'],
   ]);

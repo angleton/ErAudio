@@ -69,6 +69,19 @@ test('share pages accept MM:SS timestamps and forward their position in seconds'
   }
 });
 
+test('share pages preserve explicit autoplay settings for the player and canonical link', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json(metadata));
+  for (const autoplay of ['0', '1']) {
+    const result = await worker.fetch(new Request(`${share}?t=50:19&autoplay=${autoplay}`));
+    const html = await result.text();
+    assert.equal(result.status, 200);
+    assert.ok(html.includes(`content="${share}?t=3019s&amp;autoplay=${autoplay}"`));
+    assert.ok(html.includes(`href="https://ericangleton.com/eraudio/?video=dwDQAdNgyCA&amp;t=3019s&amp;autoplay=${autoplay}"`));
+  }
+  const plain = await worker.fetch(new Request(`${share}?autoplay=0`));
+  assert.ok((await plain.text()).includes('href="https://ericangleton.com/eraudio/?video=dwDQAdNgyCA&amp;autoplay=0"'));
+});
+
 test('invalid links and methods do not request YouTube metadata', async (t) => {
   const upstream = t.mock.method(globalThis, 'fetch', async () => { throw new Error('Unexpected request'); });
   for (const path of ['/bad', '/dwDQAdNgyCA/extra']) {
@@ -77,6 +90,9 @@ test('invalid links and methods do not request YouTube metadata', async (t) => {
   for (const time of ['-1s', '1.s', '.5s', '1e309s', '1e-999s', '1', '9007199254740992s', '1s&t=2s',
     '-1:00', '1:60', '1:5', '1:00:', '150119987579017:00', '1:00&t=2s']) {
     assert.equal((await worker.fetch(new Request(`${share}?t=${time}`))).status, 400);
+  }
+  for (const setting of ['', 'true', '2', '1&autoplay=0']) {
+    assert.equal((await worker.fetch(new Request(`${share}?autoplay=${setting}`))).status, 400);
   }
   const post = await worker.fetch(new Request(share, { method: 'POST' }));
   assert.equal(post.status, 405);
@@ -91,9 +107,9 @@ test('metadata failures are explicit and leave a usable player link', async (t) 
   assert.equal(failure.status, 502);
   assert.match(await failure.text(), /Could not load the video preview.*video=dwDQAdNgyCA&amp;t=30\.123456789s/);
   assert.equal(log.mock.callCount(), 1);
-  const clockFailure = await worker.fetch(new Request(`${share}?t=50:19.125`));
+  const clockFailure = await worker.fetch(new Request(`${share}?t=50:19.125&autoplay=0`));
   assert.equal(clockFailure.status, 502);
-  assert.match(await clockFailure.text(), /Could not load the video preview.*video=dwDQAdNgyCA&amp;t=3019\.125s/);
+  assert.match(await clockFailure.text(), /Could not load the video preview.*video=dwDQAdNgyCA&amp;t=3019\.125s&amp;autoplay=0/);
   upstream.mock.mockImplementation(async () => Response.json({ ...metadata, thumbnail_url: 'https://example.com/image' }));
   assert.equal((await worker.fetch(new Request(share))).status, 502);
 });

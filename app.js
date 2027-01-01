@@ -175,6 +175,7 @@ const trackTitleDisplay = document.querySelector('#track-title');
 const playbackWarning = document.querySelector('#playback-warning');
 const videoWindow = document.querySelector('#video-window');
 const playButton = document.querySelector('.transport-btn[data-action="play"]');
+const autoplayHelp = document.querySelector('#shared-link-autoplay-help');
 const visualizerPlayButton = document.querySelector('#visualizer-play');
 const playbackIndicator = document.querySelector('#playback-indicator');
 const pauseButtons = document.querySelectorAll('[data-action="pause"]');
@@ -205,6 +206,7 @@ let ytPlayer = null;
 let ytReady = false;
 let pendingPlayerPlayback = false;
 let sharedVideoStart = null;
+let pendingSavedLocationCue = null;
 let playingTrack = null;
 let playingList = null;
 let playbackHighlight = null;
@@ -221,6 +223,57 @@ let selectedLocation = null;
 let editingLocation = null;
 let lastLocationClick = null;
 let nudgePreview = null;
+
+const sharedLinkAutoplayStorageKey = 'eraudio:shared-link-autoplay';
+let autoplayEnabled = true;
+try {
+  const saved = localStorage.getItem(sharedLinkAutoplayStorageKey);
+  if (saved === 'true' || saved === 'false') autoplayEnabled = saved === 'true';
+  else if (saved !== null) throw new Error('Invalid stored autoplay setting');
+} catch (error) {
+  console.error('Could not read the autoplay setting.', error);
+  announceEvent({ type: 'error', name: 'Could not read the saved autoplay setting; autoplay is on for this session.' });
+}
+
+function updateSharedLinkAutoplay() {
+  const state = autoplayEnabled ? 'on' : 'off';
+  playButton.classList.toggle('autoplay-enabled', autoplayEnabled);
+  autoplayHelp.textContent = `Autoplay ${state} for saved locations and shared links. Right-click or press Shift+F10 to toggle.`;
+  playButton.dataset.tooltip = `Play / Pause. Autoplay ${state} for saved locations and shared links; right-click or press Shift+F10 to toggle.`;
+}
+
+function toggleSharedLinkAutoplay() {
+  autoplayEnabled = !autoplayEnabled;
+  updateSharedLinkAutoplay();
+  try {
+    localStorage.setItem(sharedLinkAutoplayStorageKey, String(autoplayEnabled));
+    announceEvent({ type: 'navigation', name: `Autoplay ${autoplayEnabled ? 'on' : 'off'}.` });
+  } catch (error) {
+    console.error('Could not save the autoplay setting.', error);
+    announceEvent({ type: 'error', name: 'Autoplay changed for this session, but could not be saved.' });
+  }
+}
+
+playButton.addEventListener('contextmenu', (event) => {
+  event.preventDefault();
+  toggleSharedLinkAutoplay();
+});
+playButton.addEventListener('keydown', (event) => {
+  if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
+  event.preventDefault();
+  toggleSharedLinkAutoplay();
+});
+window.addEventListener('storage', (event) => {
+  if (event.key !== sharedLinkAutoplayStorageKey && event.key !== null) return;
+  if (event.newValue !== null && event.newValue !== 'true' && event.newValue !== 'false') {
+    console.error('Invalid autoplay setting from browser storage.');
+    announceEvent({ type: 'error', name: 'Could not read the changed autoplay setting.' });
+    return;
+  }
+  autoplayEnabled = event.newValue !== 'false';
+  updateSharedLinkAutoplay();
+});
+updateSharedLinkAutoplay();
 
 function readStoredValue(key) {
   try {
@@ -646,10 +699,18 @@ function loadSharedVideo() {
     announceEvent({ type: 'error', name: reason });
     return false;
   }
+  const autoplay = query.getAll('autoplay');
+  if (autoplay.length > 1 || (autoplay.length === 1 && !['0', '1'].includes(autoplay[0]))) {
+    const reason = 'The shared link autoplay setting must be 0 or 1.';
+    playbackWarning.textContent = reason;
+    playbackWarning.hidden = false;
+    announceEvent({ type: 'error', name: reason });
+    return false;
+  }
   playingList = null;
   playingTrack = { videoId, title: `YouTube video ${videoId}`, duration: '--:--' };
   sharedVideoStart = seconds === null ? null : { videoId, startSeconds: seconds };
-  pendingPlayerPlayback = true;
+  pendingPlayerPlayback = autoplay.length ? autoplay[0] === '1' : autoplayEnabled;
   ensureMarkers(playingTrack);
   void resolveTrackTitle(playingTrack);
   return true;
@@ -1286,6 +1347,7 @@ function updateActualSpeed() {
 
 function resetTransportDisplay({ preserveWarning = false } = {}) {
   if (!preserveWarning) playbackWarning.hidden = true;
+  pendingSavedLocationCue = null;
   cancelScrubberDrag();
   playerIsPlaying = false;
   speedPlaybackError = false;
@@ -1299,7 +1361,6 @@ function resetTransportDisplay({ preserveWarning = false } = {}) {
 }
 
 function updatePlayButton(isPlaying) {
-  playButton.textContent = isPlaying ? '⏸' : '▶';
   playButton.setAttribute('aria-label', isPlaying ? 'Pause' : 'Play');
   visualizerPlayButton.setAttribute('aria-label', isPlaying ? 'Pause from visualizer' : 'Play from visualizer');
   playButton.classList.toggle('playing', isPlaying);
@@ -2238,7 +2299,7 @@ function stepMarker(step) {
     announceEvent({ type: 'error', name: 'No playable items are available in the current PL view.' });
     return;
   }
-  const position = ytPlayer.getCurrentTime();
+  const position = currentYouTubePosition();
   if (!Number.isFinite(position)) {
     announceEvent({ type: 'error', name: 'The current playback position is unavailable.' });
     return;
@@ -2724,7 +2785,13 @@ function resetLiveTempo({ forgetBeat = false, preserveTapHint = false } = {}) {
   updateBeatLight();
 }
 
+function currentYouTubePosition() {
+  return pendingSavedLocationCue?.track === playingTrack && pendingSavedLocationCue.player === ytPlayer
+    ? pendingSavedLocationCue.position : ytPlayer.getCurrentTime();
+}
+
 function seekPlayback(position) {
+  pendingSavedLocationCue = null;
   cancelScrubberDrag();
   resetLiveTempo();
   if (isLocalAudio()) localAudio.currentTime = position;
@@ -3872,7 +3939,8 @@ function recordListening(state = ytReady ? ytPlayer.getPlayerState() : -1) {
   listeningHistory.update({
     videoId: track.videoId,
     position: loaded ? ytPlayer.getCurrentTime() : NaN,
-    playing: loaded && state === YT.PlayerState.PLAYING && !nudgePreview,
+    playing: loaded && state === YT.PlayerState.PLAYING && !nudgePreview
+      && pendingSavedLocationCue?.track !== track,
     rate: ytPlayer.getPlaybackRate?.() || 1,
     getMeta: () => trackHistoryMeta(track),
   });
@@ -4417,6 +4485,11 @@ function onPlayerStateChange(event) {
     if (event.data === YT.PlayerState.PLAYING || event.data === YT.PlayerState.BUFFERING) ytPlayer.pauseVideo();
     return;
   }
+  if (pendingSavedLocationCue && (pendingSavedLocationCue.track !== playingTrack
+    || pendingSavedLocationCue.player !== ytPlayer || event.data === YT.PlayerState.PLAYING)) {
+    pendingSavedLocationCue = null;
+  }
+  if (pendingSavedLocationCue && event.data === YT.PlayerState.CUED) applyControl('speed', currentSpeedRate());
   if (event.data === YT.PlayerState.PLAYING && !requireVisiblePlayer()) {
     pendingPlayerPlayback = false;
     ytPlayer.pauseVideo();
@@ -4475,6 +4548,7 @@ function onPlayerStateChange(event) {
 
 function onPlayerError(event) {
   if (isLocalAudio()) return;
+  pendingSavedLocationCue = null;
   window.ErAudioDesktop?.playbackError();
   cancelScrubberDrag();
   playerIsPlaying = false;
@@ -4577,8 +4651,10 @@ function initYouTubePlayer() {
     refreshPlaybackHighlight(state);
     recordListening(state);
     if (state !== YT.PlayerState.PLAYING && state !== YT.PlayerState.PAUSED && state !== YT.PlayerState.CUED) return;
-    const duration = ytPlayer.getDuration();
-    const position = ytPlayer.getCurrentTime();
+    const savedCue = pendingSavedLocationCue?.track === playingTrack
+      && pendingSavedLocationCue.player === ytPlayer ? pendingSavedLocationCue : null;
+    const duration = ytPlayer.getDuration() || savedCue?.duration || 0;
+    const position = currentYouTubePosition();
     if (scrubbing) return;
     updateTimeDisplay(position, duration);
     highlightActiveMarker(position);
@@ -4864,11 +4940,13 @@ function addSavedLocation() {
   }
   const duration = activeVideoDuration();
   const state = ytReady ? ytPlayer.getPlayerState() : null;
-  if (!duration || (state !== YT.PlayerState.PLAYING && state !== YT.PlayerState.PAUSED)) {
+  const savedCue = state === YT.PlayerState.CUED && pendingSavedLocationCue?.track === playingTrack
+    && pendingSavedLocationCue.player === ytPlayer;
+  if (!duration || (state !== YT.PlayerState.PLAYING && state !== YT.PlayerState.PAUSED && !savedCue)) {
     memoryError('Play or pause a loaded video with a known duration before saving a location.');
     return;
   }
-  const position = ytPlayer.getCurrentTime();
+  const position = currentYouTubePosition();
   if (!Number.isFinite(position) || position < 0 || position > duration) {
     memoryError('The current playback position is unavailable. Try again.');
     return;
@@ -5032,7 +5110,7 @@ locationsFile.addEventListener('change', async () => {
   announceEvent({ type: 'memory', name: 'imported locations', value: added });
 });
 
-function recallSavedLocation(index, { allowUnavailableSelection = false } = {}) {
+function recallSavedLocation(index, { allowUnavailableSelection = false, applyAutoplay = false } = {}) {
   const duration = activeVideoDuration();
   const position = savedLocations.get(playingTrack?.videoId)?.[index];
   if (!duration || !Number.isFinite(position) || position > duration) {
@@ -5044,7 +5122,20 @@ function recallSavedLocation(index, { allowUnavailableSelection = false } = {}) 
     return;
   }
   cancelNudgePreview(true);
-  seekPlayback(position);
+  const canPlay = applyAutoplay && autoplayEnabled && requireVisiblePlayer({ reveal: true });
+  const shouldCue = applyAutoplay ? !canPlay : ytPlayer.getPlayerState() === YT.PlayerState.CUED;
+  if (shouldCue) {
+    recordListening();
+    cancelScrubberDrag();
+    resetLiveTempo();
+    pendingPlayerPlayback = false;
+    pendingSavedLocationCue = { player: ytPlayer, track: playingTrack, position, duration };
+    // YouTube seekTo can start a cued video, so cue it instead when playback must remain stopped.
+    ytPlayer.cueVideoById({ videoId: playingTrack.videoId, startSeconds: position });
+  } else {
+    seekPlayback(position);
+    if (canPlay) ytPlayer.playVideo();
+  }
   controls.scrubber.value = (position / duration) * 100;
   updateTimeDisplay(position, duration);
   highlightActiveMarker(position);
@@ -5188,7 +5279,7 @@ locationsList.addEventListener('click', (event) => {
     const index = Number(item.dataset.locationIndex);
     const videoId = playingTrack?.videoId;
     lastLocationClick = { index, videoId, position: savedLocations.get(videoId)?.[index] };
-    recallSavedLocation(index, { allowUnavailableSelection: true });
+    recallSavedLocation(index, { allowUnavailableSelection: true, applyAutoplay: true });
   }
 });
 
@@ -5216,7 +5307,7 @@ removeLocationButton.addEventListener('click', removeSelectedLocation);
 
 savedLocationsLayer.addEventListener('click', (event) => {
   const marker = event.target.closest('[data-saved-location]');
-  if (marker) recallSavedLocation(Number(marker.dataset.savedLocation));
+  if (marker) recallSavedLocation(Number(marker.dataset.savedLocation), { applyAutoplay: true });
 });
 
 window.addEventListener('storage', (event) => {
@@ -5286,7 +5377,7 @@ function cancelScrubberDrag(event) {
   scrubberPreview.hidden = true;
   if (controls.scrubber.hasPointerCapture(pointerId)) controls.scrubber.releasePointerCapture(pointerId);
   const duration = currentDuration();
-  const position = isLocalAudio() ? localAudio.currentTime : ytReady ? ytPlayer.getCurrentTime() : 0;
+  const position = isLocalAudio() ? localAudio.currentTime : ytReady ? currentYouTubePosition() : 0;
   controls.scrubber.value = duration > 0 ? (position / duration) * 100 : 0;
   updateTimeDisplay(position, duration);
   announceEvent({ type: 'cancel', name: 'scrubber' });
@@ -5647,7 +5738,7 @@ markerViewToggle.addEventListener('click', () => {
 
 markerList.addEventListener('click', (event) => {
   const item = event.target.closest('[data-user-location]');
-  if (item) recallSavedLocation(Number(item.dataset.userLocation));
+  if (item) recallSavedLocation(Number(item.dataset.userLocation), { applyAutoplay: true });
 });
 
 markerList.addEventListener('dblclick', (event) => {
@@ -5787,6 +5878,7 @@ copyMenu.addEventListener('click', async (event) => {
       const position = selection.location ? selection.position : Math.floor(selection.position);
       url.searchParams.set('t', `${position}s`);
     }
+    url.searchParams.set('autoplay', autoplayEnabled ? '1' : '0');
     value = url.toString();
   }
 

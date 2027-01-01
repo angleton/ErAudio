@@ -1663,6 +1663,127 @@ test('nudging preserves selected saved locations and M+ saves a new position', a
   assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('eraudio:saved-locations')).aaaaaaaaaaa), saved);
 });
 
+for (const [name, browserType] of [['Chromium', chromium], ['Firefox', firefox]]) {
+test(`cue-point clicks play or wait at the selected time according to autoplay (${name})`, async (t) => {
+  const { page } = await setup(t, undefined, { browserType });
+  await page.setViewportSize({ width: 1400, height: 1000 });
+  await openVideo(page, 'aaaaaaaaaaa');
+  await page.getByRole('button', { name: 'DJ', exact: true }).click();
+  await page.evaluate(() => { ytPlayer.duration = 180; });
+  for (const position of [10.25, 50.125, 75.5]) {
+    await page.evaluate((value) => { ytPlayer.position = value; }, position);
+    await page.locator('[data-pf="M+"]').click();
+  }
+  await page.evaluate(() => {
+    setSpeedRate(1.25);
+    applyControl('speed', currentSpeedRate());
+    ytPlayer.pauseVideo = function () {
+      this.state = YT.PlayerState.PAUSED;
+      queueMicrotask(() => playerOptions.events.onStateChange({ data: this.state }));
+    };
+    ytPlayer.seekTo = function (position) {
+      this.position = position;
+      if (this.state !== YT.PlayerState.PAUSED) this.state = YT.PlayerState.PLAYING;
+      window.playerEvents.push(['seek', position]);
+    };
+    ytPlayer.cueVideoById = function (video) {
+      this.videoId = video.videoId;
+      this.cuedPosition = video.startSeconds;
+      this.position = 0;
+      this.rate = 1;
+      this.state = YT.PlayerState.CUED;
+      window.playerEvents.push(['cue', video]);
+      queueMicrotask(() => playerOptions.events.onStateChange({ data: YT.PlayerState.CUED }));
+    };
+    ytPlayer.playVideo = function () {
+      if (this.state === YT.PlayerState.CUED) this.position = this.cuedPosition;
+      this.state = YT.PlayerState.PLAYING;
+      queueMicrotask(() => playerOptions.events.onStateChange({ data: YT.PlayerState.PLAYING }));
+    };
+    ytPlayer.pauseVideo();
+  });
+  const state = () => page.evaluate(() => [ytPlayer.getPlayerState(), ytPlayer.position]);
+  const play = page.locator('.transport-btn.play');
+  const bar = page.locator('#saved-locations [data-saved-location="0"]');
+  await bar.click();
+  assert.deepEqual(await state(), [1, 10.25]);
+  assert.equal(await page.locator('#time-display').textContent(), '00:10');
+
+  await play.click({ button: 'right' });
+  assert.deepEqual(await state(), [1, 10.25], 'changing the setting does not itself pause');
+  await page.waitForFunction(() => listeningHistory.available);
+  await page.evaluate(() => {
+    listeningHistory.endSession();
+    const now = Date.now();
+    listeningHistory.update({ videoId: 'aaaaaaaaaaa', position: 4.25, playing: true, now: now - 6000 });
+    listeningHistory.update({ videoId: 'aaaaaaaaaaa', position: 10.25, playing: true, now });
+  });
+  await page.locator('#toggle-locations').click();
+  const secondLocation = page.locator('#locations-list [data-location-index="1"]');
+  await secondLocation.click();
+  assert.deepEqual(await state(), [5, 0], 'the YouTube player remains cued rather than starting');
+  await page.waitForTimeout(550);
+  assert.equal(await page.locator('#time-display').textContent(), '00:50');
+  assert.equal(await page.locator('#scrubber').getAttribute('aria-valuetext'), '00:50.125');
+  assert.equal(await page.evaluate(() => ytPlayer.rate), 1.25, 'cueing restores the requested playback speed');
+  assert.deepEqual(await page.evaluate(() => [listeningHistory.last?.start, listeningHistory.last?.end]), [4.25, 10.25]);
+  await page.locator('[data-pf="M+"]').click();
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('eraudio:saved-locations')).aaaaaaaaaaa.at(-1)), 50.125);
+
+  await secondLocation.press('F2');
+  await page.locator('#location-time').fill('00:55.125');
+  await page.locator('#location-editor button[type="submit"]').click();
+  assert.deepEqual(await state(), [5, 0], 'editing a cued location does not start playback');
+  assert.equal(await page.locator('#time-display').textContent(), '00:55');
+  await page.locator('#btn-pl').click();
+  await page.locator('#marker-source-toggle').click();
+  await page.getByRole('button', { name: 'Next track' }).click({ button: 'right' });
+  await page.getByRole('menuitemradio', { name: 'CURRENT PL' }).click();
+  await page.getByRole('button', { name: 'Next PL item' }).click();
+  assert.equal(await page.locator('#time-display').textContent(), '01:15');
+  assert.deepEqual(await state(), [5, 0], 'PL navigation preserves the cued state and uses the selected time');
+  await page.locator('#marker-list [data-user-location="0"]').click();
+  await page.locator('#marker-list [data-user-location="2"]').click();
+  await page.waitForTimeout(300);
+  assert.deepEqual(await state(), [5, 0]);
+  assert.equal(await page.locator('#time-display').textContent(), '01:15');
+  await page.keyboard.press('Space');
+  assert.deepEqual(await state(), [1, 75.5]);
+
+  await bar.click();
+  assert.deepEqual(await state(), [5, 0], 'selecting a cue while playing stops playback when autoplay is off');
+  assert.equal(await page.locator('#time-display').textContent(), '00:10');
+  await play.click();
+  assert.deepEqual(await state(), [1, 10.25], 'Play starts at the selected cue');
+  await bar.click();
+  await play.click({ button: 'right' });
+  await page.locator('#marker-list [data-user-location="1"]').click();
+  assert.deepEqual(await state(), [1, 55.125], 'selecting a cue starts playback when autoplay is on');
+  await play.click({ button: 'right' });
+  await page.locator('#marker-list [data-user-location="2"]').click();
+  await page.evaluate(() => {
+    window.confirm = () => true;
+    window.ErAudioDesktop = {
+      playbackState() {},
+      appVersion: async () => '2.20.1',
+      installUpdate: async () => {
+        window.testInstallerCalled = true;
+        return new Promise(() => {});
+      },
+    };
+    void prepareDesktopUpdate('2.21.1');
+  });
+  await page.waitForFunction(() => window.testInstallerCalled === true
+    || document.querySelector('#playback-warning').textContent.includes('update failed'), null, { timeout: 8000 });
+  assert.equal(await page.evaluate(() => window.testInstallerCalled), true,
+    await page.locator('#playback-warning').textContent());
+  assert.equal(await page.evaluate(async () => {
+    const marker = JSON.parse(localStorage.getItem('eraudio:desktop-update'));
+    return (await listeningHistory.loadUpdateCheckpoint(marker.target)).playback.position;
+  }), 75.5, 'a desktop update preserves the selected cue instead of the player temporary zero');
+});
+}
+
 test('saved locations copy exact ErAudio links from the bar, list, and PL without seeking', async (t) => {
   const { page } = await setup(t);
   await page.setViewportSize({ width: 1400, height: 1000 });
@@ -1686,7 +1807,7 @@ test('saved locations copy exact ErAudio links from the bar, list, and PL withou
   const bar = page.locator('#saved-locations [data-saved-location="0"]');
   await bar.click({ button: 'right' });
   await linkItem.click();
-  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'https://eraudio.ericangleton.com/aaaaaaaaaaa?t=18.375s');
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'https://eraudio.ericangleton.com/aaaaaaaaaaa?t=18.375s&autoplay=1');
   assert.equal(await page.evaluate(() => ytPlayer.position), 70);
   assert.equal(await page.evaluate(() => selectedLocation), null);
 
@@ -1697,7 +1818,7 @@ test('saved locations copy exact ErAudio links from the bar, list, and PL withou
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()),
-    'https://eraudio.ericangleton.com/aaaaaaaaaaa?t=48.123456789s');
+    'https://eraudio.ericangleton.com/aaaaaaaaaaa?t=48.123456789s&autoplay=1');
   assert.equal(await page.evaluate(() => ytPlayer.position), 70);
   assert.equal(await page.evaluate(() => selectedLocation), null);
 
@@ -1707,21 +1828,26 @@ test('saved locations copy exact ErAudio links from the bar, list, and PL withou
   await plLocation.click({ button: 'right' });
   await linkItem.click();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()),
-    'https://eraudio.ericangleton.com/aaaaaaaaaaa?t=48.123456789s');
+    'https://eraudio.ericangleton.com/aaaaaaaaaaa?t=48.123456789s&autoplay=1');
   assert.equal(await page.evaluate(() => ytPlayer.position), 70);
 
   for (const [index, time] of [[2, '0s'], [3, '1e-7s']]) {
     await page.locator(`#marker-list [data-user-location="${index}"]`).click({ button: 'right' });
     await linkItem.click();
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()),
-      `https://eraudio.ericangleton.com/aaaaaaaaaaa?t=${time}`);
+      `https://eraudio.ericangleton.com/aaaaaaaaaaa?t=${time}&autoplay=1`);
   }
+  await page.locator('.transport-btn.play').click({ button: 'right' });
+  await plLocation.click({ button: 'right' });
+  await linkItem.click();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()),
+    'https://eraudio.ericangleton.com/aaaaaaaaaaa?t=48.123456789s&autoplay=0');
   await plLocation.click({ button: 'right' });
   await page.evaluate(() => { savedLocations.set('aaaaaaaaaaa', [18.375, 49, 0, 1e-7]); });
   await linkItem.click();
   assert.match(await page.locator('#event-status').textContent(), /saved location changed/i);
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()),
-    'https://eraudio.ericangleton.com/aaaaaaaaaaa?t=1e-7s');
+    'https://eraudio.ericangleton.com/aaaaaaaaaaa?t=48.123456789s&autoplay=0');
 
   await page.evaluate(() => {
     savedLocations.set('aaaaaaaaaaa', [18.375, 48.123456789, 0, 1e-7]);
@@ -3143,6 +3269,94 @@ test('shared video attempts playback when visible and accepts ordinary tracking 
   assert.deepEqual(await page.evaluate(() => window.playerEvents), [['play', 'dwDQAdNgyCA']]);
 });
 
+test('shared-link autoplay toggle persists and explicit links override the local default', async (t) => {
+  const { page } = await setup(t);
+  const play = page.locator('.transport-btn.play');
+  const help = page.locator('#shared-link-autoplay-help');
+  assert.equal(await play.evaluate((button) => button.classList.contains('autoplay-enabled')), true);
+  assert.match(await help.textContent(), /autoplay on.*right-click/i);
+  await play.click({ button: 'right' });
+  assert.equal(await play.evaluate((button) => button.classList.contains('autoplay-enabled')), false);
+  assert.equal(await page.evaluate(() => localStorage.getItem('eraudio:shared-link-autoplay')), 'false');
+  assert.match(await help.textContent(), /autoplay off/i);
+  await page.goto(new URL('/?video=dwDQAdNgyCA&t=50:19', page.url()).href);
+  await page.waitForFunction(() => window.playerEvents.length > 0);
+  assert.deepEqual(await page.evaluate(() => window.playerEvents), [['cue', { videoId: 'dwDQAdNgyCA', startSeconds: 3019 }]]);
+  assert.equal(await play.evaluate((button) => button.classList.contains('autoplay-enabled')), false);
+  await page.goto(new URL('/?video=dwDQAdNgyCA&t=50:19&autoplay=1', page.url()).href);
+  await page.waitForFunction(() => window.playerEvents.length > 0);
+  assert.deepEqual(await page.evaluate(() => window.playerEvents), [['play', 'dwDQAdNgyCA']]);
+  assert.equal(await page.evaluate(() => ytPlayer.position), 3019);
+  await play.focus();
+  await page.keyboard.press('Shift+F10');
+  assert.equal(await page.evaluate(() => localStorage.getItem('eraudio:shared-link-autoplay')), 'true');
+  assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1, 'toggling does not change current playback');
+  await page.goto(new URL('/?video=dwDQAdNgyCA&t=50:19&autoplay=0', page.url()).href);
+  await page.waitForFunction(() => window.playerEvents.length > 0);
+  assert.deepEqual(await page.evaluate(() => window.playerEvents), [['cue', { videoId: 'dwDQAdNgyCA', startSeconds: 3019 }]]);
+  assert.equal(await play.evaluate((button) => button.classList.contains('autoplay-enabled')), true);
+  await page.keyboard.press('Space');
+  assert.deepEqual(await page.evaluate(() => [ytPlayer.videoId, ytPlayer.position, ytPlayer.getPlayerState()]),
+    ['dwDQAdNgyCA', 3019, 1]);
+  await page.evaluate(() => {
+    const otherTab = document.createElement('iframe');
+    document.body.append(otherTab);
+    otherTab.contentWindow.localStorage.setItem('eraudio:shared-link-autoplay', 'false');
+    otherTab.remove();
+  });
+  await page.waitForFunction(() => !document.querySelector('.transport-btn.play').classList.contains('autoplay-enabled'));
+  assert.match(await help.textContent(), /autoplay off/i);
+});
+
+for (const [name, browserType] of [['Chromium', chromium], ['Firefox', firefox]]) {
+test(`autoplay traces the active transport icon and respects reduced motion in ${name}`, async (t) => {
+  const { page } = await setup(t, undefined, { browserType });
+  const play = page.locator('.transport-btn.play');
+  const playIcon = play.locator('.transport-icon-play');
+  const pauseIcon = play.locator('.transport-icon-pause');
+  const playTrace = playIcon.locator('.autoplay-trace');
+  const pauseTrace = pauseIcon.locator('.autoplay-trace').first();
+  assert.equal(await playIcon.evaluate((icon) => getComputedStyle(icon).display), 'inline');
+  assert.equal(await pauseIcon.evaluate((icon) => getComputedStyle(icon).display), 'none');
+  assert.equal(await playTrace.evaluate((trace) => getComputedStyle(trace).visibility), 'visible');
+  await openVideo(page, 'aaaaaaaaaaa');
+  await page.evaluate(() => onPlayerStateChange({ data: ytPlayer.getPlayerState() }));
+  assert.equal(await playIcon.evaluate((icon) => getComputedStyle(icon).display), 'none');
+  assert.equal(await pauseIcon.evaluate((icon) => getComputedStyle(icon).display), 'inline');
+  assert.equal(await play.evaluate((button) => getComputedStyle(button).animationName), 'play-border-pulse');
+  const style = () => pauseTrace.evaluate((trace) => {
+    const computed = getComputedStyle(trace);
+    return { animation: computed.animationName, offset: computed.strokeDashoffset, dasharray: computed.strokeDasharray };
+  });
+  const first = await style();
+  assert.equal(first.animation, 'autoplay-trace');
+  await page.waitForTimeout(150);
+  assert.notEqual((await style()).offset, first.offset);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  assert.equal((await style()).animation, 'none');
+  assert.equal((await style()).dasharray, 'none');
+  await play.focus();
+  await page.keyboard.press('Shift+F10');
+  assert.equal(await play.evaluate((button) => button.classList.contains('autoplay-enabled')), false);
+  assert.equal(await pauseTrace.evaluate((trace) => getComputedStyle(trace).visibility), 'hidden');
+  assert.equal(await page.evaluate(() => ytPlayer.getPlayerState()), 1);
+});
+}
+
+test('shared-link autoplay reports when its setting cannot be saved', async (t) => {
+  const { page } = await setup(t, () => {
+    const original = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === 'eraudio:shared-link-autoplay') throw new Error('Storage unavailable');
+      return original.call(this, key, value);
+    };
+  });
+  const play = page.locator('.transport-btn.play');
+  await play.click({ button: 'right' });
+  assert.equal(await play.evaluate((button) => button.classList.contains('autoplay-enabled')), false);
+  assert.match(await page.locator('#event-status').textContent(), /autoplay changed for this session.*could not be saved/i);
+});
+
 test('a shared video opened in a background tab is cued until the listener starts it', async (t) => {
   const { page } = await setup(t, () => {
     Object.defineProperty(document, 'hidden', { value: true, configurable: true });
@@ -3165,7 +3379,7 @@ test('shared video timestamps are used for playback, background cues, and blocke
       localStorage.setItem('eraudio:last-played', JSON.stringify({
         videoId: 'aaaaaaaaaaa', title: 'Earlier video', duration: '3:00', local: false,
       }));
-    }, { siteRoot: true, initialPath: `/eraudio/?video=dwDQAdNgyCA&t=60.123456789s&mode=${mode}` });
+    }, { siteRoot: true, initialPath: `/eraudio/?video=dwDQAdNgyCA&t=60.123456789s&autoplay=1&mode=${mode}` });
     await page.waitForFunction(() => window.playerEvents.length > 0);
     assert.deepEqual(await page.evaluate(() => [ytPlayer.videoId, ytPlayer.position]), ['dwDQAdNgyCA', 60.123456789]);
     if (mode !== 'playing') {
@@ -3231,6 +3445,12 @@ test('invalid shared IDs are reported while ordinary query parameters retain nor
     await page.waitForFunction(() => ytReady && window.playerEvents.length > 0);
     assert.deepEqual(await page.evaluate(() => window.playerEvents), [['cue', 'aaaaaaaaaaa']]);
     assert.match(await page.locator('#playback-warning').textContent(), /timestamp.*seconds/i);
+  }
+  for (const autoplay of ['', 'true', '2', '1&autoplay=0']) {
+    await page.goto(new URL(`/eraudio/?video=dwDQAdNgyCA&autoplay=${autoplay}`, page.url()).href);
+    await page.waitForFunction(() => ytReady && window.playerEvents.length > 0);
+    assert.deepEqual(await page.evaluate(() => window.playerEvents), [['cue', 'aaaaaaaaaaa']]);
+    assert.match(await page.locator('#playback-warning').textContent(), /autoplay.*0 or 1/i);
   }
   await page.goto(new URL('/eraudio/?utm_source=share', page.url()).href);
   await page.waitForFunction(() => ytReady && window.playerEvents.length > 0);

@@ -247,7 +247,20 @@
         <!-- Transport Buttons -->
         <div class="transport-buttons">
           <button class="transport-btn prev tooltip-target" type="button" data-action="previous" data-tooltip="Previous track. Right-click for navigation mode." aria-label="Previous track" aria-haspopup="menu" aria-expanded="false">⏮</button>
-          <button class="transport-btn play tooltip-target" type="button" data-action="play" data-tooltip="Play / Pause" aria-label="Play">▶</button>
+          <button class="transport-btn play tooltip-target" type="button" data-action="play" data-tooltip="Play / Pause" aria-label="Play" aria-describedby="shared-link-autoplay-help">
+            <svg class="transport-play-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+              <g class="transport-icon-play">
+                <path class="transport-icon-fill" d="M3 2 L13 8 L3 14 Z"></path>
+                <path class="autoplay-trace" d="M3 2 L13 8 L3 14 Z" pathLength="100"></path>
+              </g>
+              <g class="transport-icon-pause">
+                <path class="transport-icon-fill" d="M4 2 H7 V14 H4 Z M9 2 H12 V14 H9 Z"></path>
+                <path class="autoplay-trace" d="M4 2 H7 V14 H4 Z" pathLength="100"></path>
+                <path class="autoplay-trace" d="M9 2 H12 V14 H9 Z" pathLength="100"></path>
+              </g>
+            </svg>
+          </button>
+          <span class="sr-only" id="shared-link-autoplay-help"></span>
           <button class="transport-btn pause tooltip-target" type="button" data-action="pause" data-tooltip="Pause / Resume" aria-label="Pause / Resume" hidden>⏸</button>
           <button class="transport-btn stop tooltip-target" type="button" data-action="stop" data-tooltip="Stop" aria-label="Stop">⏹</button>
           <button class="transport-btn next tooltip-target" type="button" data-action="next" data-tooltip="Next track. Right-click for navigation mode." aria-label="Next track" aria-haspopup="menu" aria-expanded="false">⏭</button>

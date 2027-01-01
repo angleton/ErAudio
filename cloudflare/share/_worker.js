@@ -43,6 +43,10 @@ export default {
       || (seconds === 0 && /[1-9]/.test(times[0].split(/[eE]/)[0])))) {
       return response('The shared link timestamp must be MM:SS or a nonnegative number of seconds followed by s.', 400, request.method);
     }
+    const autoplay = url.searchParams.getAll('autoplay');
+    if (autoplay.length > 1 || (autoplay.length === 1 && !['0', '1'].includes(autoplay[0]))) {
+      return response('The shared link autoplay setting must be 0 or 1.', 400, request.method);
+    }
 
     const playerUrl = new URL(playerOrigin);
     playerUrl.searchParams.set('video', videoId);
@@ -50,6 +54,10 @@ export default {
     if (seconds !== null) {
       playerUrl.searchParams.set('t', `${seconds}s`);
       shareUrl.searchParams.set('t', `${seconds}s`);
+    }
+    if (autoplay.length) {
+      playerUrl.searchParams.set('autoplay', autoplay[0]);
+      shareUrl.searchParams.set('autoplay', autoplay[0]);
     }
     const playerHref = escapeHtml(playerUrl.href);
     const youtubeUrl = new URL('https://www.youtube.com/watch');
