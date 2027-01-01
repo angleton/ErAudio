@@ -61,8 +61,9 @@ The title-area **?** opens the GitHub documentation in the default browser.
 **ABOUT** contains the description and Privacy Policy link; desktop support
 links also open in the default browser. Errors remain visible until dismissed.
 
-The content scrolls beneath the fixed title area. Its regular-width scrollbar
-uses a dark track, lighter draggable thumb, and native up/down scroll buttons.
+The content scrolls beneath the fixed title area, including when ErAudio
+brings the video into view. Its regular-width scrollbar uses a dark track,
+lighter draggable thumb, and native up/down scroll buttons.
 Mouse-wheel scrolling remains available. Hover or keyboard-focus **UPD !** to
 read the update failure, including its actual error reason; the title area
 does not add a competing browser hover tooltip.

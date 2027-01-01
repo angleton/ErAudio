@@ -729,6 +729,11 @@ test('desktop TOP keeps its collapse control beside the native window controls',
       assert.ok(control.width > 0 && control.right <= layout.buttonLeft, JSON.stringify(layout));
       if (index) assert.ok(control.left >= layout.controls[index - 1].right, JSON.stringify(layout));
     }
+    await page.locator('#video-window').evaluate((element) => {
+      element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+    });
+    assert.equal((await titlebar.boundingBox()).y, 0, 'Revealing video must not scroll the desktop title area');
+    assert.equal(await page.evaluate(() => document.scrollingElement.scrollTop), 0);
     await page.locator('.player-layout').evaluate((element) => { element.scrollTop = 100; });
     await collapse.focus();
     await page.keyboard.press('Enter');
@@ -1188,11 +1193,15 @@ test('desktop floats VID and pauses playback when the player is not visible', as
   await page.locator('#video-minimize').click();
   assert.equal(await video.evaluate((element) => element.classList.contains('video-expanded')), false);
   assert.equal(await page.evaluate(() => window.desktopPlayerTest.state), 1);
+  await page.locator('#btn-hist').click();
   await page.locator('#video-expand').click();
   await page.waitForTimeout(100);
   assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
   assert.equal(await page.evaluate(() => playerVisible()), true);
+  assert.equal((await desktopTitlebar.boundingBox()).y, 0, 'Returning video to its pane must keep the title area visible');
+  assert.equal(await page.evaluate(() => document.scrollingElement.scrollTop), 0);
   assert.equal(await page.evaluate(() => window.desktopPlayerTest.state), 1);
+  await page.getByRole('button', { name: 'Collapse listening history panel' }).click();
   await page.evaluate(() => document.querySelector('#btn-video').click());
   await page.evaluate(() => window.dispatchEvent(new Event('eraudio-window-minimized')));
   assert.equal(await page.evaluate(() => window.desktopPlayerTest.state), 2);
