@@ -27,6 +27,17 @@
   cursor: pointer;
 }
 
+#desktop-update-status[data-state="available"] {
+  min-width: 20px;
+  min-height: 20px;
+  color: #63ed78;
+  font: bold 18px/1 Arial, sans-serif;
+}
+
+#desktop-update-status[data-state="available"]:hover {
+  color: #c1ffc9;
+}
+
 #desktop-update-status:focus-visible {
   outline: 2px solid var(--accent-gold);
   outline-offset: 2px;

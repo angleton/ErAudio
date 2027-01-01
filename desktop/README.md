@@ -235,7 +235,7 @@ test; remove that environment variable afterward.
 
 The current source checks its beta update feed at startup and hourly. It
 downloads and verifies updates in the background without interrupting playback.
-Select **UPD READY** and confirm to pause playback, save its position and
+Select the green **↻** update icon and confirm to pause playback, save its position and
 listening session, and start the installer. ErAudio reopens paused; press Play
 to continue. Updates are never installed without confirmation. **UPD !** shows
 the error on hover or keyboard focus; a previously verified update remains

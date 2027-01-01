@@ -7,7 +7,7 @@
   let updateHandler = null;
   let updateInstalling = false;
 
-  function showUpdateStatus(label, message) {
+  function showUpdateStatus(label, message, state = '') {
     let notice = document.querySelector('#desktop-update-status');
     if (!notice && !message) return;
     if (!notice) {
@@ -22,6 +22,7 @@
     notice.hidden = !message;
     notice.setAttribute('aria-disabled', String(!updateVersion || !updateHandler || updateInstalling));
     notice.textContent = label;
+    notice.dataset.state = state;
     notice.dataset.tooltip = message;
     notice.setAttribute('aria-label', message);
   }
@@ -54,9 +55,9 @@
       try {
         const version = await checking;
         updateVersion = version || null;
-        showUpdateStatus(version ? 'UPD READY' : '', version
-          ? `Desktop update ${version} is downloaded and verified. Select to install.`
-          : '');
+        showUpdateStatus(version ? '↻' : '', version
+          ? `Update available — select to install. Version ${version} is downloaded and verified.`
+          : '', version ? 'available' : '');
         return { ok: true, version };
       } catch (error) {
         console.warn('Could not check for a desktop update.', error);
@@ -82,7 +83,7 @@
       } else if (updateHandler) {
         await installVerifiedUpdate();
       } else {
-        window.alert(`Desktop update ${result.version} is ready. Select UPD READY to install it.`);
+        window.alert(`Desktop update ${result.version} is ready. Select the green circular arrow to install it.`);
       }
     } finally {
       manualCheckInFlight = false;

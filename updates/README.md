@@ -10,7 +10,7 @@ update always requires the user's action.
 | File | Responsibility |
 | --- | --- |
 | [web.js](./web.js) | Compare the web player's build ID with the published build and reveal its refresh buttons. |
-| [desktop.js](./desktop.js) | Native bridge, background checking, **UPD READY** / **UPD !**, and retryable installation errors. |
+| [desktop.js](./desktop.js) | Native bridge, background checking, green **↻** update icon / **UPD !**, and retryable installation errors. |
 | [playback.js](./playback.js) | Confirm installation, pause playback, persist recovery, and restore the listening session paused after restart. |
 | [updates.css](./updates.css) | Web refresh buttons and desktop update-status styling. |
 | [native.rs](./native.rs) | HTTPS download, size limit, signature verification, in-memory staging, and installer launch. |
@@ -79,7 +79,7 @@ builds without deployment metadata do not check.
    Verified bytes are kept in memory, not installed or written to a persistent
    download cache. Identical version/signature/URL checks reuse and reverify
    those bytes rather than downloading again.
-3. **Offer, never force.** **UPD READY** means the update is downloaded and
+3. **Offer, never force.** The green **↻** icon means the update is downloaded and
    verified. **UPD !** exposes the actual error on hover or keyboard focus.
    A temporary check/download failure retains a previously verified candidate;
    it remains available to install. Failed installer launch can be retried.

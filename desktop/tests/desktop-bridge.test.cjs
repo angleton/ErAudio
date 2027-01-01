@@ -118,6 +118,15 @@ test('taskbar requests share an in-flight check and offer the verified update', 
   assert.deepEqual(desktop.alerts, []);
 });
 
+test('manual update check identifies the available update control', async () => {
+  const desktop = openDesktop((command) => {
+    if (command === 'desktop_check_updates') return '2.24.1';
+  });
+  await desktop.window.ErAudioDesktopUpdates.checkForUpdatesManually();
+  assert.equal(desktop.notices.get('desktop-update-status').textContent, '↻');
+  assert.match(desktop.alerts[0], /Select the green circular arrow to install/);
+});
+
 test('taskbar checks report up-to-date and failures without installing', async () => {
   let pending = false;
   let failure = false;
@@ -239,8 +248,9 @@ test('desktop checks on startup and hourly without interrupting playback or over
   resolveCheck('0.1.1-beta.2');
   await new Promise(setImmediate);
   const notice = desktop.notices.get('desktop-update-status');
-  assert.equal(notice.textContent, 'UPD READY');
-  assert.match(notice['aria-label'], /0\.1\.1-beta\.2.*downloaded and verified.*select to install/i);
+  assert.equal(notice.textContent, '↻');
+  assert.equal(notice.dataset.state, 'available');
+  assert.match(notice['aria-label'], /update available.*select to install.*0\.1\.1-beta\.2.*downloaded and verified/i);
   assert.equal(notice['aria-disabled'], 'true');
   const updates = [];
   desktop.window.ErAudioDesktop.setUpdateHandler(async (version) => { updates.push(version); });
@@ -252,6 +262,7 @@ test('desktop checks on startup and hourly without interrupting playback or over
   desktop.timers[0].callback();
   await new Promise(setImmediate);
   assert.equal(notice.textContent, 'UPD !');
+  assert.equal(notice.dataset.state, '');
   assert.match(notice['aria-label'], /could not check or download.*retry/i);
   assert.match(notice['aria-label'], /offline/i);
   assert.equal(notice.dataset.tooltip, notice['aria-label']);

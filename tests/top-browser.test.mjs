@@ -702,6 +702,11 @@ test('desktop TOP keeps its collapse control beside the native window controls',
       const button = document.querySelector('#history-window .pane-minimize');
       const rect = button.getBoundingClientRect();
       const help = document.querySelector('#desktop-titlebar .title-bar-help').getBoundingClientRect();
+      const update = document.querySelector('#desktop-update-status');
+      const updateBox = update.getBoundingClientRect();
+      const updateRange = document.createRange();
+      updateRange.selectNodeContents(update);
+      const updateText = updateRange.getBoundingClientRect();
       const controls = ['.title-bar-brand', '#account-label', '#account-sign-out', '#desktop-update-status', '#youtube-login',
         '#youtube-settings', '.title-bar-help'].map((selector) => {
         const element = document.querySelector(`#desktop-titlebar ${selector}`);
@@ -715,6 +720,8 @@ test('desktop TOP keeps its collapse control beside the native window controls',
         helpRight: help.right, hit: document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2) === button,
         rootScroll: document.scrollingElement.scrollTop,
         dragRegion: getComputedStyle(button).webkitAppRegion,
+        updateFits: updateText.left >= updateBox.left && updateText.right <= updateBox.right
+          && updateText.top >= title.top && updateText.bottom <= title.bottom,
         controls,
       };
     });
@@ -724,6 +731,7 @@ test('desktop TOP keeps its collapse control beside the native window controls',
     assert.ok(layout.buttonTop >= layout.titleTop && layout.buttonBottom <= layout.titleBottom, JSON.stringify(layout));
     assert.ok(layout.buttonLeft >= layout.helpRight && layout.buttonRight <= layout.nativeLeft, JSON.stringify(layout));
     assert.equal(layout.hit, true, JSON.stringify(layout));
+    assert.equal(layout.updateFits, true, JSON.stringify(layout));
     assert.equal(layout.dragRegion, 'no-drag');
     for (const [index, control] of layout.controls.entries()) {
       assert.ok(control.width > 0 && control.right <= layout.buttonLeft, JSON.stringify(layout));
@@ -863,8 +871,10 @@ test('desktop floats VID and pauses playback when the player is not visible', as
   assert.equal(await page.locator('#history-window .pane-minimize').getAttribute('aria-label'),
     'Collapse listening history panel');
   const updateStatus = page.locator('#desktop-update-status');
-  assert.equal(await updateStatus.textContent(), 'UPD READY');
-  assert.match(await updateStatus.getAttribute('aria-label'), /update 2\.1\.1/i);
+  assert.equal(await updateStatus.textContent(), '↻');
+  assert.match(await updateStatus.getAttribute('aria-label'), /update available.*select to install.*2\.1\.1/i);
+  assert.equal(await updateStatus.getAttribute('data-tooltip'), await updateStatus.getAttribute('aria-label'));
+  assert.equal(await updateStatus.evaluate((element) => getComputedStyle(element).color), 'rgb(99, 237, 120)');
   assert.equal(await updateStatus.evaluate((element) => element.parentElement.id === 'desktop-titlebar'
     && element.previousElementSibling.id === 'account-controls'), true);
   await page.locator('#account-google-button button').waitFor({ state: 'visible' });
