@@ -260,6 +260,10 @@ body {
   width: 100%;
 }
 
+.winamp-container:has(#playlist-window:not([hidden])) {
+  padding-bottom: min(160px, 25vh);
+}
+
 .recent-column {
   display: none;
   position: relative;
@@ -1246,7 +1250,8 @@ body {
   transition: opacity 120ms ease;
 }
 
-.main-window .panel-resize::before {
+.main-window .panel-resize::before,
+:where(#playlist-window) .panel-resize::before {
   opacity: 0.5;
 }
 
@@ -2346,6 +2351,30 @@ body {
   flex: 1 0 auto;
   flex-direction: column;
   padding: 6px;
+}
+
+#playlist-window.panel-sized {
+  flex: 0 0 auto;
+  min-height: min-content;
+  max-height: 80vh;
+}
+
+#playlist-window.panel-sized .playlist-body {
+  flex: 1 1 0;
+  min-height: min-content;
+}
+
+#playlist-window.panel-sized :is(#marker-panel, #local-audio-panel):not([hidden]) {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: min-content;
+}
+
+#playlist-window.panel-sized :is(#marker-list, #local-audio-list) {
+  flex: 1 1 0;
+  height: auto;
+  min-height: 54px;
 }
 
 .playlist-source:not([hidden]),

@@ -3407,6 +3407,8 @@ function setupPanelResize(panel, handle, heightKey, { fitControls = false, shoul
 }
 
 setupPanelResize(historyWindow, historyResize, 'eraudio:history-window-height');
+setupPanelResize(document.querySelector('#playlist-window'), document.querySelector('#playlist-resize'),
+  'eraudio:playlist-window-height', { fitControls: true });
 setupPanelResize(mainWindow, document.querySelector('#player-resize'),
   'eraudio:player-window-height', {
     fitControls: true,

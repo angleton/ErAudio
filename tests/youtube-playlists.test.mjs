@@ -299,6 +299,86 @@ async function prepareScrubber(t, browserType) {
     width: bounds.width - 16 };
 }
 
+for (const [name, browserType] of [['Chromium', chromium], ['Firefox', firefox]]) {
+test(`ErAudio Playlist resizes its lists and remembers its height (${name})`, { timeout: 30000 }, async (t) => {
+  const { page } = await setup(t, undefined, { browserType });
+  await page.setViewportSize({ width: 1100, height: 900 });
+  await openVideo(page, 'aaaaaaaaaaa');
+  await page.evaluate(() => {
+    ytPlayer.duration = 600;
+    const chapters = Array.from({ length: 15 }, (_, index) => ({ start: index * 30, title: `Chapter ${index + 1}` }));
+    playingTrack.markers = {
+      chapters, timestamps: chapters, duration: 600,
+    };
+    renderMarkers();
+  });
+  await page.locator('#btn-pl').click();
+  const panel = page.locator('#playlist-window');
+  const handle = page.getByRole('button', { name: 'Resize ErAudio Playlist vertically' });
+  const list = page.locator('#marker-list');
+  const player = page.locator('.main-window');
+  const height = () => panel.evaluate((element) => element.offsetHeight);
+  const listHeight = () => list.evaluate((element) => element.clientHeight);
+  const originalPlayerHeight = await player.evaluate((element) => element.offsetHeight);
+  const originalHeight = await height();
+  const originalListHeight = await listHeight();
+
+  await handle.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+  const grip = await handle.boundingBox();
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2 + 120, { steps: 6 });
+  await page.mouse.up();
+  assert.ok(await height() > originalHeight + 100, `panel: ${originalHeight} -> ${await height()}`);
+  assert.ok(await listHeight() > originalListHeight + 100, `list: ${originalListHeight} -> ${await listHeight()}`);
+  assert.equal(await player.evaluate((element) => element.offsetHeight), originalPlayerHeight);
+
+  const expandedHeight = await height();
+  await handle.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+  const expandedGrip = await handle.boundingBox();
+  await page.mouse.move(expandedGrip.x + expandedGrip.width / 2, expandedGrip.y + expandedGrip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(expandedGrip.x + expandedGrip.width / 2, expandedGrip.y + expandedGrip.height / 2 - 60, { steps: 4 });
+  await page.mouse.up();
+  assert.equal(await height(), expandedHeight - 60);
+  await handle.press('ArrowUp');
+  assert.equal(await height(), expandedHeight - 70);
+  await handle.press('ArrowDown');
+  assert.equal(await height(), expandedHeight - 60);
+  await page.locator('#show-local-audio').click();
+  assert.equal(await height(), expandedHeight - 60);
+  assert.ok(await page.locator('#local-audio-list').evaluate((element) => element.clientHeight) > originalListHeight);
+  await page.locator('#show-markers').click();
+
+  for (let i = 0; i < 50; i++) await handle.press('ArrowUp');
+  const compactHeight = await height();
+  assert.ok(compactHeight < originalHeight);
+  assert.equal(await list.evaluate((element) => element.scrollHeight > element.clientHeight), true);
+  for (const selector of ['#show-markers', '#show-local-audio', '#marker-source-toggle', '#playlist-resize']) {
+    const [bounds, child] = await Promise.all([panel.boundingBox(), page.locator(selector).boundingBox()]);
+    assert.ok(child.y >= bounds.y && child.y + child.height <= bounds.y + bounds.height,
+      `${selector}: panel ${JSON.stringify(bounds)}, control ${JSON.stringify(child)}`);
+  }
+  await page.locator('#show-local-audio').click();
+  for (const selector of ['#show-markers', '#local-audio-list', '#local-audio-add', '#playlist-resize']) {
+    const [bounds, child] = await Promise.all([panel.boundingBox(), page.locator(selector).boundingBox()]);
+    assert.ok(child.y >= bounds.y && child.y + child.height <= bounds.y + bounds.height,
+      `${selector}: panel ${JSON.stringify(bounds)}, control ${JSON.stringify(child)}`);
+  }
+  await page.locator('#show-markers').click();
+  assert.equal(await height(), compactHeight);
+  await page.reload();
+  await page.locator('#btn-pl').click();
+  assert.equal(await height(), compactHeight);
+  await page.setViewportSize({ width: 360, height: 260 });
+  await page.locator('#show-local-audio').click();
+  for (const selector of ['#show-markers', '#local-audio-add', '#playlist-resize']) {
+    const [bounds, child] = await Promise.all([panel.boundingBox(), page.locator(selector).boundingBox()]);
+    assert.ok(child.y >= bounds.y && child.y + child.height <= bounds.y + bounds.height, selector);
+  }
+});
+}
+
 for (const [browserName, browserType] of [['Chromium', chromium], ['Firefox', firefox]]) {
   test(`playback scrubbing avoids percentage snapping and preserves keyboard seeking in ${browserName}`,
     { timeout: 60000 }, async (t) => {

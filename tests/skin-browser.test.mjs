@@ -133,6 +133,10 @@ for (const [name, engine] of [['chromium', chromium], ['firefox', firefox]]) {
       assert.match(await pane.locator('.playlist-footer').evaluate((el) => getComputedStyle(el).backgroundImage), /data:image\/png/);
       assert.match(await pane.locator('.playlist-list:visible').evaluate((el) => getComputedStyle(el).fontFamily), /Arial/i);
     }
+    const playlistHeight = (await page.locator('#playlist-window').boundingBox()).height;
+    await page.locator('#playlist-resize').press('ArrowDown');
+    assert.ok((await page.locator('#playlist-window').boundingBox()).height > playlistHeight);
+    assert.equal(await page.locator('.main-window').evaluate((el) => el.getBoundingClientRect().height), 116);
     for (const action of ['add-url', 'remove-track', 'select-all']) {
       const button = page.locator(`#videos-window [data-action="${action}"]`);
       assert.match(await button.evaluate((el) => getComputedStyle(el).backgroundImage), /data:image\/png/);
@@ -154,6 +158,7 @@ for (const [name, engine] of [['chromium', chromium], ['firefox', firefox]]) {
       assert.ok(x >= 0 && x + width <= 360, `${selector} should fit in the viewport`);
     }
     await page.setViewportSize({ width: 1000, height: 900 });
+    await page.locator('#skin-menu-toggle').scrollIntoViewIfNeeded();
     await page.locator('#skin-menu-toggle').click();
     await page.locator('#btn-vid').click();
     assert.equal(await page.locator('#skin-ml').getAttribute('aria-pressed'), 'false');
