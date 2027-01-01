@@ -19,7 +19,7 @@ Public video descriptions can be retrieved without sign-in using your own YouTub
 3. Open **API SETUP** in ErAudio, enter the key and save. Monitor your Google Cloud quota and usage.
 4. Use the app over HTTP or HTTPS from an allowed website. Direct `file://` use may not supply a referrer accepted by a restricted key.
 
-The YouTube Data API has a quota; a request can also fail because of key restrictions, network errors, or video availability. The Video Chapters or Timestamps window reports failures. Reopen the video or reload the page to retry.
+The YouTube Data API has a quota; a request can also fail because of key restrictions, network errors, or video availability. The Video Chapters or Timestamps window reports failures for the current video. A successful lookup with no timestamps is not an error. Reopen the video or reload the page to retry a failed lookup.
 
 When a video's description loads successfully but contains no timestamps, ErAudio checks up to 50 relevance-ordered top-level YouTube comments for a possible tracklist. It looks for at least three distinct, labeled timestamps, then chooses the most-liked plausible comment in that sample (using relevance order to break ties). This is a heuristic, not a verified tracklist, and neither pinned comments nor the most-liked comments across the whole video are guaranteed to appear. The list identifies its commenter and links back to the original; comments and their extracted timestamps are not stored in listening history. Disabled comments and comment request failures are reported in the PL pane without changing playback or saved locations.
 

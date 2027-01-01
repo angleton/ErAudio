@@ -1232,6 +1232,7 @@ titleMarquee.addEventListener('lostpointercapture', (event) => {
 });
 
 function updateNowPlaying() {
+  if (markerErrorNotice && markerErrorNotice.track !== playingTrack) clearMarkerErrorNotice();
   updateVideoControls();
   renderMarkers();
   renderSavedLocations();
@@ -1364,6 +1365,13 @@ function findCommentTracklist(items, duration) {
 let markerRenderKey = '';
 let activeMarkerIndex = -1;
 let markerSource = 'video';
+let markerErrorNotice = null;
+
+function clearMarkerErrorNotice() {
+  if (!markerErrorNotice) return;
+  clearEventError(markerErrorNotice.message);
+  markerErrorNotice = null;
+}
 
 function currentMarkerEntries() {
   if (markerSource === 'user') {
@@ -1496,6 +1504,7 @@ async function ensureMarkers(track) {
   const apiKey = youtubeApiKey;
   let retryWithCredentials = false;
   track.markersLoading = true;
+  if (markerErrorNotice?.track === track) clearMarkerErrorNotice();
   delete track.markerError;
   if (track === playingTrack) renderMarkers();
   try {
@@ -1551,11 +1560,15 @@ async function ensureMarkers(track) {
       }, 30 * 60 * 1000);
     }
     listeningHistory.updateVideoMeta(trackHistoryMeta(track));
-  } catch {
+  } catch (error) {
     retryWithCredentials = accessToken !== youtubeAccessToken || (!accessToken && apiKey !== youtubeApiKey);
     if (!retryWithCredentials) {
-      track.markerError = 'Could not load chapters / timestamps. Check the connection, API configuration, and video availability; reopen the video or reload to retry.';
-      announceEvent({ type: 'error', name: track.markerError });
+      console.warn('Could not load YouTube video details for chapters / timestamps.', error);
+      track.markerError = 'Could not load chapters / timestamps. Check your connection, YouTube API settings, or video availability.';
+      if (track === playingTrack) {
+        markerErrorNotice = { track, message: track.markerError };
+        announceEvent({ type: 'error', name: track.markerError });
+      }
     }
   } finally {
     track.markersLoading = false;

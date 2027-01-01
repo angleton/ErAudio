@@ -1053,6 +1053,51 @@ test('description timestamps bypass comment lookup and comment failures are expl
   assert.match(await page.locator('#event-status').textContent(), /Could not load chapters/);
 });
 
+test('chapter lookup errors belong only to the current video', async (t) => {
+  const { page } = await setupCommentTest(t);
+  let release;
+  let failFirstVideo = true;
+  const gate = new Promise((resolve) => { release = resolve; });
+  t.after(() => release());
+  await page.route('**/youtube/v3/videos?*', async (route) => {
+    const id = new URL(route.request().url()).searchParams.get('id');
+    if (id === 'ccccccccccc') await gate;
+    if ((id === 'aaaaaaaaaaa' && failFirstVideo) || id === 'ccccccccccc') {
+      return route.fulfill({ status: 503 });
+    }
+    return route.fulfill({ json: {
+      items: [{ snippet: { description: '' }, contentDetails: { duration: 'PT5M' } }],
+    } });
+  });
+  await page.route('**/youtube/v3/commentThreads?*', (route) => route.fulfill({ json: { items: [] } }));
+  await page.getByRole('button', { name: 'PL', exact: true }).click();
+
+  await openVideo(page, 'aaaaaaaaaaa');
+  await page.waitForFunction(() => document.querySelector('#marker-info').textContent === 'ERROR');
+  assert.match(await page.locator('#event-status').textContent(), /Could not load chapters/);
+  await page.evaluate(() => announceEvent({ type: 'error', name: 'Playback was blocked.' }));
+  await openVideo(page, 'bbbbbbbbbbb');
+  await page.waitForFunction(() => document.querySelector('#marker-info').textContent === 'NONE FOUND');
+  assert.equal(await page.locator('#event-status').textContent(), 'Playback was blocked.');
+  assert.match(await page.locator('#marker-list').textContent(), /No timestamps/);
+
+  await page.locator('#event-dismiss').click();
+  await openVideo(page, 'ccccccccccc');
+  await page.waitForFunction(() => playingTrack?.markersLoading);
+  await openVideo(page, 'ddddddddddd');
+  await page.waitForFunction(() => document.querySelector('#marker-info').textContent === 'NONE FOUND');
+  release();
+  await page.waitForFunction(() => !favoriteLists[0].tracks.find((track) => track.videoId === 'ccccccccccc').markersLoading);
+  assert.equal(await page.locator('#event-notice').isHidden(), true);
+
+  await openVideo(page, 'aaaaaaaaaaa');
+  await page.waitForFunction(() => document.querySelector('#marker-info').textContent === 'ERROR');
+  failFirstVideo = false;
+  await openVideo(page, 'aaaaaaaaaaa');
+  await page.waitForFunction(() => document.querySelector('#marker-info').textContent === 'NONE FOUND');
+  assert.equal(await page.locator('#event-notice').isHidden(), true);
+});
+
 test('comment fallback handles no candidates, retryable failures and late responses', async (t) => {
   const { page } = await setupCommentTest(t);
   let release;
