@@ -11,11 +11,12 @@ The latest published installer is [Desktop 2.20.1](https://github.com/angleton/E
 [download the updater-signed Windows x64 installer](https://github.com/angleton/ErAudio/releases/download/desktop-2.20.1/ErAudio.Desktop_2.20.1_x64-setup.exe).
 
 The **VID** button moves the video between its pane and a draggable floating
-player without pausing. Its video area stays at 16:9 and starts at up to
-480×270 when space permits; minimize reduces it to 200×112.5, and maximize
-returns it to the pane. In the current source, drag the arrow at the video's
-bottom-right corner, or focus it and use the arrow keys, to resize down to
-200×112.5. Beta 8 places the arrow just below the video instead.
+player without pausing. It starts at up to 480×270 when space permits;
+minimize reduces it to 356×200.25 at 16:9, or 200×200 in narrow windows,
+where YouTube may letterbox the video. Maximize returns it to the pane. In
+the current source, drag the arrow at the video's bottom-right corner, or
+focus it and use the arrow keys, to resize. Beta 8 places the arrow just
+below the video instead.
 In desktop windowed mode the floating video stays below the Windows title
 area, so its title bar remains draggable and cannot cover the window controls.
 Closing it pauses

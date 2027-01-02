@@ -359,7 +359,7 @@ body {
 }
 
 .video-window.video-floating:not([hidden]) {
-  --video-width: 200px;
+  --video-width: 356px;
   position: fixed;
   z-index: 31;
   display: grid;
@@ -378,7 +378,7 @@ body {
 }
 
 .video-window.video-floating.video-expanded {
-  --video-width: min(480px, max(200px, 100vw - var(--video-resize-space)));
+  --video-width: min(480px, max(356px, 100vw - var(--video-resize-space)));
 }
 
 .video-window.video-floating #yt-player {
@@ -387,6 +387,7 @@ body {
   inset: auto;
   width: 100%;
   height: auto;
+  min-height: 200px;
   aspect-ratio: 16 / 9;
   pointer-events: auto;
 }

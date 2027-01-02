@@ -1029,15 +1029,23 @@ test('desktop floats VID and pauses playback when the player is not visible', as
   assert.ok(compactLayout.skin.left >= 0 && compactLayout.skin.right <= minWidth);
   assert.ok(compactLayout.skin.top >= 32 && compactLayout.skin.bottom <= minHeight);
   assert.ok(compactLayout.video.left >= 0 && compactLayout.video.right <= minWidth);
-  assert.ok(compactLayout.video.top >= compactLayout.skin.bottom && compactLayout.video.bottom <= minHeight,
-    `The minimum floating video should fit below the skin: ${JSON.stringify(compactLayout)}`);
-  assert.equal(compactLayout.player.width, 200);
-  assert.equal(compactLayout.player.height, 112.5);
+  assert.ok(compactLayout.video.bottom <= minHeight,
+    `The minimum floating video should fit in the window: ${JSON.stringify(compactLayout)}`);
+  assert.equal(compactLayout.player.width, 356);
+  assert.ok(compactLayout.player.height >= 200);
   assert.equal(compactLayout.visible, true);
+  await page.locator('#skin-menu-toggle').click();
+  assert.equal(await skinMenu.isHidden(), true);
+  assert.match(await page.locator('#playback-warning').textContent(), /Move or reduce the video, or enlarge the window/);
+  await page.setViewportSize({ width: minWidth, height: 500 });
+  await page.locator('#video-floating-title').focus();
+  await page.keyboard.press('Shift+ArrowDown');
+  await page.keyboard.press('Shift+ArrowDown');
   await page.locator('#skin-menu-toggle').click();
   const compactMenu = await skinMenu.boundingBox();
   assert.ok(compactMenu.x >= 0 && compactMenu.x + compactMenu.width <= minWidth);
-  assert.ok(compactMenu.y + compactMenu.height <= compactLayout.video.top);
+  const repositionedVideo = await page.locator('#video-window').boundingBox();
+  assert.ok(compactMenu.y + compactMenu.height <= repositionedVideo.y);
   await page.locator('#skin-reset').click();
   await page.waitForFunction(() => !document.documentElement.classList.contains('skin-active'));
   assert.equal(await page.locator('body > #desktop-titlebar').count(), 1);
