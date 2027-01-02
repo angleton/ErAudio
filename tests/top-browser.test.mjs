@@ -869,6 +869,12 @@ test('desktop floats VID and pauses playback when the player is not visible', as
   }), ['rgb(39, 39, 47)', 'none']);
   assert.ok(playerBounds.y >= titleBounds.y + titleBounds.height);
   assert.ok(playerBounds.y + playerBounds.height <= 900);
+  const playerResize = page.locator('#player-resize');
+  await playerResize.press('ArrowUp');
+  assert.equal((await page.locator('.main-window').boundingBox()).height, 858);
+  await playerResize.dblclick();
+  assert.equal((await page.locator('.main-window').boundingBox()).height, 868);
+  assert.equal((await desktopTitlebar.boundingBox()).height, 32);
   assert.equal(await page.locator('#history-window .pane-minimize').getAttribute('aria-label'),
     'Collapse listening history panel');
   const updateStatus = page.locator('#desktop-update-status');
@@ -1841,14 +1847,14 @@ test(`visualizer visibility toggle preserves the player size and controls in ${b
   const minimize = page.getByRole('button', { name: 'Hide visualizer' });
   await minimize.click();
   assert.ok(await panel.evaluate((element) => element.offsetHeight) < 900);
-  await page.getByRole('button', { name: 'Show visualizer' }).click();
+  await page.getByRole('button', { name: 'Show visualizer', exact: true }).click();
   assert.equal(await panel.evaluate((element) => element.offsetHeight), 900);
   await handle.press('ArrowUp');
   const expandedHeight = await panel.evaluate((element) => element.offsetHeight);
   const expandedSpectrum = await visualizer.evaluate((element) => element.offsetHeight);
   const savedHeight = await page.evaluate(() => localStorage.getItem('eraudio:player-window-height'));
   await minimize.click();
-  const restore = page.getByRole('button', { name: 'Show visualizer' });
+  const restore = page.getByRole('button', { name: 'Show visualizer', exact: true });
   assert.equal(await restore.getAttribute('aria-expanded'), 'false');
   assert.equal(await page.locator('#live-spectrum').isHidden(), true);
   assert.equal(await page.locator('#visualizer-fullscreen').isHidden(), true);
@@ -1861,6 +1867,9 @@ test(`visualizer visibility toggle preserves the player size and controls in ${b
   const compactHeight = await panel.evaluate((element) => element.offsetHeight);
   await handle.press('ArrowDown');
   assert.ok(await panel.evaluate((element) => element.offsetHeight) > compactHeight);
+  await handle.dblclick();
+  assert.equal(await panel.evaluate((element) => element.offsetHeight), 900);
+  assert.equal(await page.locator('#live-spectrum').isHidden(), true);
   assert.equal(await page.evaluate(() => localStorage.getItem('eraudio:player-window-height')), savedHeight);
   await restore.press('Enter');
   assert.equal(await minimize.getAttribute('aria-expanded'), 'true');
@@ -1939,6 +1948,19 @@ test(`the main player can be resized with open panes in ${browserName}`, { timeo
     const [bounds, box] = await Promise.all([panel.boundingBox(), page.locator(selector).boundingBox()]);
     assert.ok(box.y >= bounds.y && box.y + box.height <= bounds.y + bounds.height, selector);
   }
+  const otherPanes = page.locator('#history-window, #recent-window, #videos-window, #playlist-window, #pitchfork-window');
+  const paneHeights = () => otherPanes.evaluateAll((panes) => panes.map((pane) => pane.getBoundingClientRect().height));
+  const beforeExpansion = await paneHeights();
+  await handle.dblclick();
+  assert.equal(await height(), 1100);
+  assert.deepEqual(await paneHeights(), beforeExpansion);
+  assert.equal(await page.evaluate(() => window.innerHeight), 1100);
+  assert.equal(await page.evaluate(() => localStorage.getItem('eraudio:player-window-height')), '1100');
+  await handle.press('ArrowUp');
+  assert.equal(await height(), 1090);
+  await handle.dblclick();
+  await page.reload();
+  assert.equal(await height(), 1100);
   await page.setViewportSize({ width: 360, height: 160 });
   assert.equal(await height(), 160);
   await page.locator('#btn-pf').scrollIntoViewIfNeeded();

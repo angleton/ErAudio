@@ -3375,7 +3375,9 @@ historySyncHelp.addEventListener('click', () => {
       : 'Show listening history sync information');
 });
 
-function setupPanelResize(panel, handle, heightKey, { fitControls = false, shouldSave = () => true } = {}) {
+function setupPanelResize(panel, handle, heightKey, {
+  fitControls = false, shouldSave = () => true, expandOnDoubleClick = false,
+} = {}) {
   function applyHeight(height) {
     panel.classList.add('panel-sized');
     panel.style.height = `${Math.max(0, Math.round(height))}px`;
@@ -3419,6 +3421,12 @@ function setupPanelResize(panel, handle, heightKey, { fitControls = false, shoul
     applyHeight(panel.getBoundingClientRect().height + change);
     saveHeight();
   });
+  if (expandOnDoubleClick) {
+    handle.addEventListener('dblclick', () => {
+      applyHeight(parseFloat(getComputedStyle(panel).maxHeight));
+      saveHeight();
+    });
+  }
 }
 
 setupPanelResize(historyWindow, historyResize, 'eraudio:history-window-height');
@@ -3428,6 +3436,7 @@ setupPanelResize(mainWindow, document.querySelector('#player-resize'),
   'eraudio:player-window-height', {
     fitControls: true,
     shouldSave: () => !mainWindow.classList.contains('visualizer-minimized'),
+    expandOnDoubleClick: true,
   });
 
 function reportHistorySyncError(error) {
