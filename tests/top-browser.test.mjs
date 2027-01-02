@@ -40,6 +40,7 @@ const assets = new Map([
   ['/desktop-audio-worklet.js', ['desktop/desktop-audio-worklet.js', 'text/javascript']],
   ['/skin/vendor/fflate.js', ['skin/vendor/fflate.js', 'text/javascript']],
   ['/skin/skin.js', ['skin/skin.js', 'text/javascript']],
+  ['/assets/desktop/eraudio.ico', ['assets/desktop/eraudio.ico', 'image/x-icon']],
   ['/styles.css', ['styles.css', 'text/css']],
 ]);
 
@@ -707,8 +708,8 @@ test('desktop TOP keeps its collapse control beside the native window controls',
       const updateRange = document.createRange();
       updateRange.selectNodeContents(update);
       const updateText = updateRange.getBoundingClientRect();
-      const controls = ['.title-bar-brand', '#account-label', '#account-sign-out', '#desktop-update-status', '#youtube-login',
-        '#youtube-settings', '.title-bar-help'].map((selector) => {
+      const controls = ['.title-bar-help', '.title-bar-brand', '#account-label', '#account-sign-out', '#desktop-update-status',
+        '#youtube-login', '#youtube-settings'].map((selector) => {
         const element = document.querySelector(`#desktop-titlebar ${selector}`);
         const box = element.getBoundingClientRect();
         return { selector, left: box.left, right: box.right, width: box.width };
@@ -759,8 +760,8 @@ test('desktop TOP keeps its collapse control beside the native window controls',
   await page.locator('#btn-hist').click();
   const signedOut = await page.evaluate(() => {
     const collapse = document.querySelector('#history-window .pane-minimize').getBoundingClientRect();
-    return ['#account-google-button button', '#desktop-update-status', '#youtube-login', '#youtube-settings',
-      '.title-bar-help'].map((selector) => {
+    return ['.title-bar-help', '#account-google-button button', '#desktop-update-status', '#youtube-login',
+      '#youtube-settings'].map((selector) => {
       const element = document.querySelector(`#desktop-titlebar ${selector}`);
       const rect = element.getBoundingClientRect();
       const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
@@ -990,11 +991,25 @@ test('desktop floats VID and pauses playback when the player is not visible', as
 
   await page.locator('#skin-file').setInputFiles({ name: 'test.wsz', mimeType: 'application/zip', buffer: Buffer.from(skin) });
   await page.waitForFunction(() => document.documentElement.classList.contains('skin-active'));
+  await page.evaluate(() => { window.beforeSkinReload = true; });
+  let restoredBeforeDesktop = false;
+  await page.route(`${origin}/desktop.js`, async (route) => {
+    try {
+      await page.waitForFunction(() => !window.beforeSkinReload
+        && document.documentElement.classList.contains('skin-active'), null, { timeout: 5000 });
+      restoredBeforeDesktop = true;
+    } finally {
+      await route.continue();
+    }
+  });
   await page.reload();
+  await page.unroute(`${origin}/desktop.js`);
+  assert.equal(restoredBeforeDesktop, true);
   await desktopTitlebar.waitFor({ state: 'visible' });
   await page.waitForFunction(() => document.documentElement.classList.contains('skin-active'));
   assert.equal(await page.locator('body > #desktop-titlebar').count(), 1);
   assert.equal(await page.locator('#skin-menu .title-bar').count(), 0);
+  assert.equal(await page.locator('.winamp-container > #login-notice').count(), 1);
   await desktopTitlebar.locator('#youtube-settings').click();
   assert.equal(await page.locator('#credentials-dialog').isVisible(), true);
   await page.locator('#credentials-cancel').click();
@@ -1071,8 +1086,8 @@ test('desktop floats VID and pauses playback when the player is not visible', as
   for (const width of [minWidth, 1000]) {
     await page.setViewportSize({ width, height: 900 });
     const titleLayout = await page.evaluate(() => {
-      const selectors = ['.title-bar-brand', '#account-label', '#account-sign-out', '#desktop-update-status',
-        '#youtube-login', '#youtube-settings', '.title-bar-help'];
+      const selectors = ['.title-bar-help', '.title-bar-brand', '#account-label', '#account-sign-out',
+        '#desktop-update-status', '#youtube-login', '#youtube-settings'];
       const title = document.querySelector('#desktop-titlebar').getBoundingClientRect();
       const status = document.querySelector('#desktop-update-status');
       const statusRect = status.getBoundingClientRect();
@@ -1107,8 +1122,8 @@ test('desktop floats VID and pauses playback when the player is not visible', as
   await page.setViewportSize({ width: minWidth, height: 900 });
   const signedOutLayout = await page.evaluate(() => {
     const title = document.querySelector('#desktop-titlebar').getBoundingClientRect();
-    const selectors = ['#account-google-button button', '#desktop-update-status', '#youtube-login', '#youtube-settings',
-      '.title-bar-help'];
+    const selectors = ['.title-bar-help', '#account-google-button button', '#desktop-update-status', '#youtube-login',
+      '#youtube-settings'];
     const items = selectors.map((selector) => {
       const element = document.querySelector(selector);
       const rect = element.getBoundingClientRect();
@@ -1714,6 +1729,20 @@ test('the interface fills the viewport while retaining usable controls in smalle
   assert.equal(await documentationLink.getAttribute('href'), 'https://github.com/angleton/ErAudio#readme');
   assert.equal(await documentationLink.getAttribute('target'), '_blank');
   assert.equal(await documentationLink.getAttribute('rel'), 'noopener noreferrer');
+  assert.equal(await documentationLink.evaluate((element) => element.nextElementSibling?.classList.contains('title-bar-brand')), true);
+  const identity = await documentationLink.evaluate((element) => {
+    const logo = element.getBoundingClientRect();
+    const brand = element.nextElementSibling.getBoundingClientRect();
+    return { gap: brand.left - logo.right, aligned: logo.top < brand.bottom && logo.bottom > brand.top };
+  });
+  assert.deepEqual(identity, { gap: 4, aligned: true });
+  const logo = documentationLink.locator('img');
+  await logo.evaluate((image) => image.decode());
+  assert.equal(await logo.getAttribute('alt'), '');
+  assert.ok(await logo.evaluate((image) => image.naturalWidth > 0));
+  assert.equal(await documentationLink.evaluate((element) => getComputedStyle(element).backgroundColor), 'rgba(0, 0, 0, 0)');
+  await documentationLink.hover();
+  assert.equal(await documentationLink.evaluate((element) => getComputedStyle(element).backgroundColor), 'rgba(0, 0, 0, 0)');
 
   const dimensions = () => page.evaluate(() => {
     const rect = (selector) => document.querySelector(selector).getBoundingClientRect();

@@ -2461,6 +2461,8 @@ test('brand pronunciation tooltip matches the README and works on hover and keyb
   assert.ok(hovered.left >= 0);
   await page.mouse.move(319, 479);
   await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.matches('.title-bar-help')), true);
+  await page.keyboard.press('Tab');
   assert.equal(await brand.evaluate((element) => document.activeElement === element), true);
   assert.equal(await brand.evaluate((element) => getComputedStyle(element, '::after').visibility), 'visible');
 });

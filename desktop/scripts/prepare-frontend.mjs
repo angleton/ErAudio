@@ -13,6 +13,8 @@ for (const name of ['ErAudio.json', 'app.js', 'history.js', 'history-sync.js', '
 for (const name of ['bpm', 'visualizer', 'skin']) {
   await cp(join(root, name), join(output, name), { recursive: true });
 }
+await mkdir(join(output, 'assets', 'desktop'), { recursive: true });
+await cp(join(root, 'assets', 'desktop', 'eraudio.ico'), join(output, 'assets', 'desktop', 'eraudio.ico'));
 await mkdir(join(output, 'updates'), { recursive: true });
 for (const name of ['web.js', 'playback.js', 'desktop.js', 'updates.css']) {
   await cp(join(root, 'updates', name), join(output, 'updates', name));

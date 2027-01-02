@@ -579,6 +579,13 @@ body {
   border-color: var(--accent-gold);
 }
 
+.title-bar-identity {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 4px;
+}
+
 .title-bar-brand {
   flex-shrink: 0;
   margin-right: 8px;
@@ -602,17 +609,19 @@ body {
   flex: 0 0 16px;
   width: 16px;
   height: 16px;
-  border: 1px solid var(--panel-border-light);
-  background: var(--panel-bg);
-  color: var(--accent-gold);
-  font: bold 12px/1 var(--font-mono);
+  border: 0;
+  background: transparent;
   text-decoration: none;
 }
 
-.title-bar-help:hover,
-.title-bar-help:focus-visible {
-  background: var(--panel-bg-light);
-  color: #ffffff;
+.title-bar-help img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.title-bar-help:hover img {
+  filter: brightness(1.2);
 }
 
 .title-bar-help:focus-visible {

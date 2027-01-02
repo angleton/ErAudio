@@ -113,7 +113,12 @@
       <button class="skin-pane-toggle" id="skin-ml" type="button" data-action="toggle-videos" aria-controls="videos-window" aria-pressed="false" aria-label="Toggle YouTube videos (ML)" title="Toggle YouTube videos" hidden>ML</button>
       <!-- Title Bar -->
       <div class="title-bar">
-        <span class="title-bar-text title-bar-brand tooltip-target" tabindex="0" aria-describedby="brand-pronunciation" data-tooltip="ErAudio: /ɛr ˈɔdi.oʊ/ (“air-AW-dee-oh”)">ErAudio</span>
+        <span class="title-bar-identity">
+          <a class="title-bar-help" href="https://github.com/angleton/ErAudio#readme" target="_blank" data-desktop-link="documentation"
+            rel="noopener noreferrer" aria-label="Open ErAudio documentation on GitHub"
+            title="Open ErAudio documentation on GitHub"><img src="assets/desktop/eraudio.ico" alt=""></a>
+          <span class="title-bar-text title-bar-brand tooltip-target" tabindex="0" aria-describedby="brand-pronunciation" data-tooltip="ErAudio: /ɛr ˈɔdi.oʊ/ (“air-AW-dee-oh”)">ErAudio</span>
+        </span>
         <button class="update-available" id="app-update-main" type="button"
           aria-label="A newer ErAudio version is available. Refresh to load it."
           title="Refresh to load the latest version" hidden>↑</button>
@@ -130,9 +135,6 @@
           <button class="title-bar-text title-bar-login tooltip-target" id="youtube-login" type="button" data-tooltip="Sign in to YouTube" aria-label="Sign in to YouTube"><span id="youtube-login-label">YOUTUBE LOGIN</span></button>
         </div>
         <button class="title-bar-text title-bar-login" id="youtube-settings" type="button">API SETUP</button>
-        <a class="title-bar-help" href="https://github.com/angleton/ErAudio#readme" target="_blank" data-desktop-link="documentation"
-          rel="noopener noreferrer" aria-label="Open ErAudio documentation on GitHub"
-          title="Open ErAudio documentation on GitHub">?</a>
         <div class="connection-hint connection-hint-google" id="google-connection-hint" hidden>
           <div class="connection-hint-content">
             <span>Sign in with Google to sync your listening history.</span>

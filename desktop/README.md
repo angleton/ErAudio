@@ -58,7 +58,7 @@ The desktop window can be resized down to 480×310 logical pixels: wide enough
 to retain the title-area controls and tall enough for a 275×116 classic player
 above the smallest floating video. At smaller sizes, other panels may require scrolling or a larger window.
 
-The title-area **?** opens the GitHub documentation in the default browser.
+The title-area ErAudio logo opens the GitHub documentation in the default browser.
 **ABOUT** contains the description and Privacy Policy link; desktop support
 links also open in the default browser. Errors remain visible until dismissed.
 

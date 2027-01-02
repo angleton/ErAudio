@@ -1,7 +1,8 @@
 (() => {
   const invoke = window.__TAURI__?.core.invoke;
   if (!invoke) throw new Error('The desktop integration is unavailable.');
-  const titlebar = document.querySelector('.main-window > .title-bar');
+  const titlebar = document.querySelector('.main-window > .title-bar, #skin-menu > .title-bar');
+  if (!titlebar) throw new Error('The desktop title area is unavailable.');
 
   function warn(error) {
     console.error('Desktop logging is unavailable.', error);
@@ -108,7 +109,9 @@
     setUpdateHandler: updates.setUpdateHandler,
   };
 
-  titlebar.after(document.querySelector('#login-notice'));
+  if (titlebar.parentElement === document.querySelector('.main-window')) {
+    titlebar.after(document.querySelector('#login-notice'));
+  }
 
   window.addEventListener('DOMContentLoaded', () => {
     frontendReady = true;
