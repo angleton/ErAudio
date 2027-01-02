@@ -19,6 +19,7 @@
     </header>
     <nav class="site-nav" aria-label="Main navigation">
       <a href="/">Home</a>
+      <a href="/about/"{% if page.url == '/about/' %} aria-current="page"{% endif %}>About</a>
       <a href="/blog/"{% if page.url == '/blog/' %} aria-current="page"{% endif %}>Blog</a>
       <a href="/eraudio/">ErAudio</a>
     </nav>

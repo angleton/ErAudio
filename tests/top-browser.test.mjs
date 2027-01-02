@@ -910,10 +910,12 @@ test('desktop floats VID and pauses playback when the player is not visible', as
   assert.deepEqual(await page.evaluate(() => window.supportLinks), ['documentation']);
   await page.locator('#about-open').click();
   assert.match(await page.locator('#about-dialog').textContent(), /audio-first YouTube player/);
-  await page.locator('#about-dialog a').click();
-  assert.deepEqual(await page.evaluate(() => window.supportLinks), ['documentation', 'privacy']);
+  await page.getByRole('link', { name: 'Eric Angleton' }).click();
+  assert.deepEqual(await page.evaluate(() => window.supportLinks), ['documentation', 'creator']);
+  await page.getByRole('link', { name: 'Privacy Policy' }).click();
+  assert.deepEqual(await page.evaluate(() => window.supportLinks), ['documentation', 'creator', 'privacy']);
   await page.evaluate(() => { window.failSupportLink = true; });
-  await page.locator('#about-dialog a').click();
+  await page.getByRole('link', { name: 'Privacy Policy' }).click();
   await page.locator('#about-dialog .open-dialog-error').waitFor({ state: 'visible' });
   assert.match(await page.locator('#about-dialog .open-dialog-error').textContent(), /test browser failure/);
   await page.locator('#about-close').click();

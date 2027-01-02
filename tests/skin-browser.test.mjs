@@ -93,7 +93,8 @@ for (const [name, engine] of [['chromium', chromium], ['firefox', firefox]]) {
     assert.equal(await page.locator('#skin-reset').isVisible(), true);
     await page.locator('#about-open').click();
     assert.match(await page.locator('#about-dialog').textContent(), /audio-first YouTube player/);
-    assert.equal(await page.locator('#about-dialog a').getAttribute('href'), 'privacy.html');
+    assert.equal(await page.getByRole('link', { name: 'Eric Angleton' }).getAttribute('href'), 'https://ericangleton.com/about/');
+    assert.equal(await page.getByRole('link', { name: 'Privacy Policy' }).getAttribute('href'), 'privacy.html');
     await page.locator('#about-close').click();
     await page.locator('#skin-menu-toggle').click();
     assert.equal(await page.locator('#btn-video').isVisible(), true);

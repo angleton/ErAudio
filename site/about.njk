@@ -1,0 +1,46 @@
+---
+layout: layouts/base.njk
+title: About Eric Angleton
+description: Eric Angleton is a software engineer and creator of ErAudio, an audio-first YouTube player.
+permalink: /about/index.html
+---
+<article class="post">
+  <h1>About Eric Angleton</h1>
+  <div class="post-content">
+    <p>I'm Eric Angleton, a software engineer and the creator of <a href="/eraudio/">ErAudio</a>, an audio-first YouTube player with playback-speed controls and optional private listening-history sync.</p>
+    <p>ErAudio is inspired by Winamp and Pitchfork. It runs in a browser without an installation or account, and an optional Windows desktop app is also available. I built it to make listening measurable, including the parts of a video I actually listen to.</p>
+    <p>I write about ErAudio and other projects on the <a href="/blog/">blog</a>. My work also includes a <a href="https://github.com/angleton/multiprotocol-server">Rust multiprotocol server</a> and a <a href="https://github.com/angleton/MultiprotocolServerCSharpDotnet">C#/.NET port</a>.</p>
+    <p>Find me on <a href="https://github.com/angleton">GitHub</a> and <a href="https://www.linkedin.com/in/ericangleton/">LinkedIn</a>.</p>
+  </div>
+</article>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "ProfilePage",
+      "@id": "https://ericangleton.com/about/",
+      "mainEntity": { "@id": "https://ericangleton.com/about/#person" }
+    },
+    {
+      "@type": "Person",
+      "@id": "https://ericangleton.com/about/#person",
+      "name": "Eric Angleton",
+      "url": "https://ericangleton.com/about/",
+      "jobTitle": "Software engineer",
+      "sameAs": [
+        "https://github.com/angleton",
+        "https://www.linkedin.com/in/ericangleton/"
+      ]
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://ericangleton.com/eraudio/#app",
+      "name": "ErAudio",
+      "url": "https://ericangleton.com/eraudio/",
+      "description": "An audio-first YouTube player with playback-speed controls and optional private listening-history sync.",
+      "creator": { "@id": "https://ericangleton.com/about/#person" }
+    }
+  ]
+}
+</script>

@@ -217,6 +217,7 @@ async fn desktop_titlebar_ready(window: tauri::WebviewWindow) -> Result<bool, St
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum SupportLink {
+    Creator,
     Documentation,
     YoutubeSetup,
     Privacy,
@@ -230,6 +231,7 @@ fn desktop_open_support_link(
 ) -> Result<(), String> {
     check_desktop_window(&window)?;
     let url = match link {
+        SupportLink::Creator => "https://ericangleton.com/about/",
         SupportLink::Documentation => "https://github.com/angleton/ErAudio#readme",
         SupportLink::YoutubeSetup => "https://github.com/angleton/ErAudio#youtube-api-setup",
         SupportLink::Privacy => "https://ericangleton.com/privacy.html",

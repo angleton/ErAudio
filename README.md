@@ -16,6 +16,14 @@ Select the **?** button in the main title bar to open this documentation on GitH
 Select **ABOUT** for a short description and the Privacy Policy. Errors appear when
 they occur and remain visible until dismissed.
 
+The [About page](https://ericangleton.com/about/) introduces Eric Angleton and
+his projects. The published site's sitemap is generated from its public pages
+and published blog posts. After deploying, a verified site owner can submit
+`https://ericangleton.com/sitemap.xml` in
+[Google Search Console](https://search.google.com/search-console) and use URL
+Inspection to request indexing of the About page and player. Google controls
+whether and when pages are indexed or appear in results.
+
 When a newer published version is available, ErAudio checks when playback starts and shows a green refresh arrow in both the main and Listening History title bars. Select either arrow to refresh; updates are never forced.
 
 **ErAudio’s TOP panel ranks both whole videos and specific segments by time actually played in ErAudio.** See which videos you listen to most and which parts you keep coming back to.

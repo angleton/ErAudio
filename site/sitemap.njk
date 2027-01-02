@@ -1,0 +1,15 @@
+---
+permalink: /sitemap.xml
+layout: false
+eleventyExcludeFromCollections: true
+---
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>{{ site.url }}/eraudio/</loc></url>
+  <url><loc>{{ site.url }}/about/</loc></url>
+  <url><loc>{{ site.url }}/blog/</loc></url>
+  <url><loc>{{ site.url }}/salesforce/</loc></url>
+  <url><loc>{{ site.url }}/privacy.html</loc></url>
+  {% for post in collections.blogPosts %}<url><loc>{{ (site.url + post.url) | escape }}</loc></url>
+  {% endfor %}
+</urlset>

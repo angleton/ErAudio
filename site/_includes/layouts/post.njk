@@ -3,7 +3,7 @@ layout: layouts/base.njk
 ---
 <article class="post">
   <h1>{{ title }}</h1>
-  <p class="post-date">Posted on <time datetime="{{ page.date | dateIso }}">{{ page.date | dateDisplay }}</time></p>
+  <p class="post-date">By <a href="/about/">Eric Angleton</a> &middot; Posted on <time datetime="{{ page.date | dateIso }}">{{ page.date | dateDisplay }}</time></p>
   <div class="post-content">{{ content | safe }}</div>
   <p class="post-link"><a href="/blog/">Back to the blog</a></p>
 </article>
