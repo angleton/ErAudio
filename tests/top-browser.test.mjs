@@ -2760,6 +2760,17 @@ test(`local MP3 and WAV playback, history, and queue survive file reselection ($
   const history = await page.evaluate(async () => { await listeningHistory.queue; return listeningHistory.getAll(); });
   assert.equal(history.videos[0].source, 'mp3');
   assert.ok(history.spans[0].end >= 5);
+  await page.getByRole('button', { name: 'TOP', exact: true }).click();
+  const pausedLocalRow = page.locator(`#history-list [data-video-id="${history.videos[0].videoId}"]`);
+  await pausedLocalRow.waitFor();
+  assert.equal(await pausedLocalRow.getAttribute('aria-current'), 'time');
+  await page.getByRole('radio', { name: 'VIDEOS', exact: true }).click();
+  await page.locator(`#history-list [data-video-id="${history.videos[0].videoId}"][aria-current="true"]`).waitFor();
+  assert.equal(await pausedLocalRow.getAttribute('aria-current'), 'true');
+  await page.getByRole('button', { name: 'Stop', exact: true }).click();
+  await page.waitForTimeout(500);
+  assert.equal(await pausedLocalRow.getAttribute('aria-current'), null);
+  await page.getByRole('button', { name: 'Collapse listening history panel' }).click();
   await page.locator('.transport-btn[data-action="next"]').click();
   await page.waitForFunction(() => !localAudio.paused && playingTrack.source === 'wav');
   assert.equal(await page.locator('#track-title').getAttribute('data-source'), 'wav');
@@ -3442,7 +3453,7 @@ test(`HIST moves between sides without changing the player height in ${browserNa
 });
 }
 
-test('playing video and segment highlights follow playback across the lists', { timeout: 20000 }, async (t) => {
+test('TOP highlights the active video and segment while playing or paused', { timeout: 20000 }, async (t) => {
   const origin = await serve(t, async (req, res) => {
     if (req.url === '/ErAudio.json') return res.writeHead(200, { 'Content-Type': 'application/json' }).end('{}');
     const asset = assets.get(req.url);
@@ -3480,7 +3491,7 @@ test('playing video and segment highlights follow playback across the lists', { 
         this.videoId = videoId;
         this.position = startSeconds;
       },
-      stopVideo() { this.state = -1; },
+      stopVideo() { this.state = YT.PlayerState.PAUSED; },
     };
     playTrack(null, { ...track, title: 'Test video', markers }, 5);
   });
@@ -3557,12 +3568,33 @@ test('playing video and segment highlights follow playback across the lists', { 
     ytPlayer.state = YT.PlayerState.PAUSED;
     onPlayerStateChange({ data: ytPlayer.state });
   });
+  assert.deepEqual(await highlights(), [['history-list', 'aaaaaaaaaaa:0', 'true']]);
+  await videos.press('ArrowLeft');
+  await page.locator('#history-list [data-history-location="aaaaaaaaaaa:20"].now-playing').waitFor();
+  assert.deepEqual(await highlights(), [['history-list', 'aaaaaaaaaaa:20', 'time']]);
+  await page.evaluate(() => seekPlayback(45));
+  await page.locator('#history-list [data-history-location="aaaaaaaaaaa:40"].now-playing').waitFor();
+  assert.deepEqual(await highlights(), [['history-list', 'aaaaaaaaaaa:40', 'time']]);
+  await page.evaluate(() => {
+    pendingSavedLocationCue = { player: ytPlayer, track: playingTrack, position: 20, duration: 60 };
+    ytPlayer.position = 0;
+    ytPlayer.state = YT.PlayerState.CUED;
+    onPlayerStateChange({ data: ytPlayer.state });
+  });
+  await page.locator('#history-list [data-history-location="aaaaaaaaaaa:20"].now-playing').waitFor();
+  assert.deepEqual(await highlights(), [['history-list', 'aaaaaaaaaaa:20', 'time']]);
+  await page.evaluate(() => {
+    ytPlayer.videoId = 'bbbbbbbbbbb';
+    ytPlayer.state = YT.PlayerState.PAUSED;
+    onPlayerStateChange({ data: ytPlayer.state });
+  });
   assert.deepEqual(await highlights(), []);
   await page.evaluate(() => {
-    ytPlayer.state = YT.PlayerState.PLAYING;
+    ytPlayer.videoId = 'aaaaaaaaaaa';
     onPlayerStateChange({ data: ytPlayer.state });
   });
   await page.getByRole('button', { name: 'Stop', exact: true }).click();
+  await page.waitForTimeout(500);
   assert.deepEqual(await highlights(), []);
 });
 
